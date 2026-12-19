@@ -788,7 +788,8 @@ async function finale() {
   sh("rheaClose");
   await cine.say(S.ENDING_PLANE);
   await wait(900);
-  set.cue("monitorFast");
+  // the beat the whole story turned on: this time it doesn't jump
+  set.cue("monitorCalm");
   sh("monitor");
   await wait(2400);
   sh("rheaClose");

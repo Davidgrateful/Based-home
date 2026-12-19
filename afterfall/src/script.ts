@@ -22,6 +22,15 @@
 //               voice: you built the fire, carried the case and wrote yourself
 //               into the registry on an earlier cycle. (Kept unspoken until then.)
 //
+// The heart of it is you and Rhea. She talks to sleepers because nobody talked
+// to her brother. She is the only voice you have, and she is lying about where
+// she is: her leg was never fine. She crawled to the Basin and has been holding
+// the door since the second night. Every cycle before this one you came
+// through alone. This time someone held on. The door closes behind whoever
+// goes; someone has to stay and keep the fire. She does. You wake on the plane
+// before any of it, she says her line, and this time your heart doesn't jump.
+// Bittersweet: this Rhea lives; that one stays, and nobody wakes up alone again.
+//
 // Characters (and how they talk)
 //   YOU             — Patient 10001 (they don't know it yet), named and dressed
 //                     by the player. Rhea calls them "sleeper". Dry. Says less
@@ -113,7 +122,8 @@ export const COLD_OPEN_BEATS: Beat[] = [
     shot: "rheaClose",
     lines: [
       ["RHEA", "Hey, sleeper. It's Rhea again. Whatever you're dreaming about, you can let it go.", IN],
-      ["RHEA", "I've got you. Nobody's going anywhere tonight.", IN],
+      ["RHEA", "My little brother spent a year in a bed like this. Nobody talked to him.", IN],
+      ["RHEA", "So I talk to all of you. I've got you. Nobody's going anywhere tonight.", IN],
     ],
     hold: 0.8,
   },
@@ -309,9 +319,13 @@ export const RADIO_BATTERY: Line[] = [
   ["YOU", "Then I'll find it something to eat."],
 ];
 export const DEEP_NIGHT: Line[] = [
-  ["RHEA", "It's gone very quiet where you are."],
-  ["YOU", "It isn't quiet. Something keeps walking just past the light."],
-  ["RHEA", "Then don't leave the light."],
+  ["RHEA", "It's gone very quiet where you are. Talk to me. Tell me something true."],
+  ["YOU", "I don't remember anything true."],
+  ["RHEA", "Then I'll go first. I'm scared of the dark. Always have been."],
+  ["YOU", "And you took the night shift."],
+  ["RHEA", "Nobody talks to the sleepers at night. Somebody has to."],
+  ["YOU", "Rhea. Where are you, exactly?"],
+  ["RHEA", "Close enough. Keep the fire up for me."],
 ];
 export const GLIMPSE: Line[] = [
   ["YOU", "Rhea. Someone's standing in the trees."],
@@ -448,6 +462,9 @@ export const PYLON_LIT: Line[][] = [
     ["RHEA", "My orders weren't to keep you alive. They were to keep you asleep. Until we landed."],
     ["YOU", "Landed where?"],
     ["RHEA", "I think they meant here."],
+    ["RHEA", "I'm sorry. I'm so sorry, {name}."],
+    ["YOU", "Are you still going to talk me through it?"],
+    ["RHEA", "Every step."],
   ],
   [
     ["WARDEN", "Who rings my towers?"],
@@ -553,7 +570,11 @@ export const BASIN_ECHO: Line[] = [
 export const BASIN_FIGHT: Line[] = [["HOLLOW", "The one walks north! Stop the one!", { pitch: 0.6 }]];
 export const BASIN_LIGHT: Line[] = [
   ["RHEA", "{name}, there's a light ahead of you. White. My whole screen's just white."],
-  ["YOU", "I'm walking into it."],
+  ["YOU", "Rhea, where are you? The truth this time."],
+  ["RHEA", "At the pickup. In the middle of the light. I've been here since the second night."],
+  ["YOU", "Your leg."],
+  ["RHEA", "I couldn't walk, so I crawled. Somebody had to hold the door."],
+  ["YOU", "I'm coming."],
   ["RHEA", "I know. I think I've always known you would."],
 ];
 
@@ -565,9 +586,10 @@ export const CHOIR_TRUTH: Line[] = [
   ["YOU", "Why?"],
   ["CHOIR", "Because you were already on this side."],
   ["YOU", "Who are you?"],
-  ["CHOIR", "The ones who didn't forget. Every one of us walked in here. Every one of us was you."],
-  ["YOU", "Then what happens now?"],
-  ["CHOIR", "Someone has to be waiting when you fall. Someone has to build the fire. Someone has to write it down."],
+  ["CHOIR", "The ones who didn't forget. Every one of us walked in here alone. Every one of us was you."],
+  ["CHOIR", "This time, someone held on."],
+  ["YOU", "Rhea."],
+  ["CHOIR", "The door closes behind the one who goes. Someone must stay. Someone must build the fire, and write it down."],
 ];
 export const CHOIR_BUILD: Line[] = [
   ["YOU", "Stones. Kindling. Dry wood."],
@@ -576,23 +598,27 @@ export const CHOIR_BUILD: Line[] = [
 export const CHOIR_WRITTEN: Line[] = [
   ["YOU", "Ten thousand and one. Active. Flight, the fourteenth of March."],
   ["YOU", "It was my handwriting. The whole time."],
-  ["RHEA", "{name}? I can't see you anymore. Everything's gone white."],
-  ["YOU", "Rhea. You told me nobody was going anywhere tonight."],
-  ["RHEA", "When did I say that?"],
-  ["YOU", "You will."],
-  ["RHEA", "Then come back to me."],
-  ["YOU", "Every time."],
+  ["RHEA", "{name}. I can hear them too. They told me how it ends."],
+  ["YOU", "Then you know I'm staying."],
+  ["RHEA", "No. You've built that fire alone ten thousand times. Let somebody keep it for you."],
+  ["YOU", "Rhea, don't."],
+  ["RHEA", "I talk to sleepers. It's what I do. Every one that falls through, I'll be here. Nobody wakes up alone again."],
+  ["YOU", "I'll come back for you."],
+  ["RHEA", "I know. You always say that."],
+  ["RHEA", "Go home, {name}. I've got you."],
 ];
-export const CHOIR_AGAIN_KEPT: Line[] = [["CHOIR", "Ten thousand and one. Again."]];
-export const CHOIR_AGAIN_LEFT: Line[] = [["CHOIR", "{name}. Again."]];
-/** Back on the plane. The first scene, heard the second time. */
+export const CHOIR_AGAIN_KEPT: Line[] = [["CHOIR", "Ten thousand and one. Discharged."]];
+export const CHOIR_AGAIN_LEFT: Line[] = [["CHOIR", "{name}. Go home."]];
+/** Back on the plane, before any of it. The first scene, heard the second
+ *  time. She doesn't know. This time the heart rate stays where it is. */
 export const ENDING_PLANE: Line[] = [
   ["RHEA", "Hey, sleeper. It's Rhea again. Whatever you're dreaming about, you can let it go."],
   ["RHEA", "I've got you. Nobody's going anywhere tonight."],
 ];
 export const ENDING_WHISPER: Line[] = [
   ["YOU", "I know.", { name: "The patient", rate: 0.7, pitch: 0.85 }],
-  ["RHEA", "Sleeper?"],
+  ["YOU", "Thank you.", { name: "The patient", rate: 0.7, pitch: 0.85 }],
+  ["RHEA", "...Sleeper?"],
 ];
 
 // ---------------------------------------------------------------- HOLLOW BARKS
