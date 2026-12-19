@@ -126,6 +126,24 @@ export class Player {
   /** Returns the yaw toward a nearby enemy, or null. Used on touch screens. */
   aimAssist?: (from: THREE.Vector3) => number | null;
   private ray = new THREE.Raycaster();
+  /** current ground speed along the heading (m/s) */
+  spd = 0;
+  private lastSpd = 0;
+  private moveAngle = 0;
+  private winded = 0;
+  private lean = 0;
+  private bodyPitch = 0;
+  /** 0..1, set on landing; eases out (knees and camera dip) */
+  landDip = 0;
+  /** Phones: a slightly wider lens, closer camera, auto-follow behind. */
+  touchCam = false;
+  private pivot = new THREE.Vector3();
+  private pivotInit = false;
+  private camClear = CAM_FREE;
+  private camT = 0;
+  private sprintCam = 0;
+  private idleLook = 0;
+  onLand?: (impact: number) => void;
   private swingDone = false;
   private axe?: THREE.Group;
 
@@ -202,6 +220,8 @@ export class Player {
     this.shake = Math.max(0, this.shake - dt);
 
     // ---- move
+    // Momentum, not teleporting velocity: the survivor leans into a start,
+    // carries speed through a turn in an arc, and plants a foot to stop.
     const fwd = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const wish = new THREE.Vector3();
@@ -217,49 +237,95 @@ export class Player {
     const moving = wish.lengthSq() > 0.0004;
     if (moving) wish.normalize();
     else wish.set(0, 0, 0);
-    const sprint = moving && (input.down("ShiftLeft") || stick > 0.93) && this.stamina > 1 && !this.firstPerson;
-    this.stamina = THREE.MathUtils.clamp(this.stamina + (sprint ? -22 : 18 * this.regenMul) * dt, 0, this.maxStamina);
-    let speed = this.firstPerson ? 2.4 : sprint ? 9.5 : 5.6;
-    if (stick > 0 && !sprint) speed *= Math.max(0.35, Math.min(1, stick * 1.25));
-    if (this.attackT > 0) speed *= 0.45;
+    const sprint = moving && (input.down("ShiftLeft") || input.down("ShiftRight") || stick > 0.93) && this.stamina > 1 && !this.firstPerson;
+    // a held sprint that runs dry drops to a jog, and has to breathe before it sprints again
+    if (this.stamina <= 1) this.winded = 1.2;
+    this.winded = Math.max(0, this.winded - dt);
+    const canSprint = sprint && this.winded <= 0;
+    this.stamina = THREE.MathUtils.clamp(this.stamina + (canSprint ? -22 : 18 * this.regenMul) * dt, 0, this.maxStamina);
+    let top = this.firstPerson ? 2.4 : canSprint ? 8.6 : 5.2;
+    if (stick > 0 && !canSprint) top *= Math.max(0.3, Math.min(1, stick * 1.2));
+    if (this.attackT > 0) top *= 0.45;
+
+    // heading: turn toward the stick/keys at a rate that falls with speed,
+    // so a sprint carves a curve and a standing turn is quick
+    const prevFacing = this.facing;
+    let target = moving ? top : 0;
+    if (moving && !this.firstPerson && this.attackT <= 0) {
+      const want = Math.atan2(wish.x, wish.z);
+      const diff = angleDiff(this.facing, want);
+      const sp = this.spd / 8.6;
+      // a hard reversal at speed: brake and pivot rather than moonwalk
+      if (Math.abs(diff) > 2.3 && this.spd > 3.5) target *= 0.25;
+      else target *= 1 - Math.min(0.45, Math.abs(diff) / Math.PI) * sp;
+      const rate = THREE.MathUtils.lerp(16, 7.5, Math.min(1, sp));
+      const step = diff * Math.min(1, dt * rate);
+      const cap = THREE.MathUtils.lerp(14, 6.5, Math.min(1, sp)) * dt;
+      this.facing += THREE.MathUtils.clamp(step, -cap, cap);
+    }
+    // speed: quick to answer, slower to reach a full sprint, firm to stop
+    const accel = target > this.spd ? (canSprint ? 3.2 : 7.5) : moving ? 6 : 11;
+    this.spd += (target - this.spd) * Math.min(1, dt * accel);
+    if (this.spd < 0.02 && !moving) this.spd = 0;
+    // which way the body actually travels
+    const dirAngle = this.firstPerson || this.attackT > 0 ? (moving ? Math.atan2(wish.x, wish.z) : this.moveAngle) : this.facing;
+    if (moving || this.firstPerson) this.moveAngle = dirAngle;
+    const travel = new THREE.Vector3(Math.sin(this.moveAngle), 0, Math.cos(this.moveAngle));
+    const accelNow = (this.spd - this.lastSpd) / Math.max(dt, 1e-4);
+    this.lastSpd = this.spd;
 
     // dash / dodge
     if (!this.frozen && !this.firstPerson && (input.dash || input.tap("KeyC")) && this.stamina >= this.dodgeCost && this.dashT === 0) {
       this.stamina -= this.dodgeCost;
       this.dashT = 0.28;
       this.invuln = Math.max(this.invuln, 0.36); // a little forgiving: a dodge on the tell should land
-      this.dashDir.copy(moving ? wish : fwd).multiplyScalar(19);
+      this.dashDir.copy(moving ? wish : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing))).multiplyScalar(19);
       if (this.model instanceof Person) {
         this.facing = Math.atan2(this.dashDir.x, this.dashDir.z);
         void this.model.play("roll", 3.2);
       }
       this.onDash?.();
     }
-    const vel = wish.multiplyScalar(speed);
+    const vel = travel.multiplyScalar(this.spd);
     if (this.dashT > 0) {
       vel.copy(this.dashDir);
       this.dashT = Math.max(0, this.dashT - dt);
+      if (this.dashT === 0) this.spd = Math.min(this.spd, 4); // come out of a roll at a jog
     } else if (this.dashT < 0) {
       vel.add(this.dashDir);
       this.dashT = Math.min(0, this.dashT + dt);
     }
+    const before = this.pos.clone();
     this.pos.x += vel.x * dt;
     this.pos.z += vel.z * dt;
     bounds.constrain(this.pos, 0.45);
+    // walked into something: lose the speed instead of grinding against it
+    const moved = Math.hypot(this.pos.x - before.x, this.pos.z - before.z);
+    const meant = Math.hypot(vel.x, vel.z) * dt;
+    if (meant > 1e-4 && moved < meant * 0.35 && this.dashT === 0) this.spd *= Math.max(0, 1 - dt * 10);
 
     // jump + gravity
     const ground = bounds.groundAt(this.pos.x, this.pos.z);
     if (!this.frozen && !this.firstPerson && input.tap("Space") && !this.airborne) {
       this.vy = 7.5;
       this.airborne = true;
+      if (this.model instanceof Person) void this.model.play("jumpStart", 2.4);
     }
     this.vy -= 22 * this.gravityMul * dt;
     this.pos.y += this.vy * dt;
     if (this.pos.y <= ground) {
+      if (this.airborne) {
+        // touch down: a dip through the knees and the camera, deeper the harder
+        const impact = Math.min(1, Math.max(0, -this.vy - 3) / 9);
+        this.landDip = Math.max(this.landDip, 0.25 + impact * 0.75);
+        if (impact > 0.35 && this.spd < 3 && this.model instanceof Person) void this.model.play("land", 2.2);
+        this.onLand?.(impact);
+      }
       this.pos.y = ground;
       this.vy = 0;
       this.airborne = false;
-    }
+    } else if (this.pos.y > ground + 0.35 && this.vy < -2) this.airborne = true; // walked off an edge
+    this.landDip = Math.max(0, this.landDip - dt * 3.2);
 
     // ---- attack
     // 3-hit combo: left, right, then an overhead heavy that hits harder.
@@ -295,23 +361,30 @@ export class Player {
 
     // ---- facing & animation
     if (this.attackT > 0) this.facing = lerpAngle(this.facing, this.swingYaw, dt * 20);
-    else if (moving && !this.firstPerson) this.facing = lerpAngle(this.facing, Math.atan2(vel.x, vel.z), dt * 12);
     else if (this.firstPerson) this.facing = this.yaw;
 
     const m = this.model;
     m.root.position.copy(this.pos);
     m.root.rotation.y = this.facing;
-    const stride = moving ? speed : 0;
-    const before = Math.floor(this.walk / Math.PI);
+    const ground2 = Math.hypot(vel.x, vel.z) * (this.dashT !== 0 ? 0 : 1);
+    const stride = this.frozen ? 0 : ground2;
+    const beforeStep = Math.floor(this.walk / Math.PI);
     this.walk += dt * stride * 1.6;
     // a footfall every half cycle, on the ground and actually going somewhere
-    if (Math.floor(this.walk / Math.PI) !== before && !this.airborne && !this.frozen && stride > 0.5) this.onStep?.(stride);
+    if (Math.floor(this.walk / Math.PI) !== beforeStep && !this.airborne && !this.frozen && stride > 0.5) this.onStep?.(stride);
+    // lean into turns (how fast the heading swings, times how fast you go),
+    // and a touch forward under acceleration, back as you brake
+    const turnRate = angleDiff(prevFacing, this.facing) / Math.max(dt, 1e-4);
+    const leanTo = THREE.MathUtils.clamp(-turnRate * this.spd * 0.016, -0.2, 0.2);
+    this.lean += (leanTo - this.lean) * Math.min(1, dt * 7);
+    const pitchTo = THREE.MathUtils.clamp(accelNow * 0.012, -0.09, 0.07) + (this.spd / 8.6) * 0.05;
+    this.bodyPitch += (pitchTo - this.bodyPitch) * Math.min(1, dt * 5);
     const sw = Math.sin(this.walk) * Math.min(1, stride / 4) * 0.8;
     if (m instanceof Person) {
-      // real clips: a looping base from the ground speed, one-shots on top
-      m.body.rotation.set(0, 0, 0);
-      if (this.airborne) m.setBase("jump", 1, 0.15);
-      else m.move(this.frozen ? 0 : Math.hypot(vel.x, vel.z) * (this.dashT !== 0 ? 0 : 1), this.hasAxe);
+      // real clips, blended by speed; the lean and the landing are added on top
+      m.locomote(dt, this.airborne || this.frozen ? 0 : stride, { combat: this.hasAxe, airborne: this.airborne && this.pos.y - ground > 0.25 });
+      m.body.rotation.set(this.firstPerson ? 0 : this.bodyPitch, 0, this.firstPerson ? 0 : this.lean);
+      m.body.position.y = 0.95 - this.landDip * 0.09;
     } else {
     m.legL.rotation.x = this.airborne ? -0.5 : sw;
     m.legR.rotation.x = this.airborne ? 0.3 : -sw;
@@ -340,46 +413,95 @@ export class Player {
     m.root.visible = !this.firstPerson || this.camDist > 0.8;
 
     // ---- camera
-    // wide and easy while exploring (you are small out here); in close when
-    // something hostile is near. Eased slowly so it never feels like a cut.
+    // A camera operator, not a rigid arm: it trails the body a fraction,
+    // breathes in toward danger, pushes the lens wider at a sprint, comes in
+    // fast when a wall is in the way and eases back out slowly after.
     this.tension += ((this.danger ? 1 : 0) - this.tension) * Math.min(1, dt * (this.danger ? 1.6 : 0.5));
-    const want = 6.3 - this.tension * 1.6;
+    const sprintK = Math.min(1, Math.max(0, this.spd - 5.4) / 3.2);
+    this.sprintCam += (sprintK - this.sprintCam) * Math.min(1, dt * 2.5);
+    const want = (this.touchCam ? 5.6 : 6.1) - this.tension * 1.5 + this.sprintCam * 0.6;
     this.camDist += ((this.firstPerson ? 0 : want) - this.camDist) * Math.min(1, dt * 2.2);
-    const head = new THREE.Vector3(this.pos.x, this.pos.y + 1.7 + Math.min(1, this.camDist / 5.2) * 0.55, this.pos.z);
+    const reach = Math.min(1, this.camDist / 5.2);
+    // the pivot follows the head with a little lag; vertically more, so a jump
+    // or a step doesn't yank the frame
+    const headAt = new THREE.Vector3(this.pos.x, this.pos.y + 1.7 + reach * 0.5, this.pos.z);
+    if (!this.pivotInit || this.firstPerson || headAt.distanceToSquared(this.pivot) > 25) {
+      this.pivot.copy(headAt);
+      this.pivotInit = true;
+    } else {
+      const kh = Math.min(1, dt * 14);
+      const kv = Math.min(1, dt * (this.airborne ? 5 : 9));
+      this.pivot.x += (headAt.x - this.pivot.x) * kh;
+      this.pivot.z += (headAt.z - this.pivot.z) * kh;
+      this.pivot.y += (headAt.y - this.pivot.y) * kv;
+    }
+    const head = this.pivot.clone();
+    head.y -= this.landDip * 0.12;
+    // touch: when you run without steering the camera, it drifts round behind you
+    if (this.touchCam && !this.firstPerson && input.mdx === 0 && Math.abs(turnKeys) === 0) {
+      this.idleLook += dt;
+      if (this.spd > 2.5 && this.idleLook > 1.2 && this.attackT <= 0) this.yaw = lerpAngle(this.yaw, this.facing, dt * 0.9 * Math.min(1, this.spd / 6));
+    } else this.idleLook = 0;
     const dir = new THREE.Vector3(
       Math.sin(this.yaw) * Math.cos(this.pitch),
       -Math.sin(this.pitch),
       Math.cos(this.yaw) * Math.cos(this.pitch),
     );
-    const side = Math.min(1, this.camDist / 5.2) * 0.7;
+    const camRight = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    const side = reach * 0.62;
     let dist = this.camDist;
     if (this.cameraBlockers.length && dist > 0.5) {
-      // pull the camera in front of walls/wrecks instead of clipping through them
-      const back = dir.clone().multiplyScalar(-dist).addScaledVector(right, side);
+      // what's between the head and where the camera wants to be
+      const back = dir.clone().multiplyScalar(-dist).addScaledVector(camRight, side);
       const len = back.length();
       this.ray.camera = camera;
       this.ray.set(head, back.normalize());
       this.ray.far = len;
       const hit = this.ray.intersectObjects(this.cameraBlockers, true)[0];
-      if (hit) dist *= Math.max(0.1, (hit.distance - 0.3) / len);
-    }
-    const at = (d: number) => head.clone().addScaledVector(dir, -d).addScaledVector(right, side * (d / Math.max(0.01, this.camDist)));
+      // how far back the camera may go: in at once when something's in the
+      // way (never show the inside of a wall), back out at a walk once clear
+      const allowed = hit ? dist * Math.max(0.1, (hit.distance - 0.3) / len) : CAM_FREE;
+      this.camClear = allowed < this.camClear ? allowed : Math.min(allowed, this.camClear + dt * 4);
+      dist = Math.min(dist, this.camClear);
+    } else this.camClear = CAM_FREE;
+    const at = (d: number) => head.clone().addScaledVector(dir, -d).addScaledVector(camRight, side * (d / Math.max(0.01, this.camDist)));
     let camPos = at(dist);
     // never end up inside something you're standing outside of (the open
     // ambulance: the ray goes straight through the doorway)
     if (this.camAvoid && !this.camAvoid(head)) for (let k = 0; k < 10 && this.camAvoid(camPos); k++) camPos = at((dist *= 0.8));
     camPos.y = Math.max(camPos.y, bounds.groundAt(camPos.x, camPos.z) + 0.4);
     camera.position.copy(camPos);
-    if (this.shake > 0) {
-      const s = this.shake * 0.4;
-      camera.position.add(new THREE.Vector3((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s));
+    // shake as a smooth tremor (layered sines), not per-frame static; a faint
+    // handheld sway at a sprint
+    this.camT += dt;
+    const tr = this.shake * 0.5 + this.sprintCam * 0.025;
+    if (tr > 0.001) {
+      const t = this.camT;
+      camera.position.x += (Math.sin(t * 37.1) + Math.sin(t * 23.7) * 0.6) * tr * 0.35;
+      camera.position.y += (Math.sin(t * 41.3 + 1.3) + Math.sin(t * 19.9) * 0.6) * tr * 0.35;
+      camera.position.z += (Math.sin(t * 31.7 + 2.1) + Math.sin(t * 27.3) * 0.6) * tr * 0.35;
     }
     if (this.firstPerson && moving) camera.position.y += Math.sin(this.walk * 2) * 0.03;
-    camera.lookAt(head.clone().addScaledVector(dir, 10).addScaledVector(right, side));
+    camera.lookAt(head.clone().addScaledVector(dir, 10).addScaledVector(camRight, side));
+    // the lens: a little wider at a full sprint and through a roll
+    const fov = 68 + this.sprintCam * 6 + (this.dashT > 0 ? 3 : 0) + (this.touchCam ? 4 : 0);
+    if (Math.abs(camera.fov - fov) > 0.01) {
+      camera.fov += (fov - camera.fov) * Math.min(1, dt * 4);
+      camera.updateProjectionMatrix();
+    }
   }
 
   onSwing?: (heavy: boolean) => void;
   onDash?: () => void;
+}
+
+/** "Nothing in the way" for the camera's allowed distance. */
+const CAM_FREE = 99;
+
+/** Signed shortest turn from a to b (radians). */
+function angleDiff(a: number, b: number) {
+  const d = b - a;
+  return Math.atan2(Math.sin(d), Math.cos(d));
 }
 
 function lerpAngle(a: number, b: number, k: number) {

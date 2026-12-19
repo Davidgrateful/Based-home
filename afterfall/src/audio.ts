@@ -1,5 +1,8 @@
 // Procedural sound effects with WebAudio — no audio files to ship.
 
+/** How far the world's sound drops under a line of dialogue. */
+const DUCK = 0.42;
+
 export class Sfx {
   ctx?: AudioContext;
   master?: GainNode;
@@ -22,8 +25,19 @@ export class Sfx {
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
   }
 
+  private muted = false;
+  private ducked = false;
   setMuted(m: boolean) {
-    if (this.master) this.master.gain.value = m ? 0 : this.volume;
+    this.muted = m;
+    if (this.master) this.master.gain.value = m ? 0 : this.volume * (this.ducked ? DUCK : 1);
+  }
+
+  /** Pull the world down under dialogue so every word lands, and let it
+   *  swell back in a moment after the exchange ends. */
+  duck(on: boolean) {
+    this.ducked = on;
+    if (!this.ctx || !this.master || this.muted) return;
+    this.master.gain.setTargetAtTime(this.volume * (on ? DUCK : 1), this.ctx.currentTime, on ? 0.12 : 0.7);
   }
 
   private noise(dur: number, freq: number, q: number, gain: number, type: BiquadFilterType = "bandpass", when = 0, pan = 0) {

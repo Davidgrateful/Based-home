@@ -264,6 +264,16 @@ interface Mood {
   tint: [number, number, number];
   sun: number;
   blood?: boolean;
+  /** 0 = night sky (stars, galaxy), 1 = full daylight */
+  day?: number;
+  /** 0..1 cloud cover */
+  cloud?: number;
+  /** where the light comes from (normalised in use); default: the moons, high in the south-west */
+  sunDir?: [number, number, number];
+  sunColor?: number;
+  /** hemisphere light: sky and ground colours */
+  sky?: number;
+  ground?: number;
 }
 
 /** The realistic forest drinks light: lift the dark moods (not the Choir's
@@ -276,13 +286,32 @@ export const MOODS = {
   night: { fog: 0x1a2130, density: 0.0115, hemi: 1.2, tint: [1, 1, 1], sun: 1.5 },
   /** the small hours: darker, closer, the moons lower */
   deep: { fog: 0x111722, density: 0.0145, hemi: 0.95, tint: [0.82, 0.86, 0.98], sun: 1.15 },
-  dusk: { fog: 0x33282a, density: 0.009, hemi: 1.4, tint: [1.45, 1.05, 0.95], sun: 1.8 },
-  storm: { fog: 0x11141b, density: 0.0155, hemi: 0.9, tint: [0.75, 0.78, 0.95], sun: 1.1 },
+  dusk: { fog: 0x33282a, density: 0.009, hemi: 1.4, tint: [1.45, 1.05, 0.95], sun: 1.8, day: 0.15, cloud: 0.5, sunDir: [-0.9, -0.02, 0.3], sunColor: 0xd08070 },
+  storm: { fog: 0x11141b, density: 0.0155, hemi: 0.9, tint: [0.75, 0.78, 0.95], sun: 1.1, cloud: 1 },
   blood: { fog: 0x24100f, density: 0.0135, hemi: 1.0, tint: [1.5, 0.6, 0.55], sun: 1.2, blood: true },
-  dawn: { fog: 0x3a3a40, density: 0.0075, hemi: 1.65, tint: [1.4, 1.25, 1.15], sun: 2.0 },
-  fog: { fog: 0x5c6066, density: 0.03, hemi: 1.3, tint: [1.2, 1.22, 1.25], sun: 1.4 },
+  dawn: { fog: 0x6a6268, density: 0.012, hemi: 1.65, tint: [1, 1, 1], sun: 1.6, day: 0.45, cloud: 0.55, sunDir: [0.85, 0.06, -0.5], sunColor: 0xffb88a, sky: 0xa8a4b8, ground: 0x3a332c },
+  fog: { fog: 0x5c6066, density: 0.03, hemi: 1.3, tint: [1.2, 1.22, 1.25], sun: 1.4, cloud: 0.7 },
+  // ---- daylight. The story moves through these: you wake before dawn in a
+  // fog you can barely see through; it burns off into a grey morning; the sun
+  // finds a way through when things go right; it goes gold, then red, then dark.
+  /** before sunrise: the last stars, a white fog that hides everything past the wreck */
+  predawn: { fog: 0x4d5560, density: 0.034, hemi: 1.5, tint: [1, 1, 1], sun: 0.6, day: 0.32, cloud: 0.75, sunDir: [0.85, -0.04, -0.5], sunColor: 0xc8b8c8, sky: 0x9aa6bc, ground: 0x34302c },
+  /** the sun is up somewhere behind it all: grey, damp, slowly lifting */
+  morning: { fog: 0x8a939c, density: 0.02, hemi: 1.9, tint: [1, 1, 1], sun: 1.1, day: 0.72, cloud: 0.85, sunDir: [0.8, 0.22, -0.45], sunColor: 0xffd8b0, sky: 0xb9c4d2, ground: 0x4a443c },
+  /** flat white overcast: you can see, but nothing casts a shadow */
+  overcast: { fog: 0x9aa3aa, density: 0.011, hemi: 2.1, tint: [1, 1, 1], sun: 0.9, day: 0.9, cloud: 0.92, sunDir: [0.3, 0.75, -0.3], sunColor: 0xe6eaee, sky: 0xc4ccd4, ground: 0x51493f },
+  /** the sun breaks through: broken cloud, long sight lines, warm light */
+  day: { fog: 0xa6bccd, density: 0.0055, hemi: 1.7, tint: [1, 1, 1], sun: 3.2, day: 1, cloud: 0.42, sunDir: [-0.35, 0.8, -0.45], sunColor: 0xfff0d8, sky: 0xb4cce6, ground: 0x5c5040 },
+  /** late afternoon: low gold light raking across the grass */
+  golden: { fog: 0xb89878, density: 0.0075, hemi: 1.5, tint: [1, 1, 1], sun: 2.8, day: 0.8, cloud: 0.4, sunDir: [-0.85, 0.2, 0.35], sunColor: 0xffb26a, sky: 0xc2b4a8, ground: 0x4a3c30 },
+  /** sunset into dark: the fire becomes the brightest thing */
+  sunset: { fog: 0x5a3e3a, density: 0.009, hemi: 1.3, tint: [1, 1, 1], sun: 1.6, day: 0.45, cloud: 0.5, sunDir: [-0.9, 0.03, 0.3], sunColor: 0xff7a48, sky: 0x8a7a90, ground: 0x2e2622 },
 } satisfies Record<string, Mood>;
 export type MoodName = keyof typeof MOODS;
+/** Moonlight: high in the south-west (the old fixed key light). */
+const NIGHT_LIGHT: [number, number, number] = [-40, 80, 60];
+const TMP_V = new THREE.Vector3();
+const TMP_C = new THREE.Color();
 
 export interface Pylon {
   pos: THREE.Vector3;
@@ -373,8 +402,34 @@ export class World {
   basinOpen = false;
   private moodFog = new THREE.Color(0x1d1533);
   private moodDensity = 0.0115;
+  /** How fast the weather drifts toward its target (per second). Story beats
+   *  that mean "hours pass" set this low so the sky changes while you play. */
+  private moodRate = 0.8;
+  private dayNow = 0;
+  private cloudNow = 0.35;
+  private sunDirNow = new THREE.Vector3(-40, 80, 60).normalize();
+  private sunColNow = new THREE.Color(0xc9d2e6);
   private ghostMat!: THREE.MeshBasicMaterial;
-  private shardGeo = new THREE.OctahedronGeometry(0.32);
+  /** Three splinters of crystal growing out of one seam: reads as a mineral, not a token. */
+  private shardGeo = (() => {
+    const parts: THREE.BufferGeometry[] = [];
+    const spec: [number, number, number, number, number][] = [
+      // x, z, height, tiltX, tiltZ
+      [0, 0, 0.62, 0.05, 0.12],
+      [0.12, 0.05, 0.38, -0.2, -0.55],
+      [-0.1, -0.06, 0.3, 0.45, 0.4],
+    ];
+    for (const [x, z, h, tx, tz] of spec) {
+      const g = new THREE.OctahedronGeometry(0.14, 0).toNonIndexed();
+      g.scale(0.7, h / 0.28, 0.7);
+      g.rotateY(x * 7);
+      g.rotateX(tx);
+      g.rotateZ(tz);
+      g.translate(x, h * 0.32, z);
+      parts.push(g);
+    }
+    return mergeGeometries(parts);
+  })();
   private shardMat = new THREE.MeshStandardMaterial({ color: 0x9fb8bd, emissive: 0x3aa8c8, emissiveIntensity: 0.55, flatShading: true, metalness: 0.4, roughness: 0.25 });
   private spores: THREE.Points;
   private embers: THREE.Points;
@@ -397,6 +452,10 @@ export class World {
         uTint: { value: new THREE.Vector3(1, 1, 1) },
         uHaze: { value: new THREE.Color(0x1a2130) },
         uWrong: { value: 0.35 },
+        uDay: { value: 0 },
+        uCloud: { value: 0.35 },
+        uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+        uSunCol: { value: new THREE.Color(0xfff0d8) },
       },
       // phones: fewer noise octaves, no faint-star layer
       defines: { OCT: SKY_LOW ? 3 : 5, ...(SKY_LOW ? { LOW: 1 } : {}) },
@@ -407,6 +466,7 @@ export class World {
       // the stars bend, as if the light were being pulled through something.
       fragmentShader: `
         varying vec3 vDir; uniform float uTime; uniform vec3 uTint; uniform vec3 uHaze; uniform float uWrong;
+        uniform float uDay; uniform float uCloud; uniform vec3 uSunDir; uniform vec3 uSunCol;
         float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
         float h21(vec2 p){ p = fract(p*vec2(233.34,851.73)); p += dot(p, p+23.45); return fract(p.x*p.y); }
         float vn(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.0-2.0*f);
@@ -455,14 +515,45 @@ export class World {
           #endif
           st *= smoothstep(0.0, 0.22, h);
 
-          // thin cloud drifting across, lit faintly by the moons; it hides the stars
+          // the night fades as the day comes up: stars first, then the galaxy
+          c += st * (1.0 - smoothstep(0.0, 0.45, uDay));
+          // day: haze at the horizon, a deepening blue overhead, greyer the more cloud there is
+          // (linear values: the frame is tone-mapped and bloomed above ~0.8, so the sky stays under it)
+          vec3 zen = mix(vec3(0.045, 0.13, 0.36), vec3(0.3, 0.33, 0.38), uCloud * uCloud);
+          // a low sun warms the whole dome (gold hour, sunrise)
+          float lowSun = 1.0 - smoothstep(0.05, 0.5, uSunDir.y);
+          zen = mix(zen, uSunCol * 0.22 + vec3(0.03, 0.05, 0.1), lowSun * 0.55);
+          vec3 dayC = mix(uHaze, zen, smoothstep(0.0, 0.55, h));
+          // the sun: a hot disc, a wide warm glow, and the horizon brightening under it
+          float sunD = max(dot(d, normalize(uSunDir)), 0.0);
+          float clear = 1.0 - uCloud * 0.85;
+          vec3 sunGlow = uSunCol * (pow(sunD, 6.0) * 0.18 + pow(sunD, 64.0) * 0.5) * mix(0.5, 1.0, clear);
+          dayC += sunGlow;
+          dayC += uSunCol * smoothstep(0.9994, 0.9997, sunD) * 4.0 * clear;
+          // dawn and dusk: the sky warms where the sun sits under the horizon
+          float low = 1.0 - smoothstep(-0.05, 0.35, uSunDir.y);
+          c = mix(c, dayC, smoothstep(0.0, 1.0, uDay));
+          c += uSunCol * pow(sunD, 3.0) * low * (1.0 - smoothstep(0.0, 0.35, h)) * 0.5 * max(uDay, 0.25);
+
+          // cloud: a deck that thickens with cover, lit from the sun's side, dark-bellied
           vec2 cuv = d.xz / max(d.y, 0.06) * 0.55 + vec2(uTime * 0.004, uTime * 0.0025);
-          float cl = smoothstep(0.5, 0.85, fbm(cuv * 1.3)) * smoothstep(0.02, 0.25, h) * 0.85;
-          c = mix(c + st, mix(uHaze, vec3(0.1, 0.11, 0.14), 0.5) * 0.9, cl);
+          float n = fbm(cuv * 1.3);
+          float cl = smoothstep(0.72 - uCloud * 0.5, 0.92 - uCloud * 0.32, n) * smoothstep(0.0, 0.2, h);
+          float belly = fbm(cuv * 2.6 + 4.0);
+          vec3 nightCloud = mix(uHaze, vec3(0.1, 0.11, 0.14), 0.5) * 0.9;
+          vec3 dayCloud = mix(vec3(0.7, 0.7, 0.72), vec3(0.2, 0.22, 0.26), smoothstep(0.25, 0.85, belly) * (0.35 + uCloud * 0.65));
+          dayCloud += uSunCol * pow(sunD, 8.0) * 0.25 * clear; // silver lining toward the sun
+          dayCloud = mix(dayCloud, uSunCol * 0.8 + uHaze * 0.4, low * 0.5);
+          vec3 cloudC = mix(nightCloud, dayCloud, smoothstep(0.0, 1.0, uDay));
+          c = mix(c, cloudC, cl * mix(0.85, 0.96, uDay));
+          // near the horizon everything melts into the fog
+          c = mix(c, uHaze, (1.0 - smoothstep(0.0, 0.12, h)) * uDay * 0.7);
 
           // near the rift the sky itself is wrong: a cold seam of light that comes and goes
           float seam = exp(-ang * ang * 900.0 / (0.6 + 0.4 * sin(uTime * 0.21))) * uWrong;
           c += vec3(0.25, 0.55, 0.62) * seam * 0.35;
+          // dither: smooth gradients without 8-bit bands
+          c += (h21(gl_FragCoord.xy) - 0.5) / 160.0;
           gl_FragColor = vec4(c * uTint, 1.0);
         }`,
     });
@@ -2179,10 +2270,11 @@ export class World {
   addShard(x: number, z: number, dynamic = false, value = 1) {
     const mesh = new THREE.Mesh(this.shardGeo, this.shardMat);
     // hangs just off the ground, a little tilted: something that shouldn't float
-    const y = heightAt(x, z) + 0.45;
+    // seated in the dirt, a little proud of it: something you'd stoop to pick up
+    const y = heightAt(x, z) - 0.04;
     mesh.position.set(x, y, z);
-    mesh.scale.setScalar(0.75);
-    mesh.rotation.z = 0.35;
+    mesh.scale.setScalar(dynamic ? 0.9 : 1);
+    mesh.rotation.set(0, (x * 12.9898 + z * 78.233) % (Math.PI * 2), 0);
     // (no halo: a cold glint you notice, not a light that calls you over)
     this.scene.add(mesh);
     const s: Shard = { mesh, taken: false, base: y, dynamic, value };
@@ -2307,11 +2399,25 @@ export class World {
     this.hemi.intensity = mood.hemi * lift(mood.hemi);
     this.sun.intensity = mood.sun * lift(mood.hemi);
     (this.skyMat.uniforms.uTint.value as THREE.Vector3).set(...mood.tint);
+    this.dayNow = mood.day ?? 0;
+    this.cloudNow = mood.cloud ?? 0.35;
+    this.sunDirNow.set(...(mood.sunDir ?? NIGHT_LIGHT)).normalize();
+    this.sunColNow.set(mood.sunColor ?? 0xc9d2e6);
+    this.hemi.color.set(mood.sky ?? 0x8d98b5);
+    this.hemi.groundColor.set(mood.ground ?? 0x2a2622);
   }
 
-  setMood(name: MoodName, density?: number) {
+  /** Change the weather. `rate` < 0.8 makes it a slow change you play
+   *  through (0.03 is a sunrise over a minute or so). */
+  setMood(name: MoodName, density?: number, rate = 0.8) {
     this.mood = { ...(MOODS[name] as Mood) };
     if (density) this.mood.density = density;
+    this.moodRate = rate;
+  }
+
+  /** 0 at night, 1 in full day (for anything else that should care). */
+  get daylight() {
+    return this.dayNow;
   }
 
   private buildFallingPlane() {
@@ -2341,7 +2447,7 @@ export class World {
     this.skyTearMat.uniforms.uTime.value = t;
 
     // mood lerp
-    const k = Math.min(1, dt * 0.8);
+    const k = Math.min(1, dt * this.moodRate);
     const fog = this.scene.fog as THREE.FogExp2;
     const mood = this.zoneMood ? (MOODS[this.zoneMood] as Mood) : this.mood;
     this.moodFog.lerp(new THREE.Color(mood.fog), k);
@@ -2361,6 +2467,19 @@ export class World {
     const tint = this.skyMat.uniforms.uTint.value as THREE.Vector3;
     tint.lerp(new THREE.Vector3(...mood.tint), k);
     this.bigMoon.color.lerp(new THREE.Color(mood.blood ? 0xc8473c : 0xe4e0d6), k);
+    // daylight, cloud, and where the light comes from
+    this.dayNow += ((mood.day ?? 0) - this.dayNow) * k;
+    this.cloudNow += ((mood.cloud ?? 0.35) - this.cloudNow) * k;
+    this.sunDirNow.lerp(TMP_V.set(...(mood.sunDir ?? NIGHT_LIGHT)).normalize(), k).normalize();
+    this.sunColNow.lerp(TMP_C.set(mood.sunColor ?? 0xc9d2e6), k);
+    this.hemi.color.lerp(TMP_C.set(mood.sky ?? 0x8d98b5), k);
+    this.hemi.groundColor.lerp(TMP_C.set(mood.ground ?? 0x2a2622), k);
+    const su = this.skyMat.uniforms;
+    su.uDay.value = this.dayNow;
+    su.uCloud.value = this.cloudNow;
+    (su.uSunDir.value as THREE.Vector3).copy(this.sunDirNow);
+    (su.uSunCol.value as THREE.Color).copy(this.sunColNow);
+    this.sun.color.copy(this.sunColNow);
 
     // campfire: a dying fire burns lower
     const cf = this.campfire;
@@ -2455,7 +2574,11 @@ export class World {
     }
 
     // Shadow frustum follows the player.
-    this.sun.position.set(focus.x - 40, focus.y + 80, focus.z + 60);
+    // the key light comes from the sun (or the moons); never from under the ground
+    const ld = TMP_V.copy(this.sunDirNow);
+    ld.y = Math.max(ld.y, 0.18);
+    ld.normalize().multiplyScalar(100);
+    this.sun.position.set(focus.x + ld.x, focus.y + ld.y, focus.z + ld.z);
     this.sun.target.position.copy(focus);
 
     // ambulance
@@ -2481,11 +2604,8 @@ export class World {
       for (const s of this.shards) if (s.dynamic && s.taken) this.scene.remove(s.mesh);
       this.shards = this.shards.filter((s) => !(s.dynamic && s.taken));
     }
-    for (const s of this.shards) {
-      if (s.taken) continue;
-      s.mesh.rotation.y += dt * 0.35;
-      s.mesh.position.y = s.base + Math.sin(t * 0.9 + s.mesh.position.x) * 0.05;
-    }
+    // no spinning or bobbing: a slow cold glint across all crystals, offset by sun angle
+    this.shardMat.emissiveIntensity = 0.38 + Math.max(0, Math.sin(t * 0.7)) ** 6 * 0.5;
 
     for (const p of this.pylons) {
       const k = p.lit ? 1 : p.charge;

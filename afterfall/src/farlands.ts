@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { Person } from "./people";
 import { Fire } from "./fire";
 import { buildChanged, buildPlayerModel, DEFAULT_LOOK, type Humanoid, type Look } from "./models";
+import { dressInes, dressTeo, kit } from "./gear";
 import { BASIN_C, BASIN_R, CHOIR_C, glowTexture, heightAt, SETTLEMENT, type World } from "./world";
 import type { SpeakerId } from "./voice";
 
@@ -190,8 +191,8 @@ export class Farlands {
       this.npcs.push(o);
       return o;
     };
-    this.ines = npc("INES", buildChanged({ cloth: 0x3d4a52, skin: 0x8d6a52, pants: 0x2b2a28, hair: 0x1b1714, wrap: 0x6a5a48 }), S.x + 2.2, S.z + 1.6);
-    this.teo = npc("TEO", buildChanged({ cloth: 0x4a3b2c, skin: 0x6e5444, pants: 0x2a231c, hair: 0x9a958c, wrap: 0x3a3430 }), S.x - 1.9, S.z - 1.4, true, true);
+    this.ines = npc("INES", kit(buildChanged({ cloth: 0x3d4a52, skin: 0x8d6a52, pants: 0x2b2a28, hair: 0x1b1714, wrap: 0x6a5a48 }), dressInes), S.x + 2.2, S.z + 1.6);
+    this.teo = npc("TEO", kit(buildChanged({ cloth: 0x4a3b2c, skin: 0x6e5444, pants: 0x2a231c, hair: 0x9a958c, wrap: 0x3a3430 }), dressTeo), S.x - 1.9, S.z - 1.4, true, true);
     npc("", buildChanged({ cloth: 0x2f3530, skin: 0x9a7a62, pants: 0x232320, hair: 0x3a2a1e }), S.x + 15, S.z + 4, false).h.root.rotation.y = Math.PI / 2;
     npc("", buildChanged({ cloth: 0x4a3e3a, skin: 0x5e4436, pants: 0x262220 }), S.x - 5, S.z + 3.5, true, true);
     // a pale glow by the gate: lanterns from the plane's emergency kits

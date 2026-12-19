@@ -279,6 +279,10 @@ export async function startStory() {
   await coldOpen();
 
   // WAKE
+  // Hours have gone by in the dark. You come to before sunrise, in a fog so
+  // thick the wreck is the whole world.
+  world.setMood("predawn");
+  world.snapMood();
   story.stage = "wake";
   state.runStart = state.elapsed;
   hud.root.classList.add("show");
@@ -314,6 +318,7 @@ async function goOutside() {
   player.pitch = -0.1;
   markRegion("fallsite");
   card("CHAPTER I", "THE FALL", "Something out there is still transmitting", 3000);
+  world.setMood("morning", undefined, 0.02); // the sun comes up behind the fog while you walk
   setObjective("I · THE FALL", "Find the signal.");
   await say(S.REVEAL.slice(4));
 }
@@ -336,6 +341,7 @@ async function beaconFound() {
 // Tracks → marks → breath → a shape → a voice. Then the fire, the records,
 // and one Hollow walking into the light.
 function startSigns() {
+  world.setMood("overcast", undefined, 0.015); // the fog lifts; a flat white day
   story.stage = "signs";
   signStep = 0;
   seenFor = 0;
@@ -378,6 +384,7 @@ async function signsSequence(step: number) {
     story.stage = "fire";
     checkpoint = CAMP.clone().add(new THREE.Vector3(-2, 0, -2));
     setObjective("I · THE FALL", "Light the fire.");
+    world.setMood("sunset", undefined, 0.03); // the light goes while you build it
   }
 }
 
@@ -481,7 +488,8 @@ async function firstNightEnd() {
   restock(); // whoever keeps the table came by in the night
   cine.end();
   player.frozen = false;
-  world.setMood("night");
+  // you kept it until dawn
+  world.setMood("dawn");
   world.snapMood();
   player.pos.copy(CAMP).add(new THREE.Vector3(-2, 0, -2.5));
   player.pos.y = heightAt(player.pos.x, player.pos.z);
@@ -524,6 +532,7 @@ function startChapterTwo() {
   checkpoint = CAMP.clone().add(new THREE.Vector3(-2, 0, -2));
   world.campfire.lit = true;
   card("CHAPTER II", "THE THING IN THE DARK", "Something walked round the fire", 3200);
+  world.setMood("morning", undefined, 0.02); // morning finds the prints
   chapterTwo.start();
 }
 
@@ -532,6 +541,7 @@ async function chapterThreeOpen() {
   voice.static = 0;
   reward("ambush");
   await card("CHAPTER III", "WHAT THEY BUILT", "", 3400);
+  world.setMood("day", undefined, 0.02); // the first time the sun gets through
   startPylons();
   sfx.ambienceTo(0.16, 3);
   void fade(0, 2200);
@@ -568,6 +578,7 @@ async function pylonLit(i: number) {
 // ------------------------------------------------------------------ ACT III
 async function spawnBoss() {
   bossHalf = bossLow = false;
+  world.setMood("storm", undefined, 0.15); // he brings the weather with him
   const b = enemies.spawn("warden", ARENA.clone());
   story.boss = b;
   sfx.roar();
@@ -633,6 +644,7 @@ function startChanged() {
   story.stage = "changed";
   chapter("changed");
   world.riftOpen = 1;
+  world.setMood("golden", undefined, 0.02); // late light through the Blackwood
   farlands.setLive(true); // her fire's going: you'll see it through the trees
   farlands.placeInes(null);
   checkpoint = ARENA.clone().add(new THREE.Vector3(0, 0, -30));
@@ -776,7 +788,8 @@ async function finale() {
   sh("rheaClose");
   await cine.say(S.ENDING_PLANE);
   await wait(900);
-  set.cue("monitorFast");
+  // the beat the whole story turned on: this time it doesn't jump
+  set.cue("monitorCalm");
   sh("monitor");
   await wait(2400);
   sh("rheaClose");

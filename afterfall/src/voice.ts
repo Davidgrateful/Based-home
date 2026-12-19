@@ -37,6 +37,10 @@ const SPEAKERS: Record<SpeakerId, Speaker> = {
   TEO: { name: "Teo", color: "#c9b48e", pitch: 0.62, rate: 0.86, prefer: ["fred", "thomas", ...MALE] },
 };
 
+/** Silence between two lines of the same voice, and between two voices (ms). */
+const GAP_SAME = 260;
+const GAP_TURN = 520;
+
 /** [pack, byte offset, byte length, milliseconds] */
 type Clip = [string, number, number, number];
 /** Packs in the order the game needs them. */
@@ -112,6 +116,16 @@ export class Voice {
   private typer = 0;
   private queue: Promise<void> = Promise.resolve();
   onLine?: (speaker: SpeakerId, radio: boolean) => void;
+  /** Speech starts / the exchange is over: the mix ducks under the voice. */
+  onSpeaking?: (on: boolean) => void;
+  private lastSpeaker: SpeakerId | null = null;
+  private lastEnd = 0;
+  private isSpeaking = false;
+  private speaking(on: boolean) {
+    if (on === this.isSpeaking) return;
+    this.isSpeaking = on;
+    this.onSpeaking?.(on);
+  }
 
   get busy() {
     return this.active > 0;
@@ -145,8 +159,20 @@ export class Voice {
     this.queue = this.queue.then(async () => {
       for (const line of lines) {
         if (t !== this.token) return;
+        // room to breathe between lines: a short beat when the same voice goes
+        // on, a longer one when someone else answers (a real exchange, not a
+        // list being read out)
+        if (this.lastSpeaker) {
+          const since = performance.now() - this.lastEnd;
+          const gap = (line[0] === this.lastSpeaker ? GAP_SAME : GAP_TURN) - since;
+          if (gap > 0) await new Promise((r) => setTimeout(r, gap));
+          if (t !== this.token) return;
+        }
         await this.speakOne(line, t);
+        this.lastSpeaker = line[0];
+        this.lastEnd = performance.now();
       }
+      this.speaking(false);
     });
     return this.queue;
   }
@@ -175,6 +201,8 @@ export class Voice {
     clearInterval(this.typer);
     this.active = 0;
     this.queue = Promise.resolve();
+    this.lastSpeaker = null;
+    this.speaking(false);
   }
 
   private speakOne([id, raw, opts]: Line, t: number): Promise<void> {
@@ -210,26 +238,31 @@ export class Voice {
       );
     }
 
-    // typewriter subtitle
+    // the whole line at once, the way film subtitles work: you read at your
+    // own pace instead of waiting on a typewriter
     clearInterval(this.typer);
-    let n = 0;
-    this.text.textContent = "";
-    this.typer = window.setInterval(() => {
-      n += 2;
-      this.text.textContent = line.slice(0, n);
-      if (n >= line.length) clearInterval(this.typer);
-    }, 22);
+    this.text.textContent = line;
+    this.box.classList.remove("swap");
+    void this.box.offsetWidth; // restart the fade for a new line
+    this.box.classList.add("swap");
+    this.speaking(true);
+    // nobody should lose a line because the audio was quicker than their eyes
+    const readBy = performance.now() + Math.max(1300, line.length * 52);
 
     return new Promise((resolve) => {
       let done = false;
       const finish = () => {
         if (done) return;
         done = true;
-        this.active = Math.max(0, this.active - 1);
+        const hold = Math.max(220, readBy - performance.now());
         setTimeout(() => {
-          if (t === this.token && this.active === 0) this.box.classList.remove("show");
+          this.active = Math.max(0, this.active - 1);
+          // stay up through the beat before a reply; go once the exchange is over
+          setTimeout(() => {
+            if (t === this.token && this.active === 0) this.box.classList.remove("show");
+          }, GAP_TURN + 120);
           resolve();
-        }, 280);
+        }, hold);
       };
       const radio = opts?.radio ?? !!s.radio;
       const key = `${id}|${radio ? 1 : 0}|${raw}`;

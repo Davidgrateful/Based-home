@@ -47,7 +47,9 @@ addEventListener("resize", () => {
 export const world = new World(scene);
 export const input = new Input(canvas);
 input.touch = TOUCH;
+
 export const player = new Player(scene);
+player.touchCam = TOUCH;
 player.cameraBlockers = world.cameraBlockers;
 player.camAvoid = (p) => p.x > AMBULANCE.minX - 0.2 && p.x < AMBULANCE.maxX + 0.2 && p.z > AMBULANCE.minZ - 0.2 && p.z < AMBULANCE.maxZ + 0.35 && p.y < 3.1;
 export const enemies = new EnemyManager(scene, world.colliders);
