@@ -11,6 +11,7 @@ import * as THREE from "three";
 import { $, cine, enemies, type Interact, input, LOW, persist, player, say, sfx, state, voice } from "./ctx";
 import { CATALOG, inStock, priceAt, purchase, quote, STATIONS, type StationId } from "./economy";
 import { buildChanged } from "./models";
+import { dressTrader, kit } from "./gear";
 import { Person } from "./people";
 import { canLearn, KNOW, knows, learn } from "./progress";
 import { save } from "./save";
@@ -187,7 +188,7 @@ export function buildTradingPost(world: World) {
   // been out here long enough not to get up for anybody
   const seat = add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.4), wood), 0, 0.21, 0.78);
   void seat;
-  const trader = buildChanged({ cloth: 0x5a4a3a, skin: 0x8a6a52, pants: 0x2a2520, hair: 0x8a857c, wrap: 0x4a3f36, sex: "f" });
+  const trader = kit(buildChanged({ cloth: 0x5a4a3a, skin: 0x8a6a52, pants: 0x2a2520, hair: 0x8a857c, wrap: 0x4a3f36, sex: "f" }), dressTrader);
   trader.root.position.set(0, 0, 0.7);
   trader.root.rotation.y = Math.PI; // facing the path, across the table
   if (trader instanceof Person) trader.setBase("sit", 1, 0);

@@ -52,7 +52,7 @@ async function load(): Promise<void> {
     dark: { m: dm, f: df },
     hair: Object.fromEntries(HAIRS.map((h, i) => [h, hair[i]])),
     clips,
-    shells: { m: makeShells(m), f: makeShells(f) },
+    shells: { m: (deflate(m, 1), makeShells(m)), f: (deflate(f, 0.8), makeShells(f)) },
   };
   for (const w of waiting.splice(0)) w();
 }
@@ -77,9 +77,9 @@ function cleanClip(c: THREE.AnimationClip) {
 type Region = "top" | "sleeves" | "pants" | "shoes" | "boots" | "belt" | "jacket";
 const REGIONS: Region[] = ["top", "sleeves", "pants", "shoes", "boots", "belt", "jacket"];
 /** Height off the skin (m); outer layers sit further out. */
-const LIFT: Record<Region, number> = { top: 0.012, sleeves: 0.011, pants: 0.01, shoes: 0.016, boots: 0.02, belt: 0.024, jacket: 0.03 };
+const LIFT: Record<Region, number> = { top: 0.015, sleeves: 0.014, pants: 0.015, shoes: 0.016, boots: 0.034, belt: 0.026, jacket: 0.034 };
 /** Smoothing passes: cloth bridges the grooves of the muscle sculpt. */
-const DRAPE: Record<Region, number> = { top: 10, sleeves: 6, pants: 8, shoes: 3, boots: 6, belt: 4, jacket: 16 };
+const DRAPE: Record<Region, number> = { top: 14, sleeves: 10, pants: 14, shoes: 3, boots: 6, belt: 4, jacket: 22 };
 
 /** Where a vertex sits on the T-posed rest body (metres) and which bone owns it. */
 interface Spot {
@@ -196,6 +196,132 @@ function drape(p: THREE.BufferAttribute, skin: THREE.BufferAttribute, nor: THREE
   for (const v of used) p.setXYZ(v, a[canon[v] * 3], a[canon[v] * 3 + 1], a[canon[v] * 3 + 2]);
 }
 
+// ---------------------------------------------------------------- ordinary bodies
+// The base bodies are a superhero sculpt: bowling-ball shoulders, carved pecs,
+// a wasp waist. Nobody on a medevac flight looks like that. Before anything is
+// cut from it, the body is relaxed (muscle grooves smoothed away) and pulled
+// in where the sculpt is heaviest. Face, hands and feet are left exactly as
+// they are. Garments are cut from the result, so they fit the new shape.
+
+/** Metres taken off along the normal, per bone. */
+const SLIM: Record<string, number> = {
+  clavicle: 0.016, upperarm: 0.014, lowerarm: 0.007, spine_03: 0.013, spine_02: 0.008, spine_01: 0.004,
+  pelvis: 0.004, thigh: 0.008, calf: 0.005, neck: 0.004,
+};
+/** How freely each region relaxes (0 = untouched). */
+const RELAX: Record<string, number> = {
+  clavicle: 1, upperarm: 1, lowerarm: 0.8, spine_03: 1, spine_02: 1, spine_01: 0.9, pelvis: 0.7, thigh: 0.8, calf: 0.6, neck: 0.3,
+};
+const boneKey = (n: string) => (n.startsWith("spine_") ? n.slice(0, 8) : n.split("_")[0]);
+
+function deflate(g: GLTF, amount: number) {
+  const body = bodyMesh(g.scene);
+  const geo = body.geometry;
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const nor = geo.attributes.normal as THREE.BufferAttribute;
+  const ji = geo.attributes.skinIndex as THREE.BufferAttribute;
+  const jw = geo.attributes.skinWeight as THREE.BufferAttribute;
+  const bones = body.skeleton.bones;
+  body.computeBoundingBox();
+  geo.computeBoundingBox();
+  const unit = (body.boundingBox!.max.y - body.boundingBox!.min.y) / (geo.boundingBox!.max.y - geo.boundingBox!.min.y);
+  const n = pos.count;
+  // per-vertex slimming and relax weight, blended by skin weights so joints stay smooth
+  const slim = new Float32Array(n);
+  const relax = new Float32Array(n);
+  for (let v = 0; v < n; v++) {
+    for (let j = 0; j < 4; j++) {
+      const w = jw.getComponent(v, j);
+      if (w <= 0) continue;
+      const k = boneKey(bones[ji.getComponent(v, j)]?.name ?? "");
+      slim[v] += w * (SLIM[k] ?? 0);
+      relax[v] += w * (RELAX[k] ?? 0);
+    }
+  }
+  // weld across UV seams
+  const ids = new Map<string, number>();
+  const canon = new Int32Array(n);
+  const rep: number[] = [];
+  for (let v = 0; v < n; v++) {
+    const key = `${pos.getX(v)},${pos.getY(v)},${pos.getZ(v)}`;
+    let id = ids.get(key);
+    if (id === undefined) {
+      id = rep.length;
+      ids.set(key, id);
+      rep.push(v);
+    }
+    canon[v] = id;
+  }
+  const m = rep.length;
+  const nb: Set<number>[] = Array.from({ length: m }, () => new Set());
+  const index = geo.index!;
+  for (let i = 0; i < index.count; i += 3)
+    for (let k = 0; k < 3; k++) {
+      const a = canon[index.getX(i + k)];
+      const b = canon[index.getX(i + ((k + 1) % 3))];
+      nb[a].add(b);
+      nb[b].add(a);
+    }
+  const a = new Float32Array(m * 3);
+  const r = new Float32Array(m);
+  const s = new Float32Array(m);
+  for (let i = 0; i < m; i++) {
+    const v = rep[i];
+    a[i * 3] = pos.getX(v);
+    a[i * 3 + 1] = pos.getY(v);
+    a[i * 3 + 2] = pos.getZ(v);
+    r[i] = relax[v];
+    s[i] = slim[v];
+  }
+  const tmp = new Float32Array(a.length);
+  for (let it = 0; it < 7; it++) {
+    tmp.set(a);
+    for (let i = 0; i < m; i++) {
+      const f = r[i] * 0.55;
+      if (f <= 0 || nb[i].size === 0) continue;
+      let x = 0, y = 0, z = 0;
+      for (const u of nb[i]) {
+        x += tmp[u * 3];
+        y += tmp[u * 3 + 1];
+        z += tmp[u * 3 + 2];
+      }
+      const k = 1 / nb[i].size;
+      a[i * 3] += (x * k - tmp[i * 3]) * f;
+      a[i * 3 + 1] += (y * k - tmp[i * 3 + 1]) * f;
+      a[i * 3 + 2] += (z * k - tmp[i * 3 + 2]) * f;
+    }
+  }
+  const out = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+  for (let v = 0; v < n; v++) {
+    const i = canon[v];
+    const d = (s[i] * amount) / unit;
+    out.setXYZ(v, a[i * 3] - nor.getX(v) * d, a[i * 3 + 1] - nor.getY(v) * d, a[i * 3 + 2] - nor.getZ(v) * d);
+  }
+  geo.setAttribute("position", out);
+  // fresh normals, averaged across seams so the relaxed shape shades smoothly
+  geo.deleteAttribute("normal");
+  geo.computeVertexNormals();
+  const nn = geo.attributes.normal as THREE.BufferAttribute;
+  const sum = new Float32Array(m * 3);
+  for (let v = 0; v < n; v++) {
+    const i = canon[v];
+    sum[i * 3] += nn.getX(v);
+    sum[i * 3 + 1] += nn.getY(v);
+    sum[i * 3 + 2] += nn.getZ(v);
+  }
+  const t = new THREE.Vector3();
+  for (let v = 0; v < n; v++) {
+    const i = canon[v];
+    t.set(sum[i * 3], sum[i * 3 + 1], sum[i * 3 + 2]).normalize();
+    nn.setXYZ(v, t.x, t.y, t.z);
+  }
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  // the sculpt's normal map draws the muscle back in: keep only a whisper of it
+  const mat = body.material as THREE.MeshStandardMaterial;
+  if (mat.normalMap) mat.normalScale.set(0.3, 0.3);
+}
+
 /** Cut the body into fitted garment shells, one geometry per garment. */
 function makeShells(g: GLTF): Record<Region, THREE.BufferGeometry> {
   const body = bodyMesh(g.scene);
@@ -255,6 +381,35 @@ function makeShells(g: GLTF): Record<Region, THREE.BufferGeometry> {
     }
     g2.setIndex(tris);
     drape(p2, pos, nor, tris, DRAPE[r], lift);
+    // cloth hangs: trouser legs fall straight past the calf, a jacket's hem
+    // stands off the hips instead of shrink-wrapping them
+    for (let v = 0; v < p2.count; v++) {
+      const y = spots[v].y;
+      let extra = 0;
+      if (r === "pants" && y < 0.55) extra = 0.014 * Math.min(1, (0.55 - y) / 0.35);
+      else if (r === "jacket" && y < k.waist + 0.12) extra = 0.016 * Math.min(1, (k.waist + 0.12 - y) / 0.15);
+      else if (r === "top" && y < k.waist + 0.08) extra = 0.006;
+      if (extra) {
+        const d = extra / unit;
+        p2.setXYZ(v, p2.getX(v) + nor.getX(v) * d, p2.getY(v) + nor.getY(v) * d, p2.getZ(v) + nor.getZ(v) * d);
+      }
+    }
+    // wear: dust climbing from the ground, a little mottling so it isn't paint
+    const col = new Float32Array(p2.count * 3);
+    for (let v = 0; v < p2.count; v++) {
+      const y = spots[v].y;
+      const sx = spots[v].x;
+      const h = Math.sin(sx * 91.7 + y * 47.3) * 43758.5453;
+      const noise = (h - Math.floor(h) - 0.5) * 0.08;
+      const dust = Math.max(0, 1 - y / (r === "boots" || r === "shoes" ? 0.3 : 0.6)) * (r === "boots" || r === "shoes" ? 0.5 : 0.35);
+      const knee = r === "pants" ? Math.max(0, 1 - Math.abs(y - 0.5) / 0.06) * 0.08 : 0;
+      // dust pulls toward a dry earth colour; knees and elbows wear lighter
+      const base = 1 + noise + knee;
+      col[v * 3] = base * (1 - dust) + 0.62 * dust;
+      col[v * 3 + 1] = base * (1 - dust) + 0.55 * dust;
+      col[v * 3 + 2] = base * (1 - dust) + 0.45 * dust;
+    }
+    g2.setAttribute("color", new THREE.BufferAttribute(col, 3));
     g2.computeVertexNormals();
     out[r] = g2;
   }
@@ -363,6 +518,8 @@ export class Person implements Humanoid {
   body = new THREE.Group();
   /** On the upper spine, origin at the hips' rest height: scarves, packs. */
   torso = new THREE.Group();
+  /** On the pelvis, same frame as `torso` (y from hip height, z forward): bags, pouches. */
+  hips = new THREE.Group();
   /** On the left wrist, y up the forearm: the hospital wristband. */
   wristL = new THREE.Group();
   /** On the head bone: masks, headsets, beanies. */
@@ -451,6 +608,7 @@ export class Person implements Humanoid {
       this.head.scale.multiplyScalar(0.84); // a real skull is smaller than the old figures'
     }
     if (B.spine_03) attach(this.torso, B.spine_03, new THREE.Vector3(0, 0.95, 0));
+    if (B.pelvis) attach(this.hips, B.pelvis, new THREE.Vector3(0, 0.95, 0));
     // left wrist: the arm runs out along +x in the T-pose; y points back to the elbow
     if (B.hand_l) attach(this.wristL, B.hand_l, local(B.hand_l).add(new THREE.Vector3(-0.025, 0, 0)), zTurn(Math.PI / 2));
     // right palm: a little past the wrist toward the fingers (-x)
@@ -484,7 +642,7 @@ export class Person implements Humanoid {
     for (const c of old) c.removeFromParent();
     this.mats = [sm];
     const wear = (r: Region, color: number, rough = 0.88) => {
-      const mat = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, normalMap: fabricNormal(), normalScale: new THREE.Vector2(0.22, 0.22) });
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, vertexColors: true, normalMap: fabricNormal(), normalScale: new THREE.Vector2(0.3, 0.3) });
       const mesh = new THREE.SkinnedMesh(L.shells[o.sex][r], mat);
       mesh.name = r;
       mesh.bind(body.skeleton, body.bindMatrix);

@@ -12,6 +12,7 @@ import { cloudSea, moonSky, puffTextures } from "./aircraft";
 import { type CamKey, key } from "./cinematic";
 import { accessorize, buildPlayerModel, DEFAULT_LOOK, type Look } from "./models";
 import { Person } from "./people";
+import { dressDez, dressOkafor, dressRhea, RHEA_OUTFIT } from "./gear";
 import type { SpeakerId } from "./voice";
 import type { World } from "./world";
 
@@ -678,14 +679,17 @@ export class PlaneSet {
     const shirt = 0xeef0f2;
     const navy = 0x1b2333;
     const ok = make("PILOT", new Person({ sex: "m", skin: 5, hair: "buzzed", hairColor: 0x8c8984, beard: true, top: shirt, sleeves: false, pants: navy, shoes: 0x111111, belt: 0x111111, width: 1.06 }), "fly", -0.5);
+    dressOkafor(ok);
     ok.root.position.set(0.5, FLOOR, 6.95);
     headset(ok);
     epaulettes(ok, 4);
-    const dez = make("DEZ", new Person({ sex: "m", skin: 2, hair: "simpleparted", hairColor: 0x16120f, top: shirt, sleeves: false, pants: navy, shoes: 0x111111, belt: 0x111111, width: 0.96 }), "fly", 0.5);
+    const dez = make("DEZ", new Person({ sex: "m", skin: 2, hair: "simpleparted", hairColor: 0x16120f, top: shirt, pants: navy, shoes: 0x111111, belt: 0x111111, width: 0.94, height: 1.02 }), "fly", 0.5);
+    dressDez(dez);
     dez.root.position.set(-0.5, FLOOR, 6.95);
     headset(dez);
     epaulettes(dez, 3);
-    const rhea = make("RHEA", new Person({ sex: "f", skin: 1, hair: "buns", hairColor: 0x74331f, top: 0x2b3f57, pants: 0x2b3f57, shoes: 0x1a1a1a, boots: true, belt: 0x1a1a1a, jacket: 0x22324a, width: 0.88 }), "stand", 0.3);
+    const rhea = make("RHEA", new Person(RHEA_OUTFIT), "stand", 0.3);
+    dressRhea(rhea);
     rhea.root.position.set(-0.32, FLOOR, 0.05);
     rhea.root.rotation.y = Math.PI / 2;
     for (const a of Object.values(this.actors)) a?.m.setBase(a.pose === "fly" ? "drive" : "idle", 1, 0);
