@@ -2,11 +2,32 @@
 // to sprint). Right thumb: drag anywhere to look, buttons for the actions.
 // No pointer lock on touch; a Pause button stands in for Esc.
 
-import { $, cine, input, sfx, state, TOUCH, voice } from "./ctx";
+import { $, cine, input, player, sfx, state, TOUCH, voice } from "./ctx";
 import { net } from "./net";
 import { voiceChat } from "./voicechat";
 
 const R = 56; // stick radius in px
+
+const svg = (d: string) =>
+  `<svg viewBox="0 0 24 24" width="46%" height="46%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICONS: Record<string, string> = {
+  // a hatchet
+  attack: svg('<path d="M5 19 15 9"/><path d="M13 5c3-1 6 0 7 2-2 0-3 1-4 3l-3-3c0-1 0-1.5 0-2Z"/>'),
+  // a roll: an arc with an arrowhead
+  dodge: svg('<path d="M19 13a7 7 0 1 1-2.1-5"/><path d="M17.5 3.5 17 8l-4.5-.6"/>'),
+  jump: svg('<path d="M12 19V6"/><path d="m6 11 6-6 6 6"/>'),
+  // an open hand
+  use: svg('<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11V5a1.5 1.5 0 0 1 3 0v6"/><path d="M14 11V6.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 6-5.5 6S7 18.5 5.5 16L4 13.5a1.4 1.4 0 0 1 2.3-1.6L8 14"/>'),
+  heal: svg('<path d="M12 6v12M6 12h12"/>'),
+  talk: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+};
+
+/** A short tick in the hand, where the phone can (Android). */
+const buzz = (ms: number) => {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {}
+};
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, text = "") {
   const e = document.createElement(tag);
@@ -25,8 +46,10 @@ export function initTouch(onPause: () => void) {
   const knob = el("div", { id: "t-knob" });
   stick.appendChild(knob);
   const btns = el("div", { id: "t-btns" });
+  // icons, not words: a thumb finds a shape faster than it reads a label
   const mk = (act: string, label: string) => {
-    const b = el("button", { "data-act": act, "aria-label": label }, label);
+    const b = el("button", { "data-act": act, "aria-label": label });
+    b.innerHTML = ICONS[act] ?? "";
     btns.appendChild(b);
     return b;
   };
@@ -34,7 +57,7 @@ export function initTouch(onPause: () => void) {
   mk("dodge", "Dodge");
   mk("jump", "Jump");
   const use = mk("use", "Use");
-  mk("heal", "Heal");
+  const heal = mk("heal", "Heal");
   const talk = mk("talk", "Talk");
   const pause = el("button", { id: "t-pause", "aria-label": "Pause" }, "Pause");
   root.append(stickZone, lookZone, stick, btns, pause);
@@ -68,6 +91,7 @@ export function initTouch(onPause: () => void) {
     const dead = m < 0.12;
     input.moveX = dead ? 0 : dx;
     input.moveY = dead ? 0 : -dy;
+    stick.classList.toggle("sprint", m >= 0.93);
     knob.style.transform = `translate(${dx * R}px, ${dy * R}px)`;
   });
   const stickUp = (e: PointerEvent) => {
@@ -113,9 +137,11 @@ export function initTouch(onPause: () => void) {
     switch (b.dataset.act) {
       case "attack":
         input.attack = true;
+        buzz(12);
         break;
       case "dodge":
         input.dash = true;
+        buzz(18);
         break;
       case "jump":
         input.pressed.add("Space");
@@ -161,6 +187,8 @@ export function initTouch(onPause: () => void) {
     document.body.classList.toggle("playing", state.mode !== "title");
     root.classList.toggle("on", playing);
     use.classList.toggle("ready", $("prompt").classList.contains("show"));
+    // the medkit button only when there's something to heal and something to heal with
+    heal.classList.toggle("idle", !(player.hp < player.maxHp && player.medkits > 0));
     talk.hidden = !net.active || voiceChat.mode === "off";
     talk.classList.toggle("live", voiceChat.transmitting);
   };

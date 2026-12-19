@@ -345,6 +345,14 @@ const CLIP: Record<string, string> = {
 };
 export type Pose = keyof typeof CLIP;
 
+/** The clips the player's blended locomotion owns. */
+const LOCO: Pose[] = ["idle", "ready", "walk", "jog", "sprint", "jump"];
+/** Ground speed (m/s) at which each moving clip looks right at 1x. */
+const GAIT = { walk: 1.6, jog: 4.2, sprint: 7.6 } as const;
+/** Spine up: what an upper-body layer animates. */
+const UPPER_BONES = /^(spine_0[23]|neck|Head|clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/;
+const UPPER_ONLY = new Set<Pose>(["attack", "jab", "cross", "hitChest", "hitHead", "cast", "interact", "pickup"]);
+
 // ---------------------------------------------------------------- Person
 const live = new Set<Person>();
 
@@ -518,6 +526,7 @@ export class Person implements Humanoid {
 
   /** The looping base pose. */
   setBase(name: Pose, speed = 1, fade = 0.25) {
+    this.endLoco();
     const changed = name !== this.baseName;
     this.baseName = name;
     this.baseSpeed = speed;
@@ -538,18 +547,131 @@ export class Person implements Humanoid {
     else this.setBase("sprint", Math.max(0.8, speed / 7.5));
   }
 
+  // ------------------------------------------------------------ locomotion
+  // The player doesn't switch between walk/jog/sprint clips: all of them run
+  // at once on one shared gait phase, weighted by ground speed, so speeding up
+  // or slowing down never pops and the feet stay in step through the blend.
+  private loco = false;
+  private locoW: Partial<Record<Pose, number>> = {};
+  private gait = 0;
+  /** 0..1: how much of the base shows under a full-body one-shot (roll, land). */
+  private baseShow = 1;
+  private oneShotFull = false;
+  private upper: Partial<Record<Pose, THREE.AnimationAction>> = {};
+
+  /** Drive the base from ground speed (m/s). Call every frame. */
+  locomote(dt: number, speed: number, o: { combat?: boolean; airborne?: boolean } = {}) {
+    if (!this.ready) return;
+    if (!this.loco) {
+      this.loco = true;
+      for (const k of LOCO) {
+        const a = this.actions[k];
+        if (!a) continue;
+        const was = a.isRunning() ? a.getEffectiveWeight() : 0;
+        a.stopFading();
+        a.reset().play();
+        a.setEffectiveWeight(was);
+        this.locoW[k] = was;
+      }
+    }
+    // target weights: a piecewise-linear blend across the gait speeds
+    const target: Partial<Record<Pose, number>> = {};
+    const stand: Pose = o.combat ? "ready" : "idle";
+    if (o.airborne) target.jump = 1;
+    else {
+      const s = Math.max(0, speed);
+      const pts: [Pose, number][] = [[stand, 0], ["walk", GAIT.walk], ["jog", GAIT.jog], ["sprint", GAIT.sprint]];
+      if (s <= 0.12) target[stand] = 1;
+      else if (s >= GAIT.sprint) target.sprint = 1;
+      else
+        for (let i = 0; i < pts.length - 1; i++) {
+          const [a, sa] = pts[i];
+          const [b, sb] = pts[i + 1];
+          if (s >= sa && s <= sb) {
+            const k = (s - sa) / (sb - sa);
+            target[a] = 1 - k;
+            target[b] = k;
+            break;
+          }
+        }
+    }
+    // one shared phase for the moving clips: each plays at the speed that
+    // matches the ground, the cycle rate is their weighted average
+    let rate = 0;
+    let wsum = 0;
+    for (const k of ["walk", "jog", "sprint"] as const) {
+      const a = this.actions[k];
+      const w = this.locoW[k] ?? 0;
+      if (!a || w < 0.001) continue;
+      const scale = THREE.MathUtils.clamp(speed / GAIT[k], 0.55, 1.6);
+      rate += (w * scale) / a.getClip().duration;
+      wsum += w;
+    }
+    if (wsum > 0) this.gait = (this.gait + (rate / wsum) * dt) % 1;
+    // full-body one-shots (roll, land) take over the whole figure for a moment
+    const showTarget = this.oneShot && this.oneShotFull ? 0 : 1;
+    this.baseShow += (showTarget - this.baseShow) * Math.min(1, dt * (showTarget ? 8 : 20));
+    const ease = Math.min(1, dt * (o.airborne ? 14 : 9));
+    for (const k of LOCO) {
+      const a = this.actions[k];
+      if (!a) continue;
+      const w = (this.locoW[k] ?? 0) + ((target[k] ?? 0) - (this.locoW[k] ?? 0)) * ease;
+      this.locoW[k] = w;
+      if (k === "walk" || k === "jog" || k === "sprint") {
+        a.timeScale = 0; // the phase sets the time
+        a.time = this.gait * a.getClip().duration;
+      } else a.timeScale = 1;
+      a.setEffectiveWeight(w * this.baseShow);
+      if (!a.isRunning()) a.play();
+    }
+  }
+
+  /** Where the gait is (0..1 per cycle): footfalls, bob. */
+  get gaitPhase() {
+    return this.gait;
+  }
+
+  private endLoco() {
+    if (!this.loco) return;
+    this.loco = false;
+    for (const k of LOCO) {
+      const a = this.actions[k];
+      if (!a) continue;
+      a.timeScale = 1;
+      if (k !== this.baseName) a.fadeOut(0.2);
+    }
+  }
+
+  /** The upper-body cut of a clip (spine up), so the legs keep walking. */
+  private upperAction(name: Pose) {
+    let a = this.upper[name];
+    if (a) return a;
+    const full = this.actions[name];
+    if (!full || !this.mixer) return null;
+    const src = full.getClip();
+    const tracks = src.tracks.filter((t) => UPPER_BONES.test(t.name.split(".")[0]));
+    a = this.mixer.clipAction(new THREE.AnimationClip(src.name + "_upper", src.duration, tracks));
+    this.upper[name] = a;
+    return a;
+  }
+
   /** A one-shot over the base (attack, hit, roll...). Resolves when done. */
   play(name: Pose, speed = 1, hold = false): Promise<void> {
     if (!this.ready) return Promise.resolve();
-    const a = this.actions[name];
+    // while the player is moving, swings and flinches play on the upper body
+    // only and the legs keep their gait; everything else takes the whole body
+    const layered = this.loco && UPPER_ONLY.has(name);
+    const a = layered ? this.upperAction(name) : this.actions[name];
     if (!a) return Promise.resolve();
     if (this.oneShot && this.oneShot !== a) this.oneShot.fadeOut(0.1);
     this.oneShot = a;
+    this.oneShotFull = !layered && this.loco;
     a.reset();
     a.setLoop(THREE.LoopOnce, 1);
     a.clampWhenFinished = true;
     a.timeScale = speed;
-    a.setEffectiveWeight(1).fadeIn(0.08).play();
+    // weights are averaged per bone: a heavy one-shot wins the bones it has
+    a.setEffectiveWeight(layered ? 12 : 1).fadeIn(0.08).play();
     return new Promise((done) => {
       const end = (e: { action: THREE.AnimationAction }) => {
         if (e.action !== a) return;

@@ -53,6 +53,7 @@ import { countKill } from "./progress";
 
 // ------------------------------------------------------------------ hooks
 player.onStep = (speed) => sfx.footstep(speed, !state.exited && state.mode === "story");
+voice.onSpeaking = (on) => sfx.duck(on);
 voice.onLine = (id, radio) => {
   if (radio) sfx.beep();
   castLine(id);
@@ -61,6 +62,11 @@ voice.onLine = (id, radio) => {
 };
 player.onSwing = () => sfx.swing();
 player.onDash = () => sfx.dash();
+player.onLand = (impact) => {
+  // boots hitting the ground: one heavier step, scaled by the drop
+  sfx.footstep(4 + impact * 6, !state.exited && state.mode === "story");
+  if (impact > 0.5) player.shake = Math.max(player.shake, impact * 0.12);
+};
 player.onHurt = () => {
   sfx.hurt();
   hurtFlash();

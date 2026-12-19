@@ -374,7 +374,26 @@ export class World {
   private moodFog = new THREE.Color(0x1d1533);
   private moodDensity = 0.0115;
   private ghostMat!: THREE.MeshBasicMaterial;
-  private shardGeo = new THREE.OctahedronGeometry(0.32);
+  /** Three splinters of crystal growing out of one seam: reads as a mineral, not a token. */
+  private shardGeo = (() => {
+    const parts: THREE.BufferGeometry[] = [];
+    const spec: [number, number, number, number, number][] = [
+      // x, z, height, tiltX, tiltZ
+      [0, 0, 0.62, 0.05, 0.12],
+      [0.12, 0.05, 0.38, -0.2, -0.55],
+      [-0.1, -0.06, 0.3, 0.45, 0.4],
+    ];
+    for (const [x, z, h, tx, tz] of spec) {
+      const g = new THREE.OctahedronGeometry(0.14, 0).toNonIndexed();
+      g.scale(0.7, h / 0.28, 0.7);
+      g.rotateY(x * 7);
+      g.rotateX(tx);
+      g.rotateZ(tz);
+      g.translate(x, h * 0.32, z);
+      parts.push(g);
+    }
+    return mergeGeometries(parts);
+  })();
   private shardMat = new THREE.MeshStandardMaterial({ color: 0x9fb8bd, emissive: 0x3aa8c8, emissiveIntensity: 0.55, flatShading: true, metalness: 0.4, roughness: 0.25 });
   private spores: THREE.Points;
   private embers: THREE.Points;
@@ -2179,10 +2198,11 @@ export class World {
   addShard(x: number, z: number, dynamic = false, value = 1) {
     const mesh = new THREE.Mesh(this.shardGeo, this.shardMat);
     // hangs just off the ground, a little tilted: something that shouldn't float
-    const y = heightAt(x, z) + 0.45;
+    // seated in the dirt, a little proud of it: something you'd stoop to pick up
+    const y = heightAt(x, z) - 0.04;
     mesh.position.set(x, y, z);
-    mesh.scale.setScalar(0.75);
-    mesh.rotation.z = 0.35;
+    mesh.scale.setScalar(dynamic ? 0.9 : 1);
+    mesh.rotation.set(0, (x * 12.9898 + z * 78.233) % (Math.PI * 2), 0);
     // (no halo: a cold glint you notice, not a light that calls you over)
     this.scene.add(mesh);
     const s: Shard = { mesh, taken: false, base: y, dynamic, value };
@@ -2481,11 +2501,8 @@ export class World {
       for (const s of this.shards) if (s.dynamic && s.taken) this.scene.remove(s.mesh);
       this.shards = this.shards.filter((s) => !(s.dynamic && s.taken));
     }
-    for (const s of this.shards) {
-      if (s.taken) continue;
-      s.mesh.rotation.y += dt * 0.35;
-      s.mesh.position.y = s.base + Math.sin(t * 0.9 + s.mesh.position.x) * 0.05;
-    }
+    // no spinning or bobbing: a slow cold glint across all crystals, offset by sun angle
+    this.shardMat.emissiveIntensity = 0.38 + Math.max(0, Math.sin(t * 0.7)) ** 6 * 0.5;
 
     for (const p of this.pylons) {
       const k = p.lit ? 1 : p.charge;
