@@ -217,6 +217,8 @@ export class Sfx {
   /** Pen on paper. */
   scratch() { this.noise(0.09 + Math.random() * 0.06, 2400 + Math.random() * 1500, 2, 0.12, "bandpass"); }
   /** A native's call: a dry run of clicks, then a low warble. */
+  /** The menu cursor: a soft wooden knock. */
+  cursor() { this.tone(150, 0.08, 0.16, "sine", 95); this.noise(0.035, 1900, 3, 0.07, "bandpass"); }
   click() {
     for (let i = 0; i < 7; i++) this.noise(0.02, 2600 + i * 120, 4, 0.35 - i * 0.03, "bandpass", i * 0.05);
     this.tone(180, 0.6, 0.12, "triangle", 120, 0.4);

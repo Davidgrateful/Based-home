@@ -305,6 +305,8 @@ export const MOODS = {
   /** late afternoon: low gold light raking across the grass */
   golden: { fog: 0xb89878, density: 0.0075, hemi: 1.5, tint: [1, 1, 1], sun: 2.8, day: 0.8, cloud: 0.4, sunDir: [-0.85, 0.2, 0.35], sunColor: 0xffb26a, sky: 0xc2b4a8, ground: 0x4a3c30 },
   /** sunset into dark: the fire becomes the brightest thing */
+  /** the title screen: black fog, no moonlight to speak of; the fire is the only thing you can trust */
+  menu: { fog: 0x07080a, density: 0.034, hemi: 0.42, tint: [0.42, 0.42, 0.48], sun: 0.35, cloud: 0.96 },
   sunset: { fog: 0x5a3e3a, density: 0.009, hemi: 1.3, tint: [1, 1, 1], sun: 1.6, day: 0.45, cloud: 0.5, sunDir: [-0.9, 0.03, 0.3], sunColor: 0xff7a48, sky: 0x8a7a90, ground: 0x2e2622 },
 } satisfies Record<string, Mood>;
 export type MoodName = keyof typeof MOODS;
