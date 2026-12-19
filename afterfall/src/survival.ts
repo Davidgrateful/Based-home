@@ -1056,13 +1056,7 @@ class Survival {
         st.waveT = 40;
         if (st.spawned >= 3) enemies.maxAttackers = 2;
       }
-      // lightning
-      this.lightningT -= dt;
-      if (this.lightningT <= 0) {
-        this.lightningT = 7 + Math.random() * 9;
-        world.hemi.intensity += LOW ? 2 : 3.2;
-        window.setTimeout(() => sfx.thunder(0.3 + Math.random() * 0.5), 300 + Math.random() * 1400);
-      }
+      // lightning: the storm mood brings its own (world.ts), sky and all
       if (st.spawned >= 4 && st.killed >= 4 && this.phaseT > 60) this.to("dawn");
       else if (this.phaseT > 200 && alive === 0) this.to("dawn"); // never stuck in the storm
     } else if (this.phase === "dawn") {

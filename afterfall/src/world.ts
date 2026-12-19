@@ -3,6 +3,7 @@
 // resonance pylons and the Warden's arena.
 
 import * as THREE from "three";
+import { wind as WIND, WIND_DECL, windUniforms } from "./wind";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { buildAircraft, wreckPieces, type Aircraft } from "./aircraft";
 import { Forest, SHADOW_LAYER, type TreeSpot } from "./flora";
@@ -274,6 +275,10 @@ interface Mood {
   /** hemisphere light: sky and ground colours */
   sky?: number;
   ground?: number;
+  /** 0 still .. 1 breezy .. 1.6 storm (default 0.45) */
+  wind?: number;
+  /** 0..1 how hard it's raining */
+  rain?: number;
 }
 
 /** The realistic forest drinks light: lift the dark moods (not the Choir's
@@ -281,33 +286,33 @@ interface Mood {
 const lift = (hemi: number) => (hemi < 2 ? 1.35 : 1);
 
 export const MOODS = {
-  basin: { fog: 0x0f2129, density: 0.017, hemi: 1.1, tint: [0.7, 1.25, 1.35], sun: 1.2 },
-  choir: { fog: 0xd9e4e8, density: 0.03, hemi: 2.6, tint: [2.6, 2.7, 2.75], sun: 2.4 },
-  night: { fog: 0x1a2130, density: 0.0115, hemi: 1.2, tint: [1, 1, 1], sun: 1.5 },
+  basin: { fog: 0x0f2129, density: 0.017, hemi: 1.1, tint: [0.7, 1.25, 1.35], sun: 1.2, wind: 0.2 },
+  choir: { fog: 0xd9e4e8, density: 0.03, hemi: 2.6, tint: [2.6, 2.7, 2.75], sun: 2.4, wind: 0.05 },
+  night: { fog: 0x1a2130, density: 0.0115, hemi: 1.2, tint: [1, 1, 1], sun: 1.5, wind: 0.4 },
   /** the small hours: darker, closer, the moons lower */
-  deep: { fog: 0x111722, density: 0.0145, hemi: 0.95, tint: [0.82, 0.86, 0.98], sun: 1.15 },
-  dusk: { fog: 0x33282a, density: 0.009, hemi: 1.4, tint: [1.45, 1.05, 0.95], sun: 1.8, day: 0.15, cloud: 0.5, sunDir: [-0.9, -0.02, 0.3], sunColor: 0xd08070 },
-  storm: { fog: 0x11141b, density: 0.0155, hemi: 0.9, tint: [0.75, 0.78, 0.95], sun: 1.1, cloud: 1 },
-  blood: { fog: 0x24100f, density: 0.0135, hemi: 1.0, tint: [1.5, 0.6, 0.55], sun: 1.2, blood: true },
-  dawn: { fog: 0x6a6268, density: 0.012, hemi: 1.65, tint: [1, 1, 1], sun: 1.6, day: 0.45, cloud: 0.55, sunDir: [0.85, 0.06, -0.5], sunColor: 0xffb88a, sky: 0xa8a4b8, ground: 0x3a332c },
-  fog: { fog: 0x5c6066, density: 0.03, hemi: 1.3, tint: [1.2, 1.22, 1.25], sun: 1.4, cloud: 0.7 },
+  deep: { fog: 0x111722, density: 0.0145, hemi: 0.95, tint: [0.82, 0.86, 0.98], sun: 1.15, wind: 0.25 },
+  dusk: { fog: 0x33282a, density: 0.009, hemi: 1.4, tint: [1.45, 1.05, 0.95], sun: 1.8, day: 0.15, cloud: 0.5, sunDir: [-0.9, -0.02, 0.3], sunColor: 0xd08070, wind: 0.5 },
+  storm: { fog: 0x11141b, density: 0.0155, hemi: 0.9, tint: [0.75, 0.78, 0.95], sun: 1.1, cloud: 1, wind: 1.7, rain: 1 },
+  blood: { fog: 0x24100f, density: 0.0135, hemi: 1.0, tint: [1.5, 0.6, 0.55], sun: 1.2, blood: true, wind: 0.7 },
+  dawn: { fog: 0x6a6268, density: 0.012, hemi: 1.65, tint: [1, 1, 1], sun: 1.6, day: 0.45, cloud: 0.55, sunDir: [0.85, 0.06, -0.5], sunColor: 0xffb88a, sky: 0xa8a4b8, ground: 0x3a332c, wind: 0.25 },
+  fog: { fog: 0x5c6066, density: 0.03, hemi: 1.3, tint: [1.2, 1.22, 1.25], sun: 1.4, cloud: 0.7, wind: 0.12, rain: 0.22 },
   // ---- daylight. The story moves through these: you wake before dawn in a
   // fog you can barely see through; it burns off into a grey morning; the sun
   // finds a way through when things go right; it goes gold, then red, then dark.
   /** before sunrise: the last stars, a white fog that hides everything past the wreck */
-  predawn: { fog: 0x4d5560, density: 0.034, hemi: 1.5, tint: [1, 1, 1], sun: 0.6, day: 0.32, cloud: 0.75, sunDir: [0.85, -0.04, -0.5], sunColor: 0xc8b8c8, sky: 0x9aa6bc, ground: 0x34302c },
+  predawn: { fog: 0x4d5560, density: 0.034, hemi: 1.5, tint: [1, 1, 1], sun: 0.6, day: 0.32, cloud: 0.75, sunDir: [0.85, -0.04, -0.5], sunColor: 0xc8b8c8, sky: 0x9aa6bc, ground: 0x34302c, wind: 0.15 },
   /** the sun is up somewhere behind it all: grey, damp, slowly lifting */
-  morning: { fog: 0x8a939c, density: 0.02, hemi: 1.9, tint: [1, 1, 1], sun: 1.1, day: 0.72, cloud: 0.85, sunDir: [0.8, 0.22, -0.45], sunColor: 0xffd8b0, sky: 0xb9c4d2, ground: 0x4a443c },
+  morning: { fog: 0x8a939c, density: 0.02, hemi: 1.9, tint: [1, 1, 1], sun: 1.1, day: 0.72, cloud: 0.85, sunDir: [0.8, 0.22, -0.45], sunColor: 0xffd8b0, sky: 0xb9c4d2, ground: 0x4a443c, wind: 0.3 },
   /** flat white overcast: you can see, but nothing casts a shadow */
-  overcast: { fog: 0x9aa3aa, density: 0.011, hemi: 2.1, tint: [1, 1, 1], sun: 0.9, day: 0.9, cloud: 0.92, sunDir: [0.3, 0.75, -0.3], sunColor: 0xe6eaee, sky: 0xc4ccd4, ground: 0x51493f },
+  overcast: { fog: 0x9aa3aa, density: 0.011, hemi: 2.1, tint: [1, 1, 1], sun: 0.9, day: 0.9, cloud: 0.92, sunDir: [0.3, 0.75, -0.3], sunColor: 0xe6eaee, sky: 0xc4ccd4, ground: 0x51493f, wind: 0.6 },
   /** the sun breaks through: broken cloud, long sight lines, warm light */
-  day: { fog: 0xa6bccd, density: 0.0055, hemi: 1.7, tint: [1, 1, 1], sun: 3.2, day: 1, cloud: 0.42, sunDir: [-0.35, 0.8, -0.45], sunColor: 0xfff0d8, sky: 0xb4cce6, ground: 0x5c5040 },
+  day: { fog: 0xa6bccd, density: 0.0055, hemi: 1.7, tint: [1, 1, 1], sun: 3.2, day: 1, cloud: 0.42, sunDir: [-0.35, 0.8, -0.45], sunColor: 0xfff0d8, sky: 0xb4cce6, ground: 0x5c5040, wind: 0.55 },
   /** late afternoon: low gold light raking across the grass */
-  golden: { fog: 0xb89878, density: 0.0075, hemi: 1.5, tint: [1, 1, 1], sun: 2.8, day: 0.8, cloud: 0.4, sunDir: [-0.85, 0.2, 0.35], sunColor: 0xffb26a, sky: 0xc2b4a8, ground: 0x4a3c30 },
+  golden: { fog: 0xb89878, density: 0.0075, hemi: 1.5, tint: [1, 1, 1], sun: 2.8, day: 0.8, cloud: 0.4, sunDir: [-0.85, 0.2, 0.35], sunColor: 0xffb26a, sky: 0xc2b4a8, ground: 0x4a3c30, wind: 0.4 },
   /** sunset into dark: the fire becomes the brightest thing */
   /** the title screen: black fog, no moonlight to speak of; the fire is the only thing you can trust */
-  menu: { fog: 0x07080a, density: 0.034, hemi: 0.42, tint: [0.42, 0.42, 0.48], sun: 0.35, cloud: 0.96 },
-  sunset: { fog: 0x5a3e3a, density: 0.009, hemi: 1.3, tint: [1, 1, 1], sun: 1.6, day: 0.45, cloud: 0.5, sunDir: [-0.9, 0.03, 0.3], sunColor: 0xff7a48, sky: 0x8a7a90, ground: 0x2e2622 },
+  menu: { fog: 0x07080a, density: 0.034, hemi: 0.42, tint: [0.42, 0.42, 0.48], sun: 0.35, cloud: 0.96, wind: 0.3 },
+  sunset: { fog: 0x5a3e3a, density: 0.009, hemi: 1.3, tint: [1, 1, 1], sun: 1.6, day: 0.45, cloud: 0.5, sunDir: [-0.9, 0.03, 0.3], sunColor: 0xff7a48, sky: 0x8a7a90, ground: 0x2e2622, wind: 0.5 },
 } satisfies Record<string, Mood>;
 export type MoodName = keyof typeof MOODS;
 /** Moonlight: high in the south-west (the old fixed key light). */
@@ -408,6 +413,15 @@ export class World {
    *  that mean "hours pass" set this low so the sky changes while you play. */
   private moodRate = 0.8;
   private dayNow = 0;
+  private windNow = 0.45;
+  /** lightning: the next strike, and how bright the current one still is */
+  private boltT = 8;
+  private flash = 0;
+  /** a strike happened; thunder should follow after `delay` seconds */
+  onThunder?: (delay: number, near: number) => void;
+  private rainNow = 0;
+  /** the moons and their halos: they fade into a day sky and behind cloud */
+  private moonVis: { u: { value: number }; halo: THREE.SpriteMaterial; base: number; mesh: THREE.Object3D; glow: THREE.Object3D }[] = [];
   private cloudNow = 0.35;
   private sunDirNow = new THREE.Vector3(-40, 80, 60).normalize();
   private sunColNow = new THREE.Color(0xc9d2e6);
@@ -454,6 +468,7 @@ export class World {
         uTint: { value: new THREE.Vector3(1, 1, 1) },
         uHaze: { value: new THREE.Color(0x1a2130) },
         uWrong: { value: 0.35 },
+        uFlash: { value: 0 },
         uDay: { value: 0 },
         uCloud: { value: 0.35 },
         uSunDir: { value: new THREE.Vector3(0, 1, 0) },
@@ -467,7 +482,7 @@ export class World {
       // cloud drifting across it all. And in the north, where the rift is,
       // the stars bend, as if the light were being pulled through something.
       fragmentShader: `
-        varying vec3 vDir; uniform float uTime; uniform vec3 uTint; uniform vec3 uHaze; uniform float uWrong;
+        varying vec3 vDir; uniform float uTime; uniform vec3 uTint; uniform vec3 uHaze; uniform float uWrong; uniform float uFlash;
         uniform float uDay; uniform float uCloud; uniform vec3 uSunDir; uniform vec3 uSunCol;
         float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
         float h21(vec2 p){ p = fract(p*vec2(233.34,851.73)); p += dot(p, p+23.45); return fract(p.x*p.y); }
@@ -516,6 +531,10 @@ export class World {
           st += stars(sd, 520.0, 0.95 - band * 0.08, 0.3) * 0.5;
           #endif
           st *= smoothstep(0.0, 0.22, h);
+          // a closed sky hides the stars and the galaxy behind it
+          float shut = smoothstep(0.6, 0.95, uCloud);
+          st *= 1.0 - shut * 0.97;
+          c = mix(c, vec3(0.012, 0.014, 0.02), shut * 0.6);
 
           // the night fades as the day comes up: stars first, then the galaxy
           c += st * (1.0 - smoothstep(0.0, 0.45, uDay));
@@ -541,6 +560,7 @@ export class World {
           vec2 cuv = d.xz / max(d.y, 0.06) * 0.55 + vec2(uTime * 0.004, uTime * 0.0025);
           float n = fbm(cuv * 1.3);
           float cl = smoothstep(0.72 - uCloud * 0.5, 0.92 - uCloud * 0.32, n) * smoothstep(0.0, 0.2, h);
+          cl = max(cl, shut * (0.82 + 0.18 * n)); // past ~0.8 cover it's one sheet, not separate clouds
           float belly = fbm(cuv * 2.6 + 4.0);
           vec3 nightCloud = mix(uHaze, vec3(0.1, 0.11, 0.14), 0.5) * 0.9;
           vec3 dayCloud = mix(vec3(0.7, 0.7, 0.72), vec3(0.2, 0.22, 0.26), smoothstep(0.25, 0.85, belly) * (0.35 + uCloud * 0.65));
@@ -548,6 +568,8 @@ export class World {
           dayCloud = mix(dayCloud, uSunCol * 0.8 + uHaze * 0.4, low * 0.5);
           vec3 cloudC = mix(nightCloud, dayCloud, smoothstep(0.0, 1.0, uDay));
           c = mix(c, cloudC, cl * mix(0.85, 0.96, uDay));
+          // lightning: the whole deck lights from inside, brightest in its bellies
+          c += vec3(0.42, 0.46, 0.6) * uFlash * (0.35 + 0.65 * cl) * (0.6 + 0.4 * belly);
           // near the horizon everything melts into the fog
           c = mix(c, uHaze, (1.0 - smoothstep(0.0, 0.12, h)) * uDay * 0.7);
 
@@ -615,11 +637,12 @@ export class World {
         new THREE.SphereGeometry(r, 48, 24),
         new THREE.ShaderMaterial({
           fog: false,
-          uniforms: { uColor: { value: uColor }, uL: { value: lightDir.normalize() }, uSeed: { value: seed } },
+          transparent: true,
+          uniforms: { uColor: { value: uColor }, uL: { value: lightDir.normalize() }, uSeed: { value: seed }, uVis: { value: 1 } },
           vertexShader: `varying vec3 vN; varying vec3 vP; varying vec3 vV;
             void main(){ vN = normalize(mat3(modelMatrix) * normal); vP = position; vec4 w = modelMatrix * vec4(position,1.0);
               vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
-          fragmentShader: `uniform vec3 uColor; uniform vec3 uL; uniform float uSeed; varying vec3 vN; varying vec3 vP; varying vec3 vV;
+          fragmentShader: `uniform vec3 uColor; uniform vec3 uL; uniform float uSeed; uniform float uVis; varying vec3 vN; varying vec3 vP; varying vec3 vV;
             float h(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7)))*43758.5453); }
             float vn(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
               return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
@@ -632,7 +655,7 @@ export class World {
               float lam = smoothstep(-0.08, 0.35, dot(normalize(vN), uL));
               float limb = 0.55 + 0.45 * pow(max(dot(normalize(vN), vV), 0.0), 0.5);
               vec3 c = uColor * alb * limb * (0.04 + 0.96 * lam);
-              gl_FragColor = vec4(c, 1.0);
+              gl_FragColor = vec4(c, uVis);
             }`,
         }),
       );
@@ -644,6 +667,7 @@ export class World {
       halo.scale.setScalar(r * 3.6);
       halo.position.copy(pos);
       scene.add(halo);
+      this.moonVis.push({ u: (m.material as THREE.ShaderMaterial).uniforms.uVis, halo: halo.material, base: 0.12, mesh: m, glow: halo });
       return { color: uColor };
     };
     // both lit by the same far sun, below the horizon to the east
@@ -1878,35 +1902,138 @@ export class World {
       if (r) this.colliders.push({ x: S.x + dx, z: S.z + dz, r });
       return o;
     };
+    // canvas that moves: pinned where the frame holds it (ridge, eaves, poles,
+    // pegs), billowing in between, harder when it gusts
+    const cloth = canvas.clone();
+    cloth.side = THREE.DoubleSide;
+    cloth.onBeforeCompile = (sh) => {
+      windUniforms(sh);
+      sh.vertexShader = WIND_DECL + "attribute float aFree;\n" + sh.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        float bil = sin(uTime * 2.3 + position.x * 1.7 + position.z * 0.6) * 0.6 + sin(uTime * 5.3 + position.x * 3.1 - position.z * 2.0) * 0.28;
+        transformed += normal * bil * aFree * (0.012 + 0.05 * uGust);`,
+      );
+    };
+    /** A ridge tent in one sheet: low walls, sagging slopes, a ridge that dips between its three poles. */
     const tent = (collapsed: boolean) => {
       const g = new THREE.Group();
       const w = 4, d = 3.2;
-      const base = new THREE.Mesh(new THREE.BoxGeometry(w, collapsed ? 0.6 : 1.4, d), canvas);
-      base.position.y = collapsed ? 0.3 : 0.7;
-      g.add(base);
-      const roof = new THREE.Mesh(new THREE.CylinderGeometry(d * 0.58, d * 0.58, w, 3, 1), canvas);
-      roof.rotation.z = Math.PI / 2;
-      roof.rotation.x = Math.PI / 2 + Math.PI / 6;
-      roof.position.y = collapsed ? 0.75 : 1.9;
-      roof.scale.set(1, 1, collapsed ? 0.4 : 0.7);
-      if (collapsed) roof.rotation.y = 0.25;
-      g.add(roof);
-      const cross = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.5, 0.5), red);
-      cross.position.set(w / 2 + 0.01, collapsed ? 0.35 : 0.9, 0);
-      g.add(cross);
+      const ridgeH = collapsed ? 0.55 : 2.05, wall = collapsed ? 0.15 : 0.45;
+      // the cross-section: ground, eave, ridge, eave, ground (by arc length)
+      const sec: [number, number][] = [[-d / 2, 0], [-d / 2, wall], [0, ridgeH], [d / 2, wall], [d / 2, 0]];
+      const segLen = sec.slice(1).map((p, i) => Math.hypot(p[0] - sec[i][0], p[1] - sec[i][1]));
+      const total = segLen.reduce((x, y) => x + y, 0);
+      const U = 28, V = 16;
+      const pos: number[] = [], free: number[] = [], uv: number[] = [], idx: number[] = [];
+      for (let j = 0; j <= V; j++) {
+        const v = j / V;
+        const x = (v - 0.5) * w;
+        const between = Math.abs(Math.sin(v * Math.PI * 2)); // 0 at the three poles
+        for (let i = 0; i <= U; i++) {
+          let l = (i / U) * total;
+          let k = 0;
+          while (k < segLen.length - 1 && l > segLen[k]) l -= segLen[k++];
+          const t = l / segLen[k];
+          const a = sec[k], b = sec[k + 1];
+          let px = a[0] + (b[0] - a[0]) * t;
+          let py = a[1] + (b[1] - a[1]) * t;
+          const span = Math.sin(t * Math.PI); // 0 where the frame holds it
+          // the slopes sag inward between eave and ridge, more between poles
+          const sag = (k === 1 || k === 2 ? 0.09 : 0.03) * span * (0.35 + 0.65 * between);
+          const nx = k < 2 ? 1 : -1;
+          px += nx * sag * (k === 0 || k === 3 ? 1 : 0.45);
+          py -= k === 1 || k === 2 ? sag : 0;
+          if (k === 1 && t > 0.98) py -= 0.1 * between; // the ridge line dips between poles
+          if (k === 2 && t < 0.02) py -= 0.1 * between;
+          if (collapsed) {
+            // fallen in: the canvas lies in folds over whatever's under it
+            py = Math.max(0.04, py * (0.55 + 0.45 * Math.sin(x * 2.1 + px * 3.3) * Math.sin(px * 1.7 - x * 0.9)) + Math.max(0, Math.sin(x * 4.3 + px * 5.1)) * 0.12);
+          }
+          pos.push(x, py, px);
+          free.push(Math.min(span, 0.25 + between) * (collapsed ? 0.4 : 1));
+          uv.push(i / U, v);
+        }
+      }
+      for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) {
+        const q = j * (U + 1) + i;
+        idx.push(q, q + U + 1, q + 1, q + 1, q + U + 1, q + U + 2);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      geo.setAttribute("aFree", new THREE.Float32BufferAttribute(free, 1));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      g.add(new THREE.Mesh(geo, cloth));
       if (!collapsed) {
-        // guy lines pegged out at the corners
+        // the ends: one closed, one with its door flap tied back
+        const endGeo = (open: boolean) => {
+          const sh = new THREE.Shape();
+          sh.moveTo(-d / 2, 0);
+          sh.lineTo(-d / 2, wall);
+          sh.lineTo(0, ridgeH);
+          sh.lineTo(d / 2, wall);
+          sh.lineTo(d / 2, 0);
+          if (open) {
+            sh.lineTo(0.55, 0);
+            sh.lineTo(0.05, 1.5);
+            sh.lineTo(-0.1, 0);
+          }
+          sh.lineTo(-d / 2, 0);
+          return new THREE.ShapeGeometry(sh);
+        };
+        const endMat = canvas.clone();
+        endMat.side = THREE.DoubleSide;
+        for (const [sx, open] of [[-1, false], [1, true]] as const) {
+          const e = new THREE.Mesh(endGeo(open), endMat);
+          e.rotation.y = Math.PI / 2;
+          e.position.x = (sx * w) / 2;
+          g.add(e);
+        }
+        // the flap, rolled and tied to the side
+        const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.4, 6), canvas);
+        roll.position.set(w / 2 + 0.03, 0.75, -0.45);
+        roll.rotation.x = 0.35;
+        g.add(roll);
+        // poles at both ends and the middle, a little proud of the ridge
+        for (const px of [-w / 2, 0, w / 2]) {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, ridgeH + 0.12, 6), steel);
+          pole.position.set(px, (ridgeH + 0.12) / 2, 0);
+          g.add(pole);
+        }
+        // guy lines from the ridge ends to pegs
         const lineMat = std(0x8a8270, { roughness: 1 });
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-          const a = new THREE.Vector3(sx * w * 0.45, 1.9, sz * d * 0.28);
-          const b = new THREE.Vector3(sx * (w / 2 + 0.9), 0, sz * (d / 2 + 1.1));
+          const a = new THREE.Vector3((sx * w) / 2, ridgeH, 0);
+          const b = new THREE.Vector3(sx * (w / 2 + 1.3), 0, sz * 1.2);
           const len = a.distanceTo(b);
-          const ln = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, len, 3), lineMat);
+          const ln = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, len, 3), lineMat);
           ln.position.copy(a).add(b).multiplyScalar(0.5);
           ln.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
           ln.castShadow = false;
           g.add(ln);
+          const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.008, 0.25, 4), steel);
+          peg.position.copy(b).setY(0.08);
+          peg.rotation.z = sx * 0.4;
+          g.add(peg);
         }
+      } else {
+        // a pole still standing out of the heap, bent
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.3, 6), steel);
+        pole.position.set(w / 2 - 0.2, 0.55, 0.3);
+        pole.rotation.z = 0.7;
+        g.add(pole);
+      }
+      // the red cross on the side wall
+      const cross = new THREE.Group();
+      const c1 = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.14), red);
+      const c2 = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.5), red);
+      cross.add(c1, c2);
+      if (!collapsed) {
+        cross.position.set(0.9, (wall + ridgeH) / 2, d / 4 + 0.02);
+        cross.rotation.x = -Math.atan2(ridgeH - wall, d / 2);
+        g.add(cross);
       }
       return g;
     };
@@ -2402,6 +2529,8 @@ export class World {
     this.sun.intensity = mood.sun * lift(mood.hemi);
     (this.skyMat.uniforms.uTint.value as THREE.Vector3).set(...mood.tint);
     this.dayNow = mood.day ?? 0;
+    this.windNow = mood.wind ?? 0.45;
+    this.rainNow = mood.rain ?? 0;
     this.cloudNow = mood.cloud ?? 0.35;
     this.sunDirNow.set(...(mood.sunDir ?? NIGHT_LIGHT)).normalize();
     this.sunColNow.set(mood.sunColor ?? 0xc9d2e6);
@@ -2420,6 +2549,13 @@ export class World {
   /** 0 at night, 1 in full day (for anything else that should care). */
   get daylight() {
     return this.dayNow;
+  }
+  /** 0..1 how hard it's raining (weather.ts draws it). */
+  get rain() {
+    return this.rainNow;
+  }
+  get cloud() {
+    return this.cloudNow;
   }
 
   private buildFallingPlane() {
@@ -2472,6 +2608,40 @@ export class World {
     // daylight, cloud, and where the light comes from
     this.dayNow += ((mood.day ?? 0) - this.dayNow) * k;
     this.cloudNow += ((mood.cloud ?? 0.35) - this.cloudNow) * k;
+    // weather moves on its own clock: wind and rain arrive faster than the light changes
+    const kw = Math.min(1, dt * Math.max(this.moodRate, 0.25));
+    this.windNow += ((mood.wind ?? 0.45) - this.windNow) * kw;
+    this.rainNow += ((mood.rain ?? 0) - this.rainNow) * kw;
+    WIND.uTime.value = t;
+    WIND.uGust.value = this.windNow;
+    // the wind backs and veers a little over minutes
+    const wa = 0.64 + Math.sin(t * 0.011) * 0.35 + Math.sin(t * 0.037) * 0.12;
+    WIND.uDir.value.set(Math.cos(wa), Math.sin(wa));
+    // moons wash out in a day sky and go behind heavy cloud
+    const dayFade = 1 - 0.86 * THREE.MathUtils.smoothstep(this.dayNow, 0.22, 0.9);
+    const cloudFade = 1 - THREE.MathUtils.smoothstep(this.cloudNow, 0.5, 0.92);
+    // storms throw lightning: a double flicker in the cloud, the land lit for a
+    // blink, then the thunder, later the further away it was
+    if (this.rainNow > 0.55 && !this.indoor) {
+      this.boltT -= dt;
+      if (this.boltT <= 0) {
+        this.boltT = 6 + Math.random() * 16;
+        const near = Math.random();
+        this.flash = 0.6 + near * 0.8;
+        this.onThunder?.(0.4 + (1 - near) * 4, near);
+      }
+    }
+    // the strike flickers: bright, a dip, bright again, then gone
+    const f = this.flash;
+    this.flash = Math.max(0, f - dt * 3.2);
+    const bolt = f > 0 ? f * (0.55 + 0.45 * Math.sign(Math.sin(f * 40))) : 0;
+    this.skyMat.uniforms.uFlash.value = bolt;
+    if (bolt > 0) this.hemi.intensity += bolt * 2.2;
+    for (const m of this.moonVis) {
+      m.u.value = dayFade * cloudFade;
+      m.halo.opacity = m.base * dayFade * dayFade * cloudFade;
+      m.mesh.visible = m.glow.visible = m.u.value > 0.02; // behind a closed sky it's simply gone
+    }
     this.sunDirNow.lerp(TMP_V.set(...(mood.sunDir ?? NIGHT_LIGHT)).normalize(), k).normalize();
     this.sunColNow.lerp(TMP_C.set(mood.sunColor ?? 0xc9d2e6), k);
     this.hemi.color.lerp(TMP_C.set(mood.sky ?? 0x8d98b5), k);

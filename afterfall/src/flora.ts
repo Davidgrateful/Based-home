@@ -10,6 +10,7 @@
 // wrong), the Blackwood (near-black pines), the Station's red woods.
 
 import * as THREE from "three";
+import { WIND_DECL, windGLSL, windUniforms } from "./wind";
 import { Tree } from "ez-tree";
 
 export interface TreeSpot {
@@ -102,7 +103,6 @@ function grow(preset: string, seed: number, low: boolean) {
   return { branch, leaves, bark: bm, leafMap: lm.map, alphaTest: lm.alphaTest };
 }
 
-const wind = { uTime: { value: 0 } };
 
 /** Layer for meshes only the sun's shadow camera renders. */
 export const SHADOW_LAYER = 3;
@@ -115,20 +115,9 @@ function shadowOnly(m: THREE.InstancedMesh) {
 function leafMaterial(map: THREE.Texture | null, alphaTest: number) {
   const m = new THREE.MeshLambertMaterial({ map, alphaTest, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uTime = wind.uTime;
-    s.vertexShader = "uniform float uTime;\n" + s.vertexShader.replace(
-      "#include <begin_vertex>",
-      `#include <begin_vertex>
-      #ifdef USE_INSTANCING
-        vec3 iw = instanceMatrix[3].xyz;
-      #else
-        vec3 iw = vec3(0.0);
-      #endif
-      float ph = dot(iw, vec3(0.13, 0.0, 0.17)) + position.y * 3.0;
-      float sway = (sin(uTime * 0.9 + ph) * 0.6 + sin(uTime * 2.3 + ph * 1.7) * 0.25) * 0.012 * position.y;
-      transformed.x += sway;
-      transformed.z += sway * 0.6;`,
-    );
+    windUniforms(s);
+    // leaves move less than grass, more the further out on the crown they are
+    s.vertexShader = WIND_DECL + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${windGLSL(0.0075, "position.y")}`);
   };
   return m;
 }
@@ -198,7 +187,7 @@ export class Forest {
 
   /** Re-split near and far trees around the camera; sway the leaves. */
   update(dt: number, t: number, cam: THREE.Vector3) {
-    wind.uTime.value = t;
+    void t;
     this.refreshT -= dt;
     if (this.refreshT > 0 && cam.distanceToSquared(this.last) < 16) return;
     this.refreshT = 0.35;

@@ -402,6 +402,44 @@ export class Sfx {
   crackle(gain = 0.2) {
     this.noise(0.03 + Math.random() * 0.04, 1800 + Math.random() * 2400, 1.2, gain, "bandpass");
   }
+  private rainG?: GainNode;
+  private rainNow = -1;
+  /** Rain on everything around you: a hiss with a softer patter under it. */
+  rainTo(level: number) {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || !this.noiseBuf) return;
+    if (Math.abs(level - this.rainNow) < 0.02) return;
+    this.rainNow = level;
+    if (!this.rainG) {
+      this.rainG = ctx.createGain();
+      this.rainG.gain.value = 0;
+      const hiss = ctx.createBufferSource();
+      hiss.buffer = this.noiseBuf;
+      hiss.loop = true;
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 1100;
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 7500;
+      hiss.connect(hp).connect(lp).connect(this.rainG);
+      const patter = ctx.createBufferSource();
+      patter.buffer = this.noiseBuf;
+      patter.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = 420;
+      bp.Q.value = 0.7;
+      const pg = ctx.createGain();
+      pg.gain.value = 0.6;
+      patter.connect(bp).connect(pg).connect(this.rainG);
+      this.rainG.connect(this.master);
+      hiss.start(0, 0.3);
+      patter.start(0, 1.1);
+    }
+    this.rainG.gain.setTargetAtTime(level * 0.16, ctx.currentTime, 0.6);
+  }
+
   /** Fade the wind bed; near-silence is a tool, not a bug. */
   ambienceTo(level: number, secs = 2) {
     const ctx = this.ctx;

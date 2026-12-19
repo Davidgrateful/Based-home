@@ -17,6 +17,7 @@ import { canLearn, KNOW, knows, learn } from "./progress";
 import { save } from "./save";
 import * as S from "./script";
 import { heightAt, STATION, TRADE, type World } from "./world";
+import { fabric, sagPlane } from "./wind";
 
 const mat = (color: number, rough = 0.9, metal = 0, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
@@ -161,10 +162,7 @@ export function buildTradingPost(world: World) {
   }
   // a tarp strung over the table from two poles and the trees behind
   for (const x of [-1.1, 1.1]) add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.3, 6), dark), x, 1.15, 0.55);
-  const tarp = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.6, 6, 4), mat(0x3d4a44, 1, 0, { side: THREE.DoubleSide }));
-  const tp = tarp.geometry.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < tp.count; i++) tp.setZ(i, Math.sin(tp.getX(i) * 1.6) * 0.05 - Math.abs(tp.getY(i)) * 0.06); // sags
-  tarp.geometry.computeVertexNormals();
+  const tarp = new THREE.Mesh(sagPlane(2.6, 1.6, 0.1), fabric(mat(0x4a574f, 1, 0, { side: THREE.DoubleSide })));
   tarp.rotation.x = -Math.PI / 2 + 0.38;
   add(tarp, 0, 2.15, -0.05);
   // a line between the poles, things hung on it
@@ -230,10 +228,16 @@ function buildSurplus(world: World) {
   const tin = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 12), mat(0x8a7a5a, 0.5, 0.6));
   tin.position.set(0.4, 1.46, 0.1);
   g.add(tin);
-  const tarp = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.6, 4, 3), mat(0x3d4a44, 1, 0, { side: THREE.DoubleSide }));
+  // the surplus awning: a tarp off the tower leg, tied to two poles at the front
+  const tarp = new THREE.Mesh(sagPlane(2.4, 1.6, 0.12), fabric(mat(0x4a574f, 1, 0, { side: THREE.DoubleSide })));
   tarp.rotation.x = -Math.PI / 2 + 0.5;
   tarp.position.set(0.5, 1.9, -0.2);
   g.add(tarp);
+  for (const x of [-0.65, 1.65]) {
+    const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.7, 6), mat(0x2a2826, 0.7, 0.3));
+    pl.position.set(x, 0.85, 0.48);
+    g.add(pl);
+  }
   g.traverse((m) => ((m as THREE.Mesh).isMesh && ((m.castShadow = !LOW), (m.receiveShadow = true))));
   world.scene.add(g);
   world.colliders.push({ x: SURPLUS.x, z: SURPLUS.z, r: 0.9 });

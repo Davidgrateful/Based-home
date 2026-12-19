@@ -8,6 +8,7 @@
 // of the cell, so the same spot always grows the same plants as you walk.
 
 import * as THREE from "three";
+import { WIND_DECL, windGLSL, windUniforms } from "./wind";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { fetchModel } from "./assets";
@@ -153,23 +154,10 @@ function grassClump() {
   return g;
 }
 
-const sway = { uTime: { value: 0 } };
 function swaying<T extends THREE.Material>(m: T, amount: number) {
   m.onBeforeCompile = (s) => {
-    s.uniforms.uTime = sway.uTime;
-    s.vertexShader = "uniform float uTime;\n" + s.vertexShader.replace(
-      "#include <begin_vertex>",
-      `#include <begin_vertex>
-      #ifdef USE_INSTANCING
-        vec3 iw = instanceMatrix[3].xyz;
-      #else
-        vec3 iw = vec3(0.0);
-      #endif
-      float ph = iw.x * 0.21 + iw.z * 0.17;
-      float w = (sin(uTime * 1.6 + ph) * 0.6 + sin(uTime * 3.7 + ph * 2.3) * 0.25) * ${amount.toFixed(3)} * position.y * position.y;
-      transformed.x += w;
-      transformed.z += w * 0.5;`,
-    );
+    windUniforms(s);
+    s.vertexShader = WIND_DECL + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${windGLSL(amount, "position.y * position.y")}`);
     // thin double-sided blades and fronds are lit the same from either side:
     // don't let the back face flip the normal (that's what turned half the grass black)
     s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n#ifndef FLAT_SHADED\n normal = normalize(vNormal);\n#endif");
@@ -231,7 +219,7 @@ export class NearField {
   }
 
   update(t: number, at: THREE.Vector3) {
-    sway.uTime.value = t;
+    void t;
     const cx = Math.floor(at.x / this.C);
     const cz = Math.floor(at.z / this.C);
     if (cx === this.cell.x && cz === this.cell.z) return;

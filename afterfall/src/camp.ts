@@ -23,6 +23,7 @@ import { save } from "./save";
 import * as S from "./script";
 import { carryCap, type Res, supplies, survival } from "./survival";
 import { CAMP, heightAt } from "./world";
+import { fabric, sagPlane } from "./wind";
 
 export type CampId = "pit" | "storage" | "shelter" | "medic" | "radio" | "table";
 type Cost = Partial<Record<Res | "shards", number>>;
@@ -95,6 +96,7 @@ const WOOD = mat(0x5a4836, 1);
 const DARK = mat(0x3a2f26, 1);
 const GREY = mat(0x6d6a66, 1, 0, { flatShading: true });
 const TARP = mat(0x3d4a44, 1, 0, { side: THREE.DoubleSide });
+const TARP_CLOTH = fabric(mat(0x44514a, 1, 0, { side: THREE.DoubleSide }), 0.7);
 const CLOTH = mat(0xcfc9bb, 1, 0, { side: THREE.DoubleSide });
 const OLIVE = mat(0x4a4f3a, 0.9);
 const METAL = mat(0x55585a, 0.5, 0.6);
@@ -123,13 +125,7 @@ const crate = (w = 0.62, h = 0.4, d = 0.45, m = OLIVE) => {
   return c;
 };
 /** A sagging cloth between points (tarps, bandages). */
-const sheet = (w: number, h: number, sag: number, m: THREE.Material) => {
-  const g = new THREE.PlaneGeometry(w, h, 6, 4);
-  const p = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) p.setZ(i, -Math.cos((p.getX(i) / w) * Math.PI) * sag - Math.abs(p.getY(i)) * sag * 0.6);
-  g.computeVertexNormals();
-  return new THREE.Mesh(g, m);
-};
+const sheet = (w: number, h: number, sag: number, m: THREE.Material) => new THREE.Mesh(sagPlane(w, h, sag), m === TARP ? TARP_CLOTH : m);
 const pole = (len: number, r = 0.04) => mesh(new THREE.CylinderGeometry(r * 0.85, r, len, 6), DARK);
 
 /** The map on the table: your finds as pins (redrawn as you find more). */

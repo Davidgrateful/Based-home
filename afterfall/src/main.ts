@@ -37,7 +37,8 @@ import { CHAPTER_NAMES, resumeStory, story, storyOnDeath, storyOnSummon, storySk
 import { net, randomRoom } from "./net";
 import { LINKS } from "./token";
 import { initMap, mapUpdate } from "./map";
-import { regionsUpdate } from "./regions";
+import { regionAt, regionsUpdate } from "./regions";
+import { Weather } from "./weather";
 import * as S from "./script";
 import { historyUpdate, renderDesignation } from "./history";
 import { faunaUpdate } from "./fauna";
@@ -125,6 +126,11 @@ enemies.onImitate = (e) => {
   if (d < 30) sfx.steps(2 + Math.floor(Math.random() * 2), 0.05 + 0.08 * (1 - d / 30));
 };
 enemies.cover = world.treeSpots;
+const weather = new Weather(world.scene);
+world.onThunder = (delay, near) =>
+  window.setTimeout(() => {
+    sfx.thunder(near);
+  }, delay * 1000);
 // the title screen sits in black fog; every mode sets its own sky on start
 world.setMood("menu");
 world.snapMood();
@@ -523,6 +529,12 @@ function tick(now?: number) {
   }
   coopUpdate(dt, camera);
   world.update(dt, t, player.pos, camera);
+  {
+    // inside the wreck, the plane's cabin or a flashback, there is no weather
+    const under = world.indoor || document.body.classList.contains("flashback") || (state.mode !== "title" && !state.exited);
+    weather.update(dt, t, camera, regionAt(camera.position.x, camera.position.z)?.id ?? null, world.daylight, world.rain, under);
+    sfx.rainTo(weather.raining);
+  }
   survival.visuals(dt);
   // the world breathing: closer it is, quieter everything else gets
   if (state.mode !== "title" && !state.paused) {
@@ -624,4 +636,5 @@ tick();
   fx,
   ch2: chapterTwo,
   storyState: story,
+  weather,
 };
