@@ -31,6 +31,20 @@
 // before any of it, she says her line, and this time your heart doesn't jump.
 // Bittersweet: this Rhea lives; that one stays, and nobody wakes up alone again.
 //
+// Under it, three people the door took:
+//   NOAH VANCE — Rhea's little brother. A year in a hospital bed, then Meridian
+//     came with a clipboard and a promise to wake him. He woke on this side,
+//     the first, with nobody talking to him. He became the Warden and counted
+//     every patient after him. Rhea took the flights to find him. She does,
+//     mid-fight, by his voice. He dies to her old line: "I've got you."
+//   DEZ REYES — went out through the windscreen before impact and landed nine
+//     years early (time runs wrong on the way down). He is the trader. He
+//     heard Rhea on the radio every night and never answered.
+//   YOU — signed Meridian's consent in a car park so your little sister Juno
+//     would get a kidney. She tied a bracelet on you: "so it doesn't fall off
+//     where you're going". Meridian cut it off. That's what you pick at. Each
+//     Echo you find shakes one memory of her loose. Home by spring.
+//
 // Characters (and how they talk)
 //   YOU             — Patient 10001 (they don't know it yet), named and dressed
 //                     by the player. Rhea calls them "sleeper". Dry. Says less
@@ -343,14 +357,14 @@ export const DAWN1: Line[] = [
 /** The trading post, the first time you come up to it. */
 export const TRADE_FIRST: Line[] = [
   ["YOU", "There's someone at that table."],
-  ["TRADER", "Sit if you want. Pay for what you touch."],
+  ["TRADER", "Sit if you want. Pay for what you touch. Count your change. Twice. Nine times if you like."],
   ["YOU", "Pay with what?"],
   ["TRADER", "Shards. Same as everyone."],
   ["RHEA", "Who's that with you?"],
   ["YOU", "Somebody selling medkits."],
   ["RHEA", "Then buy one."],
 ];
-/** What she says, now and then, when you buy. */
+/** What he says, now and then, when you buy. */
 export const TRADER_THANKS: Line[] = [
   ["TRADER", "Fair."],
   ["TRADER", "That'll keep you a while."],
@@ -486,11 +500,30 @@ export const WARDEN_INTRO: Line[] = [
   ["RHEA", "{name}, the red ring! When it glows, jump or run!"],
 ];
 export const WARDEN_SUMMON: Line[] = [["WARDEN", "Children! Hold the one I didn't count!"]];
-export const WARDEN_HALF: Line[] = [["WARDEN", "You think the sky saved you? The sky ate you!"]];
-export const WARDEN_LOW: Line[] = [["WARDEN", "I remember rain. Real rain. Cold, on my face."]];
-export const WARDEN_DEATH: Line[] = [["WARDEN", "Patient One. Discharged."]];
+export const WARDEN_HALF: Line[] = [
+  ["WARDEN", "You think the sky saved you? The sky ate you!"],
+  ["RHEA", "{name}. That voice. Get closer to him. I need to hear him."],
+  ["WARDEN", "Who's that on your radio? Someone used to talk like that. Someone used to sit by the bed."],
+  ["RHEA", "Noah?"],
+  ["WARDEN", "Don't. That's the name from the bed. Nobody comes to the bed."],
+];
+export const WARDEN_LOW: Line[] = [
+  ["WARDEN", "I remember rain. Real rain. Cold, on my face."],
+  ["RHEA", "Noah, it's Rhea. It's Ree. I signed the paper. They said they'd wake you."],
+  ["WARDEN", "They did. Here. In the dark. And nobody talked to me. I counted so I'd hear a voice."],
+  ["RHEA", "I flew forty transfers looking for you. I'm so sorry. I'm so sorry."],
+];
+export const WARDEN_DEATH: Line[] = [
+  ["WARDEN", "Patient One. Discharged."],
+  ["WARDEN", "Ree? It's quiet. Nobody's counting."],
+  ["WARDEN", "Talk to me. Like you used to."],
+  ["RHEA", "Hey, sleeper. It's Rhea. Whatever you're dreaming about, you can let it go."],
+  ["RHEA", "I've got you. Nobody's going anywhere."],
+];
 
 export const EPILOGUE: Line[] = [
+  ["YOU", "Rhea. I'm sorry."],
+  ["RHEA", "He was so cold. Even through the radio. ...Don't. Not now. If I stop, I won't start again."],
   ["RHEA", "{name}, the signal's through! But it's not going home. Something on the other side is pulling it."],
   ["CHOIR", "Ten thousand and one. We counted every fall. You are the one we did not count."],
   ["YOU", "Who are you?"],
@@ -602,9 +635,10 @@ export const CHOIR_WRITTEN: Line[] = [
   ["YOU", "Then you know I'm staying."],
   ["RHEA", "No. You've built that fire alone ten thousand times. Let somebody keep it for you."],
   ["YOU", "Rhea, don't."],
-  ["RHEA", "I talk to sleepers. It's what I do. Every one that falls through, I'll be here. Nobody wakes up alone again."],
+  ["RHEA", "I talk to sleepers. It's what I do. Noah counted them alone for years. Every one that falls through now, I'll be here. Nobody wakes up alone again."],
   ["YOU", "I'll come back for you."],
   ["RHEA", "I know. You always say that."],
+  ["RHEA", "Whoever you keep reaching for on your wrist. Go and let them see you."],
   ["RHEA", "Go home, {name}. I've got you."],
 ];
 export const CHOIR_AGAIN_KEPT: Line[] = [["CHOIR", "Ten thousand and one. Discharged."]];
@@ -618,6 +652,7 @@ export const ENDING_PLANE: Line[] = [
 export const ENDING_WHISPER: Line[] = [
   ["YOU", "I know.", { name: "The patient", rate: 0.7, pitch: 0.85 }],
   ["YOU", "Thank you.", { name: "The patient", rate: 0.7, pitch: 0.85 }],
+  ["YOU", "Home by spring.", { name: "The patient", rate: 0.7, pitch: 0.85 }],
   ["RHEA", "...Sleeper?"],
 ];
 
@@ -755,7 +790,7 @@ export const ECHOES: Echo[] = [
   { id: 2, patient: "1123", lines: [E("1123", 1.4, "Eleven twenty three. I forgot my daughter's name today. I wrote it on my arm. Now I can't read my own handwriting.")] },
   { id: 3, patient: "2031", lines: [E("2031", 0.7, "Twenty thirty one. The masks aren't for war. They're so we don't have to see who we used to be.")] },
   { id: 4, patient: "3344", lines: [E("3344", 1.0, "Thirty three forty four. Meridian sends one of us through every few days. Like feeding something.")] },
-  { id: 5, patient: "4382", lines: [E("4382", 1.3, "Forty three eighty two. They'll list me as missing. I'm not missing. The Warden was kind once. He taught me how to make fire.")] },
+  { id: 5, patient: "4382", lines: [E("4382", 1.3, "Forty three eighty two. They'll list me as missing. I'm not missing. The Warden was kind once. He taught me how to make fire. He kept asking if anyone had a sister called Ree.")] },
   { id: 6, patient: "5063", lines: [E("5063", 0.9, "Fifty sixty three. There's a voice on the radio every time one of us falls. Warm. Funny. Calls herself Rhea.")] },
   { id: 7, patient: "6071", lines: [E("6071", 0.6, "Sixty seventy one. Fall. Forget. Belong. It isn't a prayer. It's a set of instructions.")] },
   { id: 8, patient: "7291", lines: [E("7291", 1.1, "Seventy two ninety one. Transferred, they'll say. The second moon is closer every night. I measured it with my thumb.")] },
@@ -774,6 +809,22 @@ export const ECHOES: Echo[] = [
   },
 ];
 
+/** What each Echo shakes loose: one memory of your own, in order of finding
+ *  (the twelfth is after your own voice). Somebody is waiting at home. */
+export const PAST: Line[][] = [
+  [["YOU", "There was a bracelet. Woven. Green and yellow thread. Somebody cut it off to put this band on."], ["RHEA", "Is that why you pick at it?"], ["YOU", "I think so."]],
+  [["YOU", "Juno."], ["RHEA", "Who's Juno?"], ["YOU", "I don't know yet. But I said it like I've said it a thousand times."]],
+  [["YOU", "A kitchen. Two chairs. One of them always mine. She did her homework on the other one."], ["RHEA", "She?"], ["YOU", "Juno. My sister. I think I raised her."]],
+  [["YOU", "She laughs like a car that won't start. It makes everybody else laugh."]],
+  [["YOU", "Hospital lights. A waiting room. I knew every snack in the vending machine by heart."], ["RHEA", "Sounds like my brother's year."]],
+  [["YOU", "Her kidneys. The list was long, and we were near the bottom of it."]],
+  [["YOU", "A man in a good coat. Meridian. He said transit trial. Six weeks. Treatment paid for the next of kin."], ["RHEA", "Oh, {name}."]],
+  [["YOU", "I signed in a car park. On the bonnet of his car."], ["RHEA", "They like car parks. The pilots signed in one too."]],
+  [["YOU", "She made me promise. Home by spring."], ["RHEA", "That's what they told patient seven."], ["YOU", "They tell everyone that. I still believe it."]],
+  [["YOU", "The last thing she did was tie the bracelet on. Double knot. So it doesn't fall off where you're going."]],
+  [["YOU", "Rhea. I didn't fall through by accident. I sold myself to Meridian so she'd get a kidney."], ["RHEA", "No. You bought her one. There's a difference."]],
+  [["YOU", "Every loop I forget her. And every time, I remember on the way out."], ["RHEA", "Then this time, remember on the way in. Say her name."], ["YOU", "Juno."]],
+];
 export const ECHO_FIRST_FIND: Line[] = [["RHEA", "{name}? Your signal just doubled. Like there are two of you standing there."]];
 
 // ---------------------------------------------------------------- THE CAMP
@@ -871,7 +922,28 @@ export const CH3_OPEN: Line[] = [
   ["YOU", "Somebody filmed the crash, Rhea. From before it happened."],
   ["RHEA", "That's not possible."],
   ["YOU", "Then somebody knew."],
+  ["RHEA", "Okay. Okay. Before anything else, get back to your fire. Please. I need to know you're somewhere warm."],
+];
+/** Chapter III, at the fire: one minute where nothing is chasing anybody. */
+export const CH3_BREATHER: Line[] = [
+  ["RHEA", "Are you at the fire?"],
+  ["YOU", "Sitting at it. Not doing much else."],
+  ["RHEA", "Good. Stay a minute. Everything out there can wait one minute."],
+  ["YOU", "Rhea. Your brother. The one in the bed."],
+  ["RHEA", "Noah."],
+  ["RHEA", "Motorbike. Wet road. A year of machines breathing for him. Then a company came with a clipboard."],
+  ["YOU", "Meridian."],
+  ["RHEA", "They said they had a trial. That they could wake him. I signed before the man finished his sentence."],
+  ["YOU", "Did they? Wake him?"],
+  ["RHEA", "They moved him. Somewhere I wasn't cleared for. So I took this job to find out where."],
+  ["RHEA", "Forty transfers. I talk to every one of them. In case one of them is him."],
+  ["YOU", "And?"],
+  ["RHEA", "And they never are. ...Your turn. Something true."],
+  ["YOU", "I keep reaching for something on my wrist that isn't there."],
+  ["RHEA", "That's not nothing. That's somebody."],
   ["RHEA", "There are towers north of you. Old ones. Your signal's riding on something up there. If anyone's listening, that's where from."],
+  ["YOU", "Rhea. What if one of them is him?"],
+  ["RHEA", "...Then I hope he remembers me."],
 ];
 
 // ---------------------------------------------------------------- DYING, AFTER THE FIRST NIGHT
@@ -897,6 +969,24 @@ export const WAKE_AGAIN: Line[][] = [
   ],
 ];
 /** The trader, after you've died a couple of times. Once. */
+/** The first time you sit at his table once the towers are waking: Rhea hears him. */
+export const TRADER_DEZ: Line[] = [
+  ["RHEA", "{name}. Who's at the table? Get them to say something. Let me hear them."],
+  ["YOU", "She wants to hear your voice."],
+  ["TRADER", "Hello, Vance."],
+  ["RHEA", "...Reyes?"],
+  ["TRADER", "Nobody's called me that in nine years.", { name: "Dez" }],
+  ["YOU", "Nine years? We crashed four days ago."],
+  ["TRADER", "You did. The windscreen came in and I went out. The door spat me down early. Time runs wrong on the way through.", { name: "Dez" }],
+  ["RHEA", "Okafor said you were gone. On the recording."],
+  ["TRADER", "He held the stick to the end. I heard that too. I hear everything on this side.", { name: "Dez" }],
+  ["RHEA", "You heard me? On the radio? Every night?"],
+  ["TRADER", "Every night. Talking to sleepers on an open channel. I never answered.", { name: "Dez" }],
+  ["RHEA", "Why not?"],
+  ["TRADER", "Because then I'd have to tell you how it ends.", { name: "Dez" }],
+  ["YOU", "How does it end?"],
+  ["TRADER", "Buy something, {name}. You're going to need it.", { name: "Dez" }],
+];
 export const TRADER_KNOWS: Line[] = [
   ["TRADER", "You look better than last time."],
   ["YOU", "Last time?"],

@@ -339,7 +339,12 @@ export function dressTeo(p: Person) {
 }
 
 /** The trader: everything for sale is somewhere on her. */
+/** The trader: Dez, nine years on. Same glasses, same watch, the Meridian
+ *  badge still clipped on under everything he's added since. */
 export function dressTrader(p: Person) {
+  glasses(p);
+  watch(p);
+  badge(p, 0x18203a);
   scarf(p, 0x8a4a2a);
   crossStrap(p, 0x3a2a1e, 1, 0.03);
   crossStrap(p, 0x2e2418, -1, 0.03);

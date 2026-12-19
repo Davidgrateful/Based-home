@@ -69,6 +69,8 @@ let barkCd = 8;
 let bossHalf = false;
 let bossLow = false;
 let firstShardSaid = false;
+/** Chapter III opens with one stop at the fire before the towers. */
+let breatherDue = false;
 
 // Chapter One set dressing lives in the world for every mode (the tracks are
 // still there on the hundredth night).
@@ -541,7 +543,7 @@ async function chapterThreeOpen() {
   voice.static = 0;
   reward("ambush");
   await card("CHAPTER III", "WHAT THEY BUILT", "", 3400);
-  world.setMood("day", undefined, 0.02); // the first time the sun gets through
+  world.setMood("overcast", undefined, 0.03); // grey and still; the sun waits for the talk at the fire
   startPylons();
   sfx.ambienceTo(0.16, 3);
   void fade(0, 2200);
@@ -553,6 +555,29 @@ function startPylons() {
   story.stage = "pylons";
   chapter("pylons");
   activePylon = -1;
+  breatherDue = !save.flags.breather;
+  setObjective("III · WHAT THEY BUILT", breatherDue ? "Get back to your fire." : "Wake the towers (0/3).");
+}
+
+/** One minute where nothing is chasing anybody: you, the fire, Rhea on the
+ *  radio, and the first thing either of you has said that's true. */
+async function fireBreather() {
+  breatherDue = false;
+  save.flags.breather = true;
+  persist();
+  world.setCampfire(true);
+  const fire = CAMP.clone().setY(heightAt(CAMP.x, CAMP.z) + 0.7);
+  const mid = player.pos.clone().lerp(fire, 0.5).setY(fire.y + 0.3);
+  const away = player.pos.clone().sub(CAMP).setY(0).normalize();
+  const side = new THREE.Vector3(-away.z, 0, away.x);
+  const eye = (s: number, d: number, h: number) => mid.clone().addScaledVector(side, s * d).addScaledVector(away, -d * 0.55).setY(mid.y + h);
+  cine.begin(false);
+  sfx.ambienceTo(0.07, 3);
+  cine.shot(key(eye(1, 5.6, 0.7), mid), key(eye(0.55, 4.4, 0.4), mid), 90);
+  await cine.say(S.CH3_BREATHER);
+  cine.end();
+  sfx.ambienceTo(0.16, 4);
+  world.setMood("day", undefined, 0.03); // and then the sun gets through, for the first time
   setObjective("III · WHAT THEY BUILT", "Wake the towers (0/3).");
 }
 
@@ -925,7 +950,7 @@ const interacts: Interact[] = [
     pos: () => p,
     r: 6,
     label: "Touch the tower",
-    when: () => story.stage === "pylons" && activePylon === -1 && !world.pylons[i].lit,
+    when: () => story.stage === "pylons" && !breatherDue && activePylon === -1 && !world.pylons[i].lit,
     run: () => {
       activePylon = i;
       pylonSpawned = 0;
@@ -1054,6 +1079,7 @@ export function storyTarget(): THREE.Vector3 | null {
     case "ch2":
       return chapterTwo.target();
     case "pylons": {
+      if (breatherDue) return CAMP;
       if (activePylon >= 0) return null;
       let best: THREE.Vector3 | null = null;
       let bd = Infinity;
@@ -1116,6 +1142,8 @@ export function storyUpdate(dt: number) {
     say(S.FIRE_FOUND);
   }
 
+  if (story.stage === "pylons" && breatherDue && !cine.active && !voice.busy && Math.hypot(player.pos.x - CAMP.x, player.pos.z - CAMP.z) < 5) void fireBreather();
+
   if (story.stage === "changed") {
     if (!late.walkSaid && player.pos.x < BLACKWOOD_X && !voice.busy) {
       late.walkSaid = true;
@@ -1148,11 +1176,11 @@ export function storyUpdate(dt: number) {
   if (b && b.alive) {
     hud.bossFill.style.width = `${Math.max(0, b.hp / b.maxHp) * 100}%`;
     const f = b.hp / b.maxHp;
-    if (f < 0.5 && !bossHalf) {
+    if (f < 0.62 && !bossHalf) {
       bossHalf = true;
       say(S.WARDEN_HALF);
     }
-    if (f < 0.2 && !bossLow) {
+    if (f < 0.32 && !bossLow) {
       bossLow = true;
       say(S.WARDEN_LOW);
     }
@@ -1184,6 +1212,14 @@ export function storySkip(to: Stage) {
   state.exited = true;
   player.firstPerson = false;
   story.stage = to;
+  // the sky the chapter is played under (a resumed save mustn't keep the menu's black fog)
+  const sky: Partial<Record<Stage, Parameters<typeof world.setMood>[0]>> = {
+    outside: "predawn", signs: "overcast", fire: "sunset", records: "sunset", first: "night", night1: "night",
+    ch2: "morning", ambush: "morning", pylons: save.flags.breather ? "day" : "overcast", boss: "storm", ending: "storm",
+    changed: "golden", settlement: "golden",
+  };
+  world.setMood(sky[to] ?? "night");
+  world.snapMood();
   // past the registry you know what you are
   if (!["intro", "wake", "outside", "signs", "fire", "records"].includes(to)) setDesignation(2, true);
   world.beaconSpent = !["intro", "wake", "outside"].includes(to);

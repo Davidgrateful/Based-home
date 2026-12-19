@@ -184,11 +184,12 @@ export function buildTradingPost(world: World) {
   stake.position.set(0, -0.6, -0.04);
   board.add(stake);
   add(board, -1.9, 1.4, -0.4, 0.5);
-  // the trader: a woman in a blanket on a crate behind her table, who has
-  // been out here long enough not to get up for anybody
+  // the trader: a man in a blanket on a crate behind his table, who has been
+  // out here long enough not to get up for anybody. Nine years, by his count:
+  // Dez Reyes, the first officer, gone grey on the wrong side of the door.
   const seat = add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.4), wood), 0, 0.21, 0.78);
   void seat;
-  const trader = kit(buildChanged({ cloth: 0x5a4a3a, skin: 0x8a6a52, pants: 0x2a2520, hair: 0x8a857c, wrap: 0x4a3f36, sex: "f" }), dressTrader);
+  const trader = kit(buildChanged({ cloth: 0x4a5266, skin: 0x9a7258, pants: 0x232733, hair: 0x7d7a74, wrap: 0x4a3f36, sex: "m" }), dressTrader);
   trader.root.position.set(0, 0, 0.7);
   trader.root.rotation.y = Math.PI; // facing the path, across the table
   if (trader instanceof Person) trader.setBase("sit", 1, 0);
@@ -337,7 +338,12 @@ class TradingPost {
     ];
   }
 
-  /** The trader moves when she talks (main.ts voice hook). */
+  /** Once you know who he is, the subtitles do too. */
+  private asDez(l: S.Line): S.Line {
+    return save.flags.dezKnown && l[0] === "TRADER" ? [l[0], l[1], { ...l[2], name: "Dez" }] : l;
+  }
+
+  /** The trader moves when he talks (main.ts voice hook). */
   onLine(id: string) {
     if (id !== "TRADER" || !this.built) return;
     const t = this.built.trader;
@@ -392,8 +398,15 @@ class TradingPost {
       save.flags.surplusSeen = true;
       void say(S.SURPLUS_FIRST);
     }
-    // she says something she couldn't know
-    if (station === "post" && Number(save.flags.deaths ?? 0) >= 2 && !save.flags.traderKnows) {
+    // once the towers are waking, Rhea is close enough on the radio to hear him
+    const late = save.storyDone || ["pylons", "boss", "changed", "settlement", "basin", "choir", "finale"].includes(String(save.flags.chapter ?? ""));
+    if (station === "post" && late && !save.flags.dezKnown && !voice.busy) {
+      save.flags.dezKnown = true;
+      persist();
+      void say(S.TRADER_DEZ);
+    }
+    // he says something he couldn't know
+    else if (station === "post" && Number(save.flags.deaths ?? 0) >= 2 && !save.flags.traderKnows) {
       save.flags.traderKnows = true;
       void say(S.TRADER_KNOWS);
     }
@@ -472,7 +485,7 @@ class TradingPost {
       window.setTimeout(() => sfx.pickup(), 120);
       $("tr-msg").textContent =
         this.station === "post" ? `She counts ${q.price} shards into her hand and pushes the ${q.item.name.toLowerCase()} across.` : `You drop ${q.price} shards in the tin and take the ${q.item.name.toLowerCase()}.`;
-      if (this.station === "post" && this.buys++ % 3 === 0 && !voice.busy) void say([S.TRADER_THANKS[Math.floor(Math.random() * S.TRADER_THANKS.length)]]);
+      if (this.station === "post" && this.buys++ % 3 === 0 && !voice.busy) void say([this.asDez(S.TRADER_THANKS[Math.floor(Math.random() * S.TRADER_THANKS.length)])]);
     } else {
       $("tr-msg").textContent = r.reason ?? "";
     }
@@ -497,7 +510,7 @@ class TradingPost {
     this.pending = "";
     if (learn(id)) {
       $("tr-msg").textContent = `She shows you. Once. ${k.desc}`;
-      if (!voice.busy) void say(S.TRADER_TEACH);
+      if (!voice.busy) void say(S.TRADER_TEACH.map((l) => this.asDez(l)));
     }
     this.render();
   }

@@ -26,7 +26,7 @@ const PACK = (name) =>
   : /^(CH2_|CH3_|PYLON|WARDEN_|EPILOGUE)/.test(name) ? "story"
   : /^(INES|CHANGED|SETTLEMENT|WRISTBAND|FIRE_TALK|CHOICE|BASIN|CHOIR_|ENDING)/.test(name) ? "late"
   : /^(NIGHT|LOOP|DAWN|FIRE_LOW|MEM_)/.test(name) ? "night"
-  : /^(ECHO)/.test(name) ? "echo"
+  : /^(ECHO|PAST)/.test(name) ? "echo"
   : "common";
 
 // Recorded audio can't say a name the player typed. Rhea has a nickname for

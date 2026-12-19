@@ -33,7 +33,7 @@ const SPEAKERS: Record<SpeakerId, Speaker> = {
   ECHO: { name: "Echo", color: "#a9d6de", pitch: 1.0, rate: 0.9, prefer: [...FEMALE, ...MALE], ghost: true },
   // the Changed: patients who stayed long enough to be rewritten
   INES: { name: "Ines", color: "#7fd3e0", pitch: 0.92, rate: 1.06, prefer: ["moira", "tessa", "fiona", ...FEMALE] },
-  TRADER: { name: "The trader", color: "#c9a77e", pitch: 0.85, rate: 0.95, prefer: ["moira", "fiona", ...FEMALE] },
+  TRADER: { name: "The trader", color: "#c7b98f", pitch: 0.94, rate: 1.04, prefer: ["alex", "ryan", "guy", ...MALE] },
   TEO: { name: "Teo", color: "#c9b48e", pitch: 0.62, rate: 0.86, prefer: ["fred", "thomas", ...MALE] },
 };
 

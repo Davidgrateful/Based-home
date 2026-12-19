@@ -418,7 +418,10 @@ body.touch .choice-opt kbd { display: none; }
 :root { --blood: #8f1d1a; --blood-2: #c23a2c; --serif: "Cormorant Garamond", Garamond, "Times New Roman", serif; }
 body.on-title canvas#game { filter: saturate(0.82) contrast(1.14) brightness(0.84); transition: filter 0.6s; }
 body.on-title:has(#creator.show) canvas#game { filter: none; } /* the creator needs true colours */
-#title { flex-direction: row; align-items: stretch; animation: t-in 2.4s ease both; }
+#title { flex-direction: row; align-items: stretch; }
+/* fade the contents in, not the screen: an animation on #title itself would
+   hold its opacity at 1 after you've left the menu */
+#title > :not(.t-grain) { animation: t-in 2.4s ease both; }
 @keyframes t-in { from { opacity: 0; } to { opacity: 1; } }
 #title .scrim {
   background:
@@ -496,7 +499,7 @@ body.on-title:has(#creator.show) canvas#game { filter: none; } /* the creator ne
   #menu-desc { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .t-grain, #title .logo { animation: none; }
+  .t-grain, #title .logo, #title > :not(.t-grain) { animation: none; }
 }
 
 /* ------------------------------------------------------------ the trading post */

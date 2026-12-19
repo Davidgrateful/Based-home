@@ -3,7 +3,7 @@
 import { $, persist, say, sfx, voice, wait, world } from "./ctx";
 import { buildHumanoid } from "./models";
 import { save } from "./save";
-import { ECHO_FIRST_FIND, ECHO_FRAGMENTS, ECHOES } from "./script";
+import { ECHO_FIRST_FIND, ECHO_FRAGMENTS, ECHOES, PAST } from "./script";
 import type { Ghost } from "./world";
 
 export function spawnEcho(id: number, x: number, z: number) {
@@ -45,4 +45,10 @@ export async function listenEcho(g: Ghost) {
   await wait(1400);
   if (first) await say(ECHO_FIRST_FIND);
   await say(echo.lines);
+  // and every voice shakes one of your own memories loose
+  const past = isNew ? PAST[save.echoes.length - 1] : undefined;
+  if (past) {
+    await wait(1600);
+    await say(past);
+  }
 }
