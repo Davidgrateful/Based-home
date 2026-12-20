@@ -18,6 +18,7 @@ import { save } from "./save";
 import * as S from "./script";
 import { heightAt, STATION, TRADE, type World } from "./world";
 import { fabric, sagPlane } from "./wind";
+import { grime } from "./grime";
 
 const mat = (color: number, rough = 0.9, metal = 0, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
@@ -135,7 +136,7 @@ export function buildTradingPost(world: World) {
   note.rotation.x = -Math.PI / 2;
   note.rotation.z = 0.15;
   const med = new THREE.Group();
-  med.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.2), mat(0xd8d4c8, 0.7)));
+  med.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.2), grime(mat(0xb9b4a7, 0.55), { ground: "local", band: 0.1, lift: 0.06, fine: 4, k: 0.6 })));
   const cross = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.002, 0.03), mat(0xa02a22, 0.7));
   cross.position.y = 0.061;
   med.add(cross, cross.clone().rotateY(Math.PI / 2));
@@ -145,7 +146,7 @@ export function buildTradingPost(world: World) {
   // crates and fuel beside it
   for (const [x, z, y, ry] of [[1.45, -0.2, 0.2, 0.2], [1.5, 0.45, 0.2, -0.1], [1.45, 0.1, 0.6, 0.35]] as const) {
     const c = new THREE.Group();
-    c.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.4, 0.45), mat(0x4a4f3a, 0.9)));
+    c.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.4, 0.45), grime(mat(0x4a4f3a, 0.75, 0.05), { ground: "local", band: 0.32, lift: 0.2, fine: 3 })));
     const rc = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.002), mat(0x9a2a22, 0.8));
     rc.position.z = 0.226;
     c.add(rc, rc.clone().rotateZ(Math.PI / 2));
@@ -153,7 +154,7 @@ export function buildTradingPost(world: World) {
   }
   for (const [x, z, ry] of [[-1.35, 0.35, 0.4], [-1.55, 0.05, -0.3]] as const) {
     const can = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.46, 0.17), mat(0x7a2418, 0.6, 0.35));
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.46, 0.17), grime(mat(0x7a2418, 0.6, 0.35), { ground: "local", band: 0.3, lift: 0.23, fine: 3 }));
     body.position.y = 0.23;
     const h = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.05), mat(0x2a2522, 0.6, 0.5));
     h.position.y = 0.49;
@@ -213,11 +214,11 @@ function buildSurplus(world: World) {
   g.position.copy(SURPLUS);
   g.rotation.y = -0.4;
   for (const [x, y, z, ry] of [[0, 0.35, 0, 0], [0.05, 1.05, 0.02, 0.06], [1.05, 0.35, 0.05, -0.1]] as const) {
-    const c = new THREE.Mesh(new THREE.BoxGeometry(1, 0.7, 0.8), mat(0x4a5258, 0.6, 0.2));
+    const c = new THREE.Mesh(new THREE.BoxGeometry(1, 0.7, 0.8), grime(mat(0x4a5258, 0.55, 0.3), { ground: "local", band: 0.5, lift: 0.35, fine: 2.5 }));
     c.position.set(x, y, z);
     c.rotation.y = ry;
     g.add(c);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(1.01, 0.04, 0.81), mat(0x9c3a24, 0.8));
+    const band = new THREE.Mesh(new THREE.BoxGeometry(1.01, 0.04, 0.81), grime(mat(0x9c3a24, 0.8), { ground: "local", band: 0.5, lift: 0.35, fine: 2.5, k: 0.7 }));
     band.position.set(x, y + 0.25, z);
     band.rotation.y = ry;
     g.add(band);
