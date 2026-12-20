@@ -4,6 +4,7 @@
 // Basin's floating debris is visible from the circle before then, on purpose).
 
 import * as THREE from "three";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Person } from "./people";
 import { Fire } from "./fire";
 import { buildChanged, buildPlayerModel, DEFAULT_LOOK, type Humanoid, type Look } from "./models";
@@ -223,15 +224,15 @@ export class Farlands {
 
     // ---------------------------------------------------------------- the Rift Basin
     const rr = rng(1717);
-    const rockGeo = new THREE.DodecahedronGeometry(1, 1);
+    const rockGeo = tornGround();
     const N = 34; // fewer, so each one is strange rather than a field of them
-    this.debris = new THREE.InstancedMesh(rockGeo, std(0x50565c, { flatShading: true, roughness: 0.9 }), N);
+    this.debris = new THREE.InstancedMesh(rockGeo, std(0xffffff, { vertexColors: true, roughness: 0.95, emissive: 0x0b2229, emissiveIntensity: 1 }), N); // lit faintly from the rift below
     for (let i = 0; i < N; i++) {
       const a = rr() * Math.PI * 2;
       const d = 8 + rr() * (BASIN_R - 14);
       const x = BASIN_C.x + Math.cos(a) * d;
       const z = BASIN_C.z + Math.sin(a) * d;
-      this.debrisData.push({ p: at(x, z, 3 + rr() * 22), s: 0.3 + rr() * rr() * 2.2, r: new THREE.Euler(rr() * 6, rr() * 6, rr() * 6), spin: (rr() - 0.5) * 0.4, bob: rr() * 6 });
+      this.debrisData.push({ p: at(x, z, 3 + rr() * 22), s: 0.3 + rr() * rr() * 2.2, r: new THREE.Euler((rr() - 0.5) * 0.5, rr() * 6, (rr() - 0.5) * 0.5), spin: (rr() - 0.5) * 0.4, bob: rr() * 6 });
     }
     this.debris.castShadow = true;
     scene.add(this.debris);
@@ -287,18 +288,9 @@ export class Farlands {
     relic(suitcase, -20, 252, 3);
     relic(suitcase, 4, 248, 9);
     relic(suitcase, 16, 292, 6);
-    // cracks in the ground with the rift showing through
-    const crackMat = new THREE.MeshBasicMaterial({ color: 0x5fe8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    for (let i = 0; i < 34; i++) {
-      const a = rr() * Math.PI * 2;
-      const d = 6 + rr() * (BASIN_R - 10);
-      const x = BASIN_C.x + Math.cos(a) * d;
-      const z = BASIN_C.z + Math.sin(a) * d;
-      const crack = new THREE.Mesh(new THREE.PlaneGeometry(0.18 + rr() * 0.25, 3 + rr() * 8), crackMat);
-      crack.rotation.set(-Math.PI / 2, 0, rr() * Math.PI);
-      crack.position.copy(at(x, z, 0.06));
-      scene.add(crack);
-    }
+    // fissures in the ground with the rift showing through: jagged, branching,
+    // lying on the land, the light pulsing down them like something breathing
+    scene.add(fissures(rr, at));
     // the white column over the Choir: visible from the stone circle
     const column = new THREE.Mesh(
       new THREE.CylinderGeometry(5, 7, 260, 24, 1, true),
@@ -520,13 +512,14 @@ export class Farlands {
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     this.debrisData.forEach((d, i) => {
+      // torn-up ground turns slowly and rocks a little, never quite flipping
       d.r.y += d.spin * dt;
-      d.r.x += d.spin * 0.5 * dt;
-      q.setFromEuler(d.r);
+      q.setFromEuler(TMP_E.set(d.r.x + Math.sin(t * 0.23 + d.bob) * 0.12, d.r.y, d.r.z + Math.cos(t * 0.19 + d.bob) * 0.1));
       m.compose(new THREE.Vector3(d.p.x, d.p.y + Math.sin(t * 0.4 + d.bob) * 0.8, d.p.z), q, new THREE.Vector3(d.s, d.s * 0.8, d.s));
       this.debris.setMatrixAt(i, m);
     });
     this.debris.instanceMatrix.needsUpdate = true;
+    RIFT_T.value = t;
     for (const r of this.relics) {
       r.g.rotation.y += r.spin * dt;
       r.g.position.y = r.base.y + Math.sin(t * 0.3 + r.base.x) * 1.2;
@@ -566,4 +559,99 @@ export class Farlands {
       this.ghost.legR.rotation.x = -s;
     }
   }
+}
+
+const TMP_E = new THREE.Euler();
+const RIFT_T = { value: 0 };
+
+/** A chunk of ground the rift tore up: a turf top, strata down the sides, a jagged root of rock beneath. */
+function tornGround() {
+  const g = new THREE.IcosahedronGeometry(1, 3);
+  g.deleteAttribute("normal");
+  g.deleteAttribute("uv");
+  const geo = mergeVertices(g);
+  const p = geo.attributes.position as THREE.BufferAttribute;
+  const col = new Float32Array(p.count * 3);
+  const n3 = (x: number, y: number, z: number) => Math.sin(x * 3.1 + y * 1.7) * Math.sin(y * 2.3 - z * 2.9) * Math.sin(z * 3.7 + x * 1.3);
+  const turf = new THREE.Color(0x3c4a34), soil = new THREE.Color(0x4a3e33), rock = new THREE.Color(0x5a5f63), deep = new THREE.Color(0x2c3236), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const r = 1 + n3(x, y, z) * 0.22 + n3(x * 2.7, y * 2.7, z * 2.7) * 0.08;
+    x *= r; y *= r; z *= r;
+    if (y > 0.25) y = 0.25 + (y - 0.25) * 0.18 + n3(x * 4, 0, z * 4) * 0.03; // the old surface, nearly flat
+    else if (y < 0) {
+      const k = -y; // hanging root: narrows and lengthens, ragged
+      const taper = 1 - k * 0.45;
+      x *= taper; z *= taper;
+      y *= 1.55 + n3(x * 5, y, z * 5) * 0.35;
+    }
+    p.setXYZ(i, x, y, z);
+    // colour by height: turf, a band of soil, strata of rock, dark underneath
+    if (y > 0.2) c.copy(turf).lerp(soil, Math.max(0, 0.3 - (y - 0.2) * 4) + Math.abs(n3(x * 9, 0, z * 9)) * 0.3);
+    else if (y > 0.02) c.copy(soil).lerp(rock, (0.2 - y) * 4);
+    else c.copy(rock).lerp(deep, Math.min(1, -y * 0.8)).multiplyScalar(0.9 + 0.2 * Math.sin(y * 22 + x * 3));
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Glowing fissures, merged into one mesh: ribbons that follow the ground. */
+function fissures(rr: () => number, at: (x: number, z: number, h?: number) => THREE.Vector3) {
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  const ribbon = (x: number, z: number, ang: number, len: number, w: number, depth: number) => {
+    const steps = Math.max(4, Math.round(len / 0.6));
+    let a = ang;
+    const base = pos.length / 3;
+    let cx = x, cz = z;
+    for (let i = 0; i <= steps; i++) {
+      const f = i / steps;
+      const ww = w * Math.sin(Math.PI * Math.min(1, f * 1.15 + 0.04)) * (0.6 + rr() * 0.6);
+      const nx = Math.cos(a + Math.PI / 2), nz = Math.sin(a + Math.PI / 2);
+      for (const sd of [-1, 1]) {
+        const px = cx + nx * ww * sd, pz = cz + nz * ww * sd;
+        const v = at(px, pz, 0.035);
+        pos.push(v.x, v.y, v.z);
+        uv.push(sd < 0 ? 0 : 1, f * len * 0.25 + depth * 7.3);
+      }
+      if (i < steps) idx.push(base + i * 2, base + i * 2 + 2, base + i * 2 + 1, base + i * 2 + 1, base + i * 2 + 2, base + i * 2 + 3);
+      // a branch splits off now and then
+      if (depth < 2 && i > 1 && i < steps - 1 && rr() < 0.09) ribbon(cx, cz, a + (rr() < 0.5 ? -1 : 1) * (0.5 + rr() * 0.7), len * (0.25 + rr() * 0.3), w * 0.55, depth + 1);
+      a += (rr() - 0.5) * 0.9; // jagged
+      cx += Math.cos(a) * (len / steps);
+      cz += Math.sin(a) * (len / steps);
+    }
+  };
+  for (let i = 0; i < 26; i++) {
+    const a = rr() * Math.PI * 2;
+    const d = 6 + rr() * (BASIN_R - 10);
+    ribbon(BASIN_C.x + Math.cos(a) * d, BASIN_C.z + Math.sin(a) * d, rr() * Math.PI * 2, 4 + rr() * 10, 0.12 + rr() * 0.16, 0);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    uniforms: { uT: RIFT_T },
+    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `uniform float uT; varying vec2 vUv;
+      void main(){
+        float x = abs(vUv.x - 0.5) * 2.0;
+        float core = exp(-x * x * 18.0);
+        float halo = exp(-x * x * 3.0) * 0.35;
+        // light travels down the crack in slow pulses, unevenly
+        float pulse = 0.55 + 0.45 * sin(vUv.y * 1.7 - uT * 1.1) * sin(vUv.y * 0.53 + uT * 0.4);
+        float flick = 0.9 + 0.1 * sin(uT * 13.0 + vUv.y * 9.0);
+        vec3 c = mix(vec3(0.12, 0.55, 0.7), vec3(0.75, 0.97, 1.0), core);
+        gl_FragColor = vec4(c * (core + halo) * pulse * flick * 0.85, 1.0);
+      }`,
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.frustumCulled = false;
+  return m;
 }
