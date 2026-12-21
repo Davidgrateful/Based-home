@@ -111,6 +111,25 @@ function shadowOnly(m: THREE.InstancedMesh) {
   return m;
 }
 
+/** Where the player's head is (w = 1 while playing): leaves and branches
+ *  between the camera and the player dissolve so you never lose yourself
+ *  behind a tree. Set every frame by the game loop. */
+export const SEE_PLAYER = { value: new THREE.Vector4(0, 0, 0, 0) };
+/** GLSL: how much of a fragment at world position `p` to keep (0..1), from the lens and the line of sight. */
+const SEE_DECL = "uniform vec4 uSeeP;\n";
+const seeKeep = (p: string, r0: string, r1: string) => `
+      float keep = smoothstep(${r0}, ${r1}, distance(${p}, cameraPosition));
+      if (uSeeP.w > 0.5) {
+        vec3 ab = uSeeP.xyz - cameraPosition;
+        float st = clamp(dot(${p} - cameraPosition, ab) / dot(ab, ab), 0.0, 1.0);
+        float sd = length(cameraPosition + ab * st - ${p});
+        keep = min(keep, mix(1.0, 0.18 + 0.82 * smoothstep(0.55, 1.5, sd), step(st, 0.9) * step(0.02, st)));
+      }
+      if (keep < 0.999) {
+        float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        if (n > keep) discard;
+      }`;
+
 /** Leaves that sway, per instance (the library's shader ignores instancing). */
 /** Dissolve a material where it's right against the camera lens (screen-door, chained onto any existing hook). */
 function nearFade<M extends THREE.Material>(m: M, r0: number, r1: number): M {
@@ -126,12 +145,11 @@ function nearFade<M extends THREE.Material>(m: M, r0: number, r1: number): M {
         vNW = (modelMatrix * vec4(transformed, 1.0)).xyz;
       #endif`,
     );
-    s.fragmentShader = "varying vec3 vNW;\n" + s.fragmentShader.replace(
+    s.uniforms.uSeeP = SEE_PLAYER;
+    s.fragmentShader = "varying vec3 vNW;\n" + SEE_DECL + s.fragmentShader.replace(
       "void main() {",
       `void main() {
-      { float d = distance(vNW, cameraPosition);
-        if (d < ${r1.toFixed(2)}) { float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-          if (n > smoothstep(${r0.toFixed(2)}, ${r1.toFixed(2)}, d)) discard; } }`,
+      {${seeKeep("vNW", r0.toFixed(2), r1.toFixed(2))} }`,
     );
   };
   const key = m.customProgramCacheKey.bind(m);
@@ -153,17 +171,14 @@ function leafMaterial(map: THREE.Texture | null, alphaTest: number) {
         vLW = (modelMatrix * vec4(transformed, 1.0)).xyz;
       #endif`,
     );
-    // leaves right in front of the lens dissolve (screen-door, so no sorting
-    // cost): when the camera backs into a crown you see through it, not a
+    // leaves right in front of the lens, or between it and you, dissolve
+    // (screen-door, so no sorting cost): you see through a crown, not a
     // wall of green
-    s.fragmentShader = "varying vec3 vLW;\n" + s.fragmentShader.replace(
+    s.uniforms.uSeeP = SEE_PLAYER;
+    s.fragmentShader = "varying vec3 vLW;\n" + SEE_DECL + s.fragmentShader.replace(
       "#include <alphatest_fragment>",
       `#include <alphatest_fragment>
-      float lcd = distance(vLW, cameraPosition);
-      if (lcd < 1.8) {
-        float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        if (n > smoothstep(0.5, 1.8, lcd)) discard;
-      }`,
+      {${seeKeep("vLW", "0.5", "1.8")} }`,
     );
   };
   return m;
