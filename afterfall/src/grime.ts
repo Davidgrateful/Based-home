@@ -66,3 +66,27 @@ export function grime<M extends THREE.MeshStandardMaterial>(m: M, o: GrimeOpts =
   m.customProgramCacheKey = () => "grime";
   return m;
 }
+
+/**
+ * A loose sheet of paper that's been outside: curled at the edges, a soft
+ * crease, damp and dirty where it lies on the ground. Geometry in the xz
+ * plane (lying flat), so place it without rotating x.
+ */
+export function paperSheet(seed: number, w = 0.21, h = 0.29) {
+  const g = new THREE.PlaneGeometry(w, h, 4, 5);
+  g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  const curlA = 0.03 + ((seed * 7.13) % 1) * 0.04, curlB = 0.02 + ((seed * 3.71) % 1) * 0.05;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) / w, z = p.getZ(i) / h; // -0.5..0.5
+    const crease = -Math.abs(x) * 0.012 * Math.sin(seed * 2.3); // folded once, down the middle
+    const curl = Math.pow(Math.max(0, z), 2) * curlA * 4 + Math.pow(Math.max(0, -x), 2) * curlB * 4;
+    p.setY(i, crease + curl);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+export const PAPER = grime(
+  new THREE.MeshStandardMaterial({ color: 0xa8a294, roughness: 1, side: THREE.DoubleSide }),
+  { ground: "local", band: 0.06, lift: 0.0, fine: 9, k: 0.55 },
+);

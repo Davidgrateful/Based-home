@@ -101,7 +101,7 @@ const TARP = mat(0x3d4a44, 1, 0, { side: THREE.DoubleSide });
 const TARP_CLOTH = fabric(mat(0x44514a, 1, 0, { side: THREE.DoubleSide }), 0.7);
 const CLOTH = grime(mat(0xb3ad9f, 1, 0, { side: THREE.DoubleSide }), { ...PROP, k: 0.5 });
 /** the Meridian case: once white plastic, now the colour of the place */
-const CASE = grime(mat(0xb9b4a7, 0.55), { ...PROP, k: 0.9 });
+const CASE = grime(mat(0x9e998c, 0.6), { ...PROP, k: 1 });
 const OLIVE = grime(mat(0x4a4f3a, 0.75, 0.05), PROP);
 const METAL = grime(mat(0x55585a, 0.5, 0.6), { ...PROP, k: 0.8 });
 
