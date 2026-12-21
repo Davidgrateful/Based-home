@@ -424,8 +424,10 @@ export class World {
   private rainNow = 0;
   /** the moons and their halos: they fade into a day sky and behind cloud */
   private moonVis: { u: { value: number }; halo: THREE.SpriteMaterial; base: number; mesh: THREE.Object3D; glow: THREE.Object3D }[] = [];
-  private cloudNow = 0.35;
-  private sunDirNow = new THREE.Vector3(-40, 80, 60).normalize();
+  /** 0 clear .. 1 overcast, eased */
+  cloudNow = 0.35;
+  /** toward the sun or moons, eased */
+  sunDirNow = new THREE.Vector3(-40, 80, 60).normalize();
   private sunColNow = new THREE.Color(0xc9d2e6);
   private ghostMat!: THREE.MeshBasicMaterial;
   /** Three splinters of crystal growing out of one seam: reads as a mineral, not a token. */
@@ -690,6 +692,7 @@ export class World {
     sc.near = 1;
     sc.far = 220;
     this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.radius = 2.5; // soft edges: leaf shadows blur the way real ones do
     this.sun.shadow.camera.layers.enable(SHADOW_LAYER);
     scene.add(this.sun, this.sun.target);
 

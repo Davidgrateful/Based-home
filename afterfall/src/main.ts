@@ -38,6 +38,7 @@ import { net, randomRoom } from "./net";
 import { LINKS } from "./token";
 import { initMap, mapUpdate } from "./map";
 import { regionAt, regionsUpdate } from "./regions";
+import { SEE_PLAYER } from "./flora";
 import { Weather } from "./weather";
 import * as S from "./script";
 import { historyUpdate, renderDesignation } from "./history";
@@ -577,6 +578,15 @@ function tick(now?: number) {
   hud.root.classList.toggle("low", player.hp < player.maxHp * 0.3);
   updateMarker();
 
+  SEE_PLAYER.value.set(player.pos.x, player.pos.y + 1.1, player.pos.z, state.mode === "title" ? 0 : 1);
+  post.look(dt, {
+    sunDir: world.sunDirNow,
+    sunColor: world.sun.color,
+    day: world.daylight,
+    cloud: world.cloudNow,
+    region: state.mode === "title" ? null : (regionAt(player.pos.x, player.pos.z)?.id ?? null),
+    indoor: world.indoor,
+  });
   post.render();
   input.endFrame();
 }
