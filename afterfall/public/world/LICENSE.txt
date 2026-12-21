@@ -8,6 +8,10 @@ Forest floor assets: Poly Haven (https://polyhaven.com), CC0 1.0 (public domain)
   tree_stump_01: Rob Tuytel
   dead_tree_trunk: Rob Tuytel
   fern_02: Rob Tuytel, Rico Cilliers
+  shrub_03: Rico Cilliers
+  shrub_04: Rico Cilliers
+  nettle_plant: Rob Tuytel, Rico Cilliers
+  dry_branches_medium_01: Rico Cilliers
 Simplified and converted by tools/world/build.mjs.
 
 Surface textures (public/world/tex): Poly Haven (https://polyhaven.com), CC0 1.0 (public domain).

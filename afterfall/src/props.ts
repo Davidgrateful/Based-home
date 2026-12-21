@@ -178,7 +178,27 @@ export interface FloorInfo {
   grow: number;
   /** the Blackwood: ferns only, no grass */
   dark: boolean;
+  /** room for bushes and branches (not in camps, on paths or round landmarks) */
+  wild?: boolean;
 }
+
+/** A kind of undergrowth: chance per 3 m cell in open ground and under the
+ *  dark canopy, size range (m, longest side), how far it sinks into the soil. */
+interface Under {
+  file: string;
+  light: number;
+  dark: number;
+  size: [number, number];
+  sink: number;
+  sway?: number;
+  tint?: number;
+}
+const UNDER: Under[] = [
+  { file: "shrub-03.glb", light: 0.13, dark: 0.2, size: [0.7, 1.4], sink: 0.04, sway: 0.14, tint: 0x9aa892 },
+  { file: "shrub-04.glb", light: 0.05, dark: 0.08, size: [0.9, 1.7], sink: 0.04, sway: 0.12, tint: 0x94a08c },
+  { file: "nettle-plant.glb", light: 0.09, dark: 0.04, size: [0.5, 0.95], sink: 0.02, sway: 0.2 },
+  { file: "dry-branches-medium-01.glb", light: 0.08, dark: 0.15, size: [1.2, 2.2], sink: 0.03 },
+];
 
 export class NearField {
   group = new THREE.Group();
@@ -203,7 +223,9 @@ export class NearField {
     this.group.add(this.grass);
     void pieces("fern-02.glb")
       .then((ps) => {
-        for (const p of ps) {
+        // the scan also holds loose flat fronds; on their own, laid on the
+        // floor, they read as dark cards. Keep the upright plants.
+        for (const p of ps.filter((p) => (p.geo.boundingBox?.max.y ?? 1) > 0.3)) {
           const m = swaying(p.mat as THREE.MeshStandardMaterial, 0.18);
           (m as THREE.MeshStandardMaterial).color.setHex(0xa6b8a8);
           const im = new THREE.InstancedMesh(p.geo, m, cells);
@@ -216,7 +238,30 @@ export class NearField {
         this.cell.x = 1e9; // re-scatter with ferns
       })
       .catch((e) => console.error("ferns failed to load", e));
+    // the undergrowth: bushes, nettles and dead branches (fewer on phones)
+    for (const u of UNDER) {
+      const max = Math.ceil(cells * Math.max(u.light, u.dark) * (LOW ? 0.5 : 1)) + 4;
+      void pieces(u.file)
+        .then((ps) => {
+          const set: THREE.InstancedMesh[] = [];
+          for (const p of ps) {
+            const base = p.mat as THREE.MeshStandardMaterial;
+            if (u.tint) base.color.setHex(u.tint);
+            const m = u.sway ? swaying(base, u.sway) : base;
+            const im = new THREE.InstancedMesh(p.geo, m, max);
+            im.count = 0;
+            im.frustumCulled = false;
+            im.receiveShadow = true;
+            set.push(im);
+            this.group.add(im);
+          }
+          this.under.set(u, set);
+          this.cell.x = 1e9;
+        })
+        .catch((e) => console.error(`${u.file} failed to load`, e));
+    }
   }
+  private under = new Map<Under, THREE.InstancedMesh[]>();
 
   update(t: number, at: THREE.Vector3) {
     void t;
@@ -233,6 +278,7 @@ export class NearField {
     const perCell = LOW ? 6 : 12;
     let gi = 0;
     const fi = this.ferns.map(() => 0);
+    const uc = new Map<Under, number>();
     const gMax = this.grass.instanceMatrix.count;
     for (let iz = cz - n; iz <= cz + n; iz++)
       for (let ix = cx - n; ix <= cx + n; ix++) {
@@ -262,6 +308,22 @@ export class NearField {
           const im = this.ferns[which];
           if (fi[which] < im.instanceMatrix.count) im.setMatrixAt(fi[which]++, m);
         }
+        let salt = 200;
+        if (f.wild !== false) for (const [u, set] of this.under) {
+          salt += 17;
+          const want = (f.dark ? u.dark : u.light) * (LOW ? 0.5 : 1) * Math.min(1, 0.4 + f.grow);
+          if (hash(ix, iz, salt) >= want) continue;
+          const x = x0 + hash(ix, iz, salt + 1) * this.C;
+          const z = z0 + hash(ix, iz, salt + 2) * this.C;
+          const sc = u.size[0] + hash(ix, iz, salt + 3) * (u.size[1] - u.size[0]);
+          q.setFromAxisAngle(up, hash(ix, iz, salt + 4) * 6.28);
+          m.compose(v.set(x, this.ground(x, z) - u.sink * sc, z), q, s.setScalar(sc));
+          const c = uc.get(u) ?? 0;
+          if (c < set[0].instanceMatrix.count) {
+            for (const im of set) im.setMatrixAt(c, m);
+            uc.set(u, c + 1);
+          }
+        }
       }
     this.grass.count = gi;
     this.grass.instanceMatrix.needsUpdate = true;
@@ -269,6 +331,11 @@ export class NearField {
       im.count = fi[i];
       im.instanceMatrix.needsUpdate = true;
     });
+    for (const [u, set] of this.under)
+      for (const im of set) {
+        im.count = uc.get(u) ?? 0;
+        im.instanceMatrix.needsUpdate = true;
+      }
   }
 }
 
