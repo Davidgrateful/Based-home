@@ -112,12 +112,59 @@ function shadowOnly(m: THREE.InstancedMesh) {
 }
 
 /** Leaves that sway, per instance (the library's shader ignores instancing). */
+/** Dissolve a material where it's right against the camera lens (screen-door, chained onto any existing hook). */
+function nearFade<M extends THREE.Material>(m: M, r0: number, r1: number): M {
+  const prev = m.onBeforeCompile.bind(m);
+  m.onBeforeCompile = (s, r) => {
+    prev(s, r);
+    s.vertexShader = "varying vec3 vNW;\n" + s.vertexShader.replace(
+      "#include <project_vertex>",
+      `#include <project_vertex>
+      #ifdef USE_INSTANCING
+        vNW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+      #else
+        vNW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      #endif`,
+    );
+    s.fragmentShader = "varying vec3 vNW;\n" + s.fragmentShader.replace(
+      "void main() {",
+      `void main() {
+      { float d = distance(vNW, cameraPosition);
+        if (d < ${r1.toFixed(2)}) { float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          if (n > smoothstep(${r0.toFixed(2)}, ${r1.toFixed(2)}, d)) discard; } }`,
+    );
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => key() + "|nf";
+  return m;
+}
+
 function leafMaterial(map: THREE.Texture | null, alphaTest: number) {
   const m = new THREE.MeshLambertMaterial({ map, alphaTest, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     windUniforms(s);
     // leaves move less than grass, more the further out on the crown they are
-    s.vertexShader = WIND_DECL + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${windGLSL(0.0075, "position.y")}`);
+    s.vertexShader = "varying vec3 vLW;\n" + WIND_DECL + s.vertexShader.replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>\n${windGLSL(0.0075, "position.y")}
+      #ifdef USE_INSTANCING
+        vLW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+      #else
+        vLW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      #endif`,
+    );
+    // leaves right in front of the lens dissolve (screen-door, so no sorting
+    // cost): when the camera backs into a crown you see through it, not a
+    // wall of green
+    s.fragmentShader = "varying vec3 vLW;\n" + s.fragmentShader.replace(
+      "#include <alphatest_fragment>",
+      `#include <alphatest_fragment>
+      float lcd = distance(vLW, cameraPosition);
+      if (lcd < 1.8) {
+        float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        if (n > smoothstep(0.5, 1.8, lcd)) discard;
+      }`,
+    );
   };
   return m;
 }
@@ -137,7 +184,7 @@ export class Forest {
         const s = seed++;
         const full = grow(preset, s, false);
         const low = grow(preset, s, true);
-        const barkMat = full.bark.clone();
+        const barkMat = nearFade(full.bark.clone(), 0.4, 1.3);
         (barkMat as THREE.MeshPhongMaterial).aoMap = null; // instancing has no uv2 needs; keeps it simple
         const fullV: Variant = { branch: full.branch, leaves: full.leaves, barkMat, leafMat: leafMaterial(full.leafMap, full.alphaTest) };
         const lowV: Variant = { branch: low.branch, leaves: low.leaves, barkMat, leafMat: leafMaterial(low.leafMap, low.alphaTest) };
