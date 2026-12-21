@@ -4,6 +4,7 @@
 // Basin's floating debris is visible from the circle before then, on purpose).
 
 import * as THREE from "three";
+import { surface } from "./surface";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Person } from "./people";
 import { Fire } from "./fire";
@@ -226,7 +227,7 @@ export class Farlands {
     const rr = rng(1717);
     const rockGeo = tornGround();
     const N = 34; // fewer, so each one is strange rather than a field of them
-    this.debris = new THREE.InstancedMesh(rockGeo, std(0xffffff, { vertexColors: true, roughness: 0.95, emissive: 0x0b2229, emissiveIntensity: 1 }), N); // lit faintly from the rift below
+    this.debris = new THREE.InstancedMesh(rockGeo, surface(std(0xffffff, { vertexColors: true, roughness: 0.95, emissive: 0x0b2229, emissiveIntensity: 1 }), "rock", { tile: 1.6, albedo: 0.8, normal: 1.3 }), N); // lit faintly from the rift below
     for (let i = 0; i < N; i++) {
       const a = rr() * Math.PI * 2;
       const d = 8 + rr() * (BASIN_R - 14);

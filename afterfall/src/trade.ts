@@ -19,6 +19,7 @@ import * as S from "./script";
 import { heightAt, STATION, TRADE, type World } from "./world";
 import { fabric, sagPlane } from "./wind";
 import { grime } from "./grime";
+import { surface } from "./surface";
 
 const mat = (color: number, rough = 0.9, metal = 0, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
@@ -85,8 +86,8 @@ export function buildTradingPost(world: World) {
   const P = TRADE;
   g.position.set(P.x, heightAt(P.x, P.z), P.z);
   g.rotation.y = 0.35; // facing the path
-  const wood = mat(0x5a4836, 1);
-  const dark = mat(0x3a2f26, 1);
+  const wood = surface(mat(0x5a4836, 1), "planks", { tile: 1.2, hue: 0.5 });
+  const dark = surface(mat(0x3a2f26, 1), "planks", { tile: 1.2, hue: 0.4 });
   const add = (m: THREE.Object3D, x: number, y: number, z: number, ry = 0) => {
     m.position.set(x, y, z);
     m.rotation.y = ry;
@@ -146,7 +147,7 @@ export function buildTradingPost(world: World) {
   // crates and fuel beside it
   for (const [x, z, y, ry] of [[1.45, -0.2, 0.2, 0.2], [1.5, 0.45, 0.2, -0.1], [1.45, 0.1, 0.6, 0.35]] as const) {
     const c = new THREE.Group();
-    c.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.4, 0.45), grime(mat(0x4a4f3a, 0.75, 0.05), { ground: "local", band: 0.32, lift: 0.2, fine: 3 })));
+    c.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.4, 0.45), surface(grime(mat(0x4a4f3a, 0.75, 0.05), { ground: "local", band: 0.32, lift: 0.2, fine: 3 }), "paint", { tile: 1.6, albedo: 0.7, normal: 0.25 })));
     const rc = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.002), mat(0x9a2a22, 0.8));
     rc.position.z = 0.226;
     c.add(rc, rc.clone().rotateZ(Math.PI / 2));
@@ -163,7 +164,7 @@ export function buildTradingPost(world: World) {
   }
   // a tarp strung over the table from two poles and the trees behind
   for (const x of [-1.1, 1.1]) add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.3, 6), dark), x, 1.15, 0.55);
-  const tarp = new THREE.Mesh(sagPlane(2.6, 1.6, 0.1), fabric(mat(0x4a574f, 1, 0, { side: THREE.DoubleSide })));
+  const tarp = new THREE.Mesh(sagPlane(2.6, 1.6, 0.1), surface(fabric(mat(0x4a574f, 1, 0, { side: THREE.DoubleSide })), "weave", { tile: 2.5, albedo: 0.35, normal: 0.6 }));
   tarp.rotation.x = -Math.PI / 2 + 0.38;
   add(tarp, 0, 2.15, -0.05);
   // a line between the poles, things hung on it
@@ -214,7 +215,7 @@ function buildSurplus(world: World) {
   g.position.copy(SURPLUS);
   g.rotation.y = -0.4;
   for (const [x, y, z, ry] of [[0, 0.35, 0, 0], [0.05, 1.05, 0.02, 0.06], [1.05, 0.35, 0.05, -0.1]] as const) {
-    const c = new THREE.Mesh(new THREE.BoxGeometry(1, 0.7, 0.8), grime(mat(0x4a5258, 0.55, 0.3), { ground: "local", band: 0.5, lift: 0.35, fine: 2.5 }));
+    const c = new THREE.Mesh(new THREE.BoxGeometry(1, 0.7, 0.8), surface(grime(mat(0x4a5258, 0.55, 0.3), { ground: "local", band: 0.5, lift: 0.35, fine: 2.5 }), "paint", { tile: 1.2, albedo: 0.8, normal: 0.3 }));
     c.position.set(x, y, z);
     c.rotation.y = ry;
     g.add(c);
