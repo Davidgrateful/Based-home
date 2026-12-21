@@ -10,6 +10,7 @@
 // wrong), the Blackwood (near-black pines), the Station's red woods.
 
 import * as THREE from "three";
+import { WIND_DECL, windGLSL, windUniforms } from "./wind";
 import { Tree } from "ez-tree";
 
 export interface TreeSpot {
@@ -102,7 +103,6 @@ function grow(preset: string, seed: number, low: boolean) {
   return { branch, leaves, bark: bm, leafMap: lm.map, alphaTest: lm.alphaTest };
 }
 
-const wind = { uTime: { value: 0 } };
 
 /** Layer for meshes only the sun's shadow camera renders. */
 export const SHADOW_LAYER = 3;
@@ -111,23 +111,74 @@ function shadowOnly(m: THREE.InstancedMesh) {
   return m;
 }
 
+/** Where the player's head is (w = 1 while playing): leaves and branches
+ *  between the camera and the player dissolve so you never lose yourself
+ *  behind a tree. Set every frame by the game loop. */
+export const SEE_PLAYER = { value: new THREE.Vector4(0, 0, 0, 0) };
+/** GLSL: how much of a fragment at world position `p` to keep (0..1), from the lens and the line of sight. */
+const SEE_DECL = "uniform vec4 uSeeP;\n";
+const seeKeep = (p: string, r0: string, r1: string) => `
+      float keep = smoothstep(${r0}, ${r1}, distance(${p}, cameraPosition));
+      if (uSeeP.w > 0.5) {
+        vec3 ab = uSeeP.xyz - cameraPosition;
+        float st = clamp(dot(${p} - cameraPosition, ab) / dot(ab, ab), 0.0, 1.0);
+        float sd = length(cameraPosition + ab * st - ${p});
+        keep = min(keep, mix(1.0, 0.18 + 0.82 * smoothstep(0.55, 1.5, sd), step(st, 0.9) * step(0.02, st)));
+      }
+      if (keep < 0.999) {
+        float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        if (n > keep) discard;
+      }`;
+
 /** Leaves that sway, per instance (the library's shader ignores instancing). */
+/** Dissolve a material where it's right against the camera lens (screen-door, chained onto any existing hook). */
+function nearFade<M extends THREE.Material>(m: M, r0: number, r1: number): M {
+  const prev = m.onBeforeCompile.bind(m);
+  m.onBeforeCompile = (s, r) => {
+    prev(s, r);
+    s.vertexShader = "varying vec3 vNW;\n" + s.vertexShader.replace(
+      "#include <project_vertex>",
+      `#include <project_vertex>
+      #ifdef USE_INSTANCING
+        vNW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+      #else
+        vNW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      #endif`,
+    );
+    s.uniforms.uSeeP = SEE_PLAYER;
+    s.fragmentShader = "varying vec3 vNW;\n" + SEE_DECL + s.fragmentShader.replace(
+      "void main() {",
+      `void main() {
+      {${seeKeep("vNW", r0.toFixed(2), r1.toFixed(2))} }`,
+    );
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => key() + "|nf";
+  return m;
+}
+
 function leafMaterial(map: THREE.Texture | null, alphaTest: number) {
   const m = new THREE.MeshLambertMaterial({ map, alphaTest, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uTime = wind.uTime;
-    s.vertexShader = "uniform float uTime;\n" + s.vertexShader.replace(
+    windUniforms(s);
+    // leaves move less than grass, more the further out on the crown they are
+    s.vertexShader = "varying vec3 vLW;\n" + WIND_DECL + s.vertexShader.replace(
       "#include <begin_vertex>",
-      `#include <begin_vertex>
+      `#include <begin_vertex>\n${windGLSL(0.0075, "position.y")}
       #ifdef USE_INSTANCING
-        vec3 iw = instanceMatrix[3].xyz;
+        vLW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
       #else
-        vec3 iw = vec3(0.0);
-      #endif
-      float ph = dot(iw, vec3(0.13, 0.0, 0.17)) + position.y * 3.0;
-      float sway = (sin(uTime * 0.9 + ph) * 0.6 + sin(uTime * 2.3 + ph * 1.7) * 0.25) * 0.012 * position.y;
-      transformed.x += sway;
-      transformed.z += sway * 0.6;`,
+        vLW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      #endif`,
+    );
+    // leaves right in front of the lens, or between it and you, dissolve
+    // (screen-door, so no sorting cost): you see through a crown, not a
+    // wall of green
+    s.uniforms.uSeeP = SEE_PLAYER;
+    s.fragmentShader = "varying vec3 vLW;\n" + SEE_DECL + s.fragmentShader.replace(
+      "#include <alphatest_fragment>",
+      `#include <alphatest_fragment>
+      {${seeKeep("vLW", "0.5", "1.8")} }`,
     );
   };
   return m;
@@ -148,7 +199,7 @@ export class Forest {
         const s = seed++;
         const full = grow(preset, s, false);
         const low = grow(preset, s, true);
-        const barkMat = full.bark.clone();
+        const barkMat = nearFade(full.bark.clone(), 0.4, 1.3);
         (barkMat as THREE.MeshPhongMaterial).aoMap = null; // instancing has no uv2 needs; keeps it simple
         const fullV: Variant = { branch: full.branch, leaves: full.leaves, barkMat, leafMat: leafMaterial(full.leafMap, full.alphaTest) };
         const lowV: Variant = { branch: low.branch, leaves: low.leaves, barkMat, leafMat: leafMaterial(low.leafMap, low.alphaTest) };
@@ -198,7 +249,7 @@ export class Forest {
 
   /** Re-split near and far trees around the camera; sway the leaves. */
   update(dt: number, t: number, cam: THREE.Vector3) {
-    wind.uTime.value = t;
+    void t;
     this.refreshT -= dt;
     if (this.refreshT > 0 && cam.distanceToSquared(this.last) < 16) return;
     this.refreshT = 0.35;

@@ -9,6 +9,7 @@
 // at -z, and the outside of the side walls is at x = ±1.40.
 
 import * as THREE from "three";
+import { grime } from "./grime";
 import { moonSky } from "./aircraft";
 
 const W = 2.7;
@@ -28,6 +29,7 @@ function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => 
   t.anisotropy = 8;
   return t;
 }
+
 
 /** A rounded box (bevelled extrusion). */
 function soft(w: number, h: number, d: number, r: number, m: THREE.Material) {
@@ -135,7 +137,7 @@ export interface AmbulanceParts {
 export function buildAmbulance(glowTexture: () => THREE.Texture): AmbulanceParts {
   const g = new THREE.Group();
   const env = moonSky();
-  const paint = std(0xeef0f1, { roughness: 0.35, metalness: 0.15, envMap: env, envMapIntensity: 0.7 });
+  const paint = grime(std(0xbfc1bb, { roughness: 0.5, metalness: 0.1, envMap: env, envMapIntensity: 0.55 }));
   const chrome = std(0xc9ced4, { roughness: 0.2, metalness: 0.9, envMap: env });
   const black = std(0x16181a, { roughness: 0.7 });
   const rubber = std(0x101112, { roughness: 0.9 });
@@ -180,7 +182,7 @@ export function buildAmbulance(glowTexture: () => THREE.Texture): AmbulanceParts
     add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.1, H + 0.1, 0.08), paint), 0, FLOOR + H / 2, -L / 2 - 0.02);
     // livery decals on both sides
     for (const s of [-1, 1]) {
-      const dec = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.2, H - 0.1), new THREE.MeshStandardMaterial({ map: sideLivery(s < 0), transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 }));
+      const dec = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.2, H - 0.1), grime(new THREE.MeshStandardMaterial({ map: sideLivery(s < 0), color: 0xc6c8c2, transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 })));
       dec.rotation.y = (s * Math.PI) / 2;
       add(dec, s * (W / 2 + 0.056), FLOOR + H / 2, 0);
     }
@@ -303,7 +305,7 @@ export function buildAmbulance(glowTexture: () => THREE.Texture): AmbulanceParts
   }
 
   // ---------- inside: the treatment room
-  const inner = std(0xd9dcd8, { roughness: 0.8 });
+  const inner = grime(std(0xb9bcb6, { roughness: 0.8 }), { k: 0.8 });
   const panel = std(0xc3c9c8, { roughness: 0.7 });
   const floorM = std(0x3a4247, { roughness: 0.85 });
   add(new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, 0.04, L - 0.1), floorM), 0, FLOOR + 0.02, 0);
@@ -422,7 +424,7 @@ export function buildAmbulance(glowTexture: () => THREE.Texture): AmbulanceParts
     q.fillStyle = "#c4161c";
     q.fillRect(0, 120, 256, 22);
   });
-  const doorMat = std(0xffffff, { map: chevrons, roughness: 0.4 });
+  const doorMat = grime(std(0xc8c8c2, { map: chevrons, roughness: 0.45 }));
   const mkDoor = (side: -1 | 1) => {
     const pivot = new THREE.Group();
     pivot.position.set((W / 2) * side, FLOOR, L / 2);

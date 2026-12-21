@@ -412,32 +412,94 @@ body:not(.playing) #t-map { display: none; }
 body.touch .choice-opt kbd { display: none; }
 .rec-hand.writing { animation: rec-ink 2.2s steps(14) both; }
 
-/* ------------------------------------------------------------ title: the poster */
-#title { flex-direction: column; justify-content: flex-end; align-items: center; }
-#title .scrim { background: linear-gradient(180deg, rgba(10, 11, 13, 0) 38%, rgba(10, 11, 13, 0.5) 66%, rgba(10, 11, 13, 0.94) 100%); }
-#title .col { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 16px calc(76px + env(safe-area-inset-bottom)); align-items: center; text-align: center; overflow: visible; gap: 12px; }
-#title .brand { margin: 0 0 14px; display: flex; flex-direction: column; align-items: center; }
-#title .logo { font-size: clamp(54px, 11.5vw, 172px); line-height: 0.82; letter-spacing: 0.24em; margin-right: -0.24em; text-shadow: 0 4px 40px rgba(0, 0, 0, 0.55); }
-#title .tag { margin: 14px 0 0; padding: 0; border: 0; width: auto; font: 500 clamp(11px, 1.15vw, 14px) var(--ui); letter-spacing: 0.32em; margin-right: -0.32em; text-transform: uppercase; color: var(--ink-2); }
-#title .tag::before { content: ""; display: block; width: 40px; height: 2px; margin: 0 auto 14px; background: var(--accent); }
-#title .menu { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 2px 4px; }
-#title .mi { padding: 8px 14px; border-left: 0; border-bottom: 1px solid transparent; align-items: center; }
-#title .mi-t { font-size: clamp(15px, 1.45vw, 19px); letter-spacing: 0.14em; }
+/* ------------------------------------------------------------ title: survival horror
+   Black fog, one fire, a serif you'd find on a sealed file. Everything else on
+   this screen stays out of the light's way. */
+:root { --blood: #8f1d1a; --blood-2: #c23a2c; --serif: "Cormorant Garamond", Garamond, "Times New Roman", serif; }
+body.on-title canvas#game { filter: saturate(0.82) contrast(1.14) brightness(0.84); transition: filter 0.6s; }
+body.on-title:has(#creator.show) canvas#game { filter: none; } /* the creator needs true colours */
+#title { flex-direction: row; align-items: stretch; }
+/* fade the contents in, not the screen: an animation on #title itself would
+   hold its opacity at 1 after you've left the menu */
+#title > :not(.t-grain) { animation: t-in 2.4s ease both; }
+@keyframes t-in { from { opacity: 0; } to { opacity: 1; } }
+#title .scrim {
+  background:
+    radial-gradient(ellipse 70% 80% at 62% 58%, rgba(0, 0, 0, 0) 0, rgba(3, 3, 4, 0.55) 62%, rgba(2, 2, 3, 0.96) 100%),
+    linear-gradient(90deg, rgba(3, 3, 4, 0.94) 0, rgba(3, 3, 4, 0.72) 30%, rgba(3, 3, 4, 0) 58%),
+    linear-gradient(180deg, rgba(2, 2, 3, 0.7) 0, rgba(2, 2, 3, 0) 22%, rgba(2, 2, 3, 0) 70%, rgba(2, 2, 3, 0.9) 100%);
+}
+/* film grain: a tiling noise tile that jumps every few frames */
+.t-grain {
+  position: absolute; inset: -60px; pointer-events: none; opacity: 0.13; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.2 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain 0.9s steps(6) infinite;
+}
+@keyframes grain {
+  0% { transform: translate(0, 0); } 17% { transform: translate(-22px, 14px); } 33% { transform: translate(18px, -30px); }
+  50% { transform: translate(-36px, -8px); } 67% { transform: translate(30px, 26px); } 83% { transform: translate(-8px, 38px); } 100% { transform: translate(0, 0); }
+}
+#title .col {
+  width: min(560px, 100%); margin: 0; padding: calc(9vh + env(safe-area-inset-top)) 16px calc(92px + env(safe-area-inset-bottom)) clamp(24px, 7vw, 128px);
+  justify-content: center; align-items: flex-start; text-align: left; overflow: visible; gap: 0;
+}
+#title .brand { margin: 0 0 clamp(22px, 5vh, 52px); display: flex; flex-direction: column; align-items: flex-start; }
+.t-pre { margin: 0 0 14px; font: 500 10.5px var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--faint); }
+#title .logo {
+  font: 600 clamp(52px, 7.4vw, 112px)/0.86 var(--serif); letter-spacing: 0.11em; margin: 0 -0.11em 0 -0.04em;
+  color: #d9d3c7; text-shadow: 0 0 1px rgba(0, 0, 0, 0.9), 0 6px 48px rgba(0, 0, 0, 0.8);
+  animation: flicker 7s 2.4s infinite;
+}
+/* a bad bulb: mostly steady, now and then it catches */
+@keyframes flicker {
+  0%, 61%, 63.5%, 66%, 100% { opacity: 1; }
+  62% { opacity: 0.42; } 64.5% { opacity: 0.7; } 65% { opacity: 0.2; }
+}
+#title .tag {
+  display: flex; align-items: center; gap: 14px; margin: 18px 0 0; padding: 0; border: 0; width: auto;
+  font: italic 500 clamp(16px, 1.6vw, 21px) var(--serif); letter-spacing: 0.02em; text-transform: none; color: var(--dim);
+}
+#title .tag::before { content: ""; width: 34px; height: 1px; background: var(--blood-2); flex: none; }
+#title .menu { flex-direction: column; align-items: flex-start; gap: 0; }
+#title .mi { position: relative; isolation: isolate; flex-direction: row; align-items: center; padding: 7px 0 7px 26px; border: 0; }
+#title .mi::before {
+  content: ""; position: absolute; left: 4px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px;
+  background: var(--blood-2); transform: rotate(45deg) scale(0); transition: transform 0.18s;
+}
+#title .mi::after {
+  content: ""; position: absolute; left: 0; right: -40px; top: 2px; bottom: 2px; z-index: -1;
+  background: linear-gradient(90deg, rgba(143, 29, 26, 0.34), rgba(143, 29, 26, 0) 100%); opacity: 0; transition: opacity 0.18s;
+}
+#title .mi-t { font: 600 clamp(17px, 1.7vw, 22px)/1.1 var(--display); letter-spacing: 0.22em; color: #77736b; transition: color 0.18s, letter-spacing 0.3s; }
 #title .mi-d { display: none; }
-#title .mi:hover, #title .mi:focus-visible { padding-left: 14px; border-bottom-color: var(--accent); }
-#menu-desc { min-height: 20px; margin: 0; font-size: 13px; color: var(--dim); }
-#title .foot { left: 16px; right: 16px; bottom: calc(14px + env(safe-area-inset-bottom)); }
-#title .records { gap: 20px; }
-#title .records dd { font-size: 15px; }
+#title .mi:hover, #title .mi:focus-visible { padding-left: 26px; outline: none; }
+#title .mi:hover::before, #title .mi:focus-visible::before { transform: rotate(45deg) scale(1); }
+#title .mi:hover::after, #title .mi:focus-visible::after { opacity: 1; }
+#title .mi:hover .mi-t, #title .mi:focus-visible .mi-t { color: #eee8dc; letter-spacing: 0.26em; }
+#menu-desc { min-height: 24px; margin: 18px 0 0 26px; font: italic 500 16px var(--serif); color: var(--dim); }
+#title .foot { left: clamp(24px, 7vw, 128px); right: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); }
+#title .records { gap: 26px; }
+#title .records dt { font: 500 10px var(--mono); letter-spacing: 0.18em; color: var(--faint); }
+#title .records dd { font: 600 17px var(--serif); letter-spacing: 0.04em; color: var(--ink-2); }
+#title .legal { color: #45433f; }
+@media (max-width: 700px) {
+  #title .scrim { background: radial-gradient(ellipse 90% 70% at 50% 40%, rgba(0, 0, 0, 0.25), rgba(2, 2, 3, 0.95)), linear-gradient(180deg, rgba(2, 2, 3, 0.3), rgba(2, 2, 3, 0.85)); }
+  #title .col { justify-content: flex-end; }
+}
 @media (max-height: 560px) {
-  #title .col { padding-bottom: calc(40px + env(safe-area-inset-bottom)); gap: 6px; }
-  #title .logo { font-size: clamp(40px, 8vw, 92px); }
-  #title .brand { margin-bottom: 6px; }
-  #title .tag { margin-top: 8px; }
-  #title .tag::before { margin-bottom: 8px; }
-  #title .mi { padding: 5px 10px; }
+  #title .col { padding-top: calc(14px + env(safe-area-inset-top)); padding-bottom: calc(30px + env(safe-area-inset-bottom)); justify-content: center; }
+  #title .brand { margin-bottom: 10px; }
+  .t-pre { margin-bottom: 6px; font-size: 9px; }
+  #title .logo { font-size: clamp(40px, 8.5vw, 72px); }
+  #title .tag { margin-top: 8px; font-size: 15px; }
+  #title .mi { padding: 3px 0 3px 22px; }
+  #title .mi:hover, #title .mi:focus-visible { padding-left: 22px; }
+  #title .mi-t { font-size: 16px; }
   #title .records { display: none; }
   #menu-desc { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-grain, #title .logo, #title > :not(.t-grain) { animation: none; }
 }
 
 /* ------------------------------------------------------------ the trading post */

@@ -88,7 +88,7 @@ def cast(l, alt="a"):
     if i == "INES":
         return [("bf_emma", 1.02, 1)], "dry"
     if i == "TRADER":
-        return [("bf_lily", 0.9, 1)], "teo"
+        return [("am_puck", 1.02, 0.94)], "teo"  # Dez, nine years older
     if i == "TEO":
         return [("bm_fable", 0.88, 1)], "teo"
     raise ValueError(i)

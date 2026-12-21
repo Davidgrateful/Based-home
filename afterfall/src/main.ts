@@ -37,7 +37,9 @@ import { CHAPTER_NAMES, resumeStory, story, storyOnDeath, storyOnSummon, storySk
 import { net, randomRoom } from "./net";
 import { LINKS } from "./token";
 import { initMap, mapUpdate } from "./map";
-import { regionsUpdate } from "./regions";
+import { regionAt, regionsUpdate } from "./regions";
+import { SEE_PLAYER } from "./flora";
+import { Weather } from "./weather";
 import * as S from "./script";
 import { historyUpdate, renderDesignation } from "./history";
 import { faunaUpdate } from "./fauna";
@@ -125,6 +127,15 @@ enemies.onImitate = (e) => {
   if (d < 30) sfx.steps(2 + Math.floor(Math.random() * 2), 0.05 + 0.08 * (1 - d / 30));
 };
 enemies.cover = world.treeSpots;
+const weather = new Weather(world.scene);
+world.onThunder = (delay, near) =>
+  window.setTimeout(() => {
+    sfx.thunder(near);
+  }, delay * 1000);
+// the title screen sits in black fog; every mode sets its own sky on start
+world.setMood("menu");
+world.snapMood();
+document.body.classList.add("on-title");
 // a stalker under its breath: too low to make out, quieter the further off
 enemies.onMurmur = (e) => {
   const d = e.pos.distanceTo(player.pos);
@@ -155,11 +166,26 @@ const menuDesc = () => {
   $("menu-desc").textContent = first?.querySelector(".mi-d")?.textContent ?? "";
 };
 for (const b of document.querySelectorAll<HTMLElement>("#title .mi")) {
-  const show = () => ($("menu-desc").textContent = b.querySelector(".mi-d")?.textContent ?? "");
+  const show = () => {
+    if ($("menu-desc").textContent !== b.querySelector(".mi-d")?.textContent) sfx.cursor();
+    $("menu-desc").textContent = b.querySelector(".mi-d")?.textContent ?? "";
+  };
   b.addEventListener("pointerenter", show);
   b.addEventListener("focus", show);
   b.addEventListener("pointerleave", menuDesc);
 }
+
+// arrow keys / W S walk the menu like a pad would
+addEventListener("keydown", (e) => {
+  if (state.mode !== "title" || $("title").classList.contains("hidden") || creator.open) return;
+  const dir = e.key === "ArrowDown" || e.key === "s" || e.key === "S" ? 1 : e.key === "ArrowUp" || e.key === "w" || e.key === "W" ? -1 : 0;
+  if (!dir) return;
+  e.preventDefault();
+  sfx.init();
+  const items = [...document.querySelectorAll<HTMLElement>("#title .mi")].filter((b) => !b.hidden);
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  items[at < 0 ? (dir > 0 ? 0 : items.length - 1) : (at + dir + items.length) % items.length].focus();
+});
 
 function showScreen(id: "title" | "wallet" | "coop") {
   $("title").classList.toggle("hidden", id !== "title");
@@ -175,6 +201,7 @@ function leaveMenu() {
   $("wallet").classList.remove("show");
   $("coop").classList.remove("show");
   menuLightOff();
+  document.body.classList.remove("on-title");
   input.lock();
 }
 
@@ -503,6 +530,12 @@ function tick(now?: number) {
   }
   coopUpdate(dt, camera);
   world.update(dt, t, player.pos, camera);
+  {
+    // inside the wreck, the plane's cabin or a flashback, there is no weather
+    const under = world.indoor || document.body.classList.contains("flashback") || (state.mode !== "title" && !state.exited);
+    weather.update(dt, t, camera, regionAt(camera.position.x, camera.position.z)?.id ?? null, world.daylight, world.rain, under);
+    sfx.rainTo(weather.raining);
+  }
   survival.visuals(dt);
   // the world breathing: closer it is, quieter everything else gets
   if (state.mode !== "title" && !state.paused) {
@@ -545,6 +578,15 @@ function tick(now?: number) {
   hud.root.classList.toggle("low", player.hp < player.maxHp * 0.3);
   updateMarker();
 
+  SEE_PLAYER.value.set(player.pos.x, player.pos.y + 1.1, player.pos.z, state.mode === "title" ? 0 : 1);
+  post.look(dt, {
+    sunDir: world.sunDirNow,
+    sunColor: world.sun.color,
+    day: world.daylight,
+    cloud: world.cloudNow,
+    region: state.mode === "title" ? null : (regionAt(player.pos.x, player.pos.z)?.id ?? null),
+    indoor: world.indoor,
+  });
   post.render();
   input.endFrame();
 }
@@ -604,4 +646,5 @@ tick();
   fx,
   ch2: chapterTwo,
   storyState: story,
+  weather,
 };

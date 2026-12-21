@@ -23,6 +23,9 @@ import { save } from "./save";
 import * as S from "./script";
 import { carryCap, type Res, supplies, survival } from "./survival";
 import { CAMP, heightAt } from "./world";
+import { fabric, sagPlane } from "./wind";
+import { grime } from "./grime";
+import { surface } from "./surface";
 
 export type CampId = "pit" | "storage" | "shelter" | "medic" | "radio" | "table";
 type Cost = Partial<Record<Res | "shards", number>>;
@@ -89,15 +92,19 @@ const PIECES: Piece[] = [
   },
 ];
 
+const PROP = { ground: "local", band: 0.32, lift: 0.2, fine: 3 } as const;
 const mat = (color: number, rough = 0.9, metal = 0, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
-const WOOD = mat(0x5a4836, 1);
+const WOOD = surface(grime(mat(0x5a4836, 1), { ...PROP, k: 0.6 }), "planks", { tile: 1.2, hue: 0.5 });
 const DARK = mat(0x3a2f26, 1);
-const GREY = mat(0x6d6a66, 1, 0, { flatShading: true });
+const GREY = surface(mat(0x6d6a66, 1, 0, { flatShading: true }), "rock", { tile: 0.9, albedo: 0.8, normal: 1.2 });
 const TARP = mat(0x3d4a44, 1, 0, { side: THREE.DoubleSide });
-const CLOTH = mat(0xcfc9bb, 1, 0, { side: THREE.DoubleSide });
-const OLIVE = mat(0x4a4f3a, 0.9);
-const METAL = mat(0x55585a, 0.5, 0.6);
+const TARP_CLOTH = surface(fabric(mat(0x44514a, 1, 0, { side: THREE.DoubleSide }), 0.7), "weave", { tile: 2.5, albedo: 0.35, normal: 0.6 });
+const CLOTH = grime(mat(0xb3ad9f, 1, 0, { side: THREE.DoubleSide }), { ...PROP, k: 0.5 });
+/** the Meridian case: once white plastic, now the colour of the place */
+const CASE = grime(mat(0x9e998c, 0.6), { ...PROP, k: 1 });
+const OLIVE = surface(grime(mat(0x4a4f3a, 0.75, 0.05), PROP), "paint", { tile: 1.6, albedo: 0.7, normal: 0.25 });
+const METAL = grime(mat(0x55585a, 0.5, 0.6), { ...PROP, k: 0.8 });
 
 const mesh = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
   const o = new THREE.Mesh(geo, m);
@@ -123,13 +130,7 @@ const crate = (w = 0.62, h = 0.4, d = 0.45, m = OLIVE) => {
   return c;
 };
 /** A sagging cloth between points (tarps, bandages). */
-const sheet = (w: number, h: number, sag: number, m: THREE.Material) => {
-  const g = new THREE.PlaneGeometry(w, h, 6, 4);
-  const p = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) p.setZ(i, -Math.cos((p.getX(i) / w) * Math.PI) * sag - Math.abs(p.getY(i)) * sag * 0.6);
-  g.computeVertexNormals();
-  return new THREE.Mesh(g, m);
-};
+const sheet = (w: number, h: number, sag: number, m: THREE.Material) => new THREE.Mesh(sagPlane(w, h, sag), m === TARP ? TARP_CLOTH : m);
 const pole = (len: number, r = 0.04) => mesh(new THREE.CylinderGeometry(r * 0.85, r, len, 6), DARK);
 
 /** The map on the table: your finds as pins (redrawn as you find more). */
@@ -195,7 +196,7 @@ function raw(id: CampId): THREE.Group {
       break;
     }
     case "medic": {
-      const c = crate(0.6, 0.24, 0.4, mat(0xd8d4c8, 0.7));
+      const c = crate(0.6, 0.24, 0.4, CASE);
       c.position.y = 0.12;
       c.rotation.set(0, 0.3, 0.12);
       g.add(c);
@@ -210,7 +211,7 @@ function raw(id: CampId): THREE.Group {
     }
     case "table": {
       // a door, face up in the grass, its window long gone
-      g.add(mesh(new THREE.BoxGeometry(0.8, 0.05, 1.9), mat(0xbab4ac, 0.6, 0.4), 0, 0.03, 0, 0.02, 0.4, 0.03));
+      g.add(mesh(new THREE.BoxGeometry(0.8, 0.05, 1.9), grime(mat(0x9e998f, 0.6, 0.35), { ground: "local", band: 0.14, lift: 0.03, fine: 2.5, k: 0.75 }), 0, 0.03, 0, 0.02, 0.4, 0.03));
       break;
     }
   }
@@ -300,8 +301,8 @@ function make(id: CampId): THREE.Group {
       c.position.y = 0.25;
       g.add(c);
       // the case, open on top: cloth, a few bottles, a roll of bandage
-      const base = mesh(new THREE.BoxGeometry(0.56, 0.1, 0.36), mat(0xd8d4c8, 0.7), 0, 0.55, 0);
-      const lid = mesh(new THREE.BoxGeometry(0.56, 0.02, 0.36), mat(0xd8d4c8, 0.7), 0, 0.68, -0.29, -1.2, 0, 0);
+      const base = mesh(new THREE.BoxGeometry(0.56, 0.1, 0.36), CASE, 0, 0.55, 0);
+      const lid = mesh(new THREE.BoxGeometry(0.56, 0.02, 0.36), CASE, 0, 0.68, -0.29, -1.2, 0, 0);
       g.add(base, lid);
       g.add(mesh(new THREE.BoxGeometry(0.16, 0.003, 0.05), mat(0xa02a22, 0.7), 0, 0.71, -0.27, -1.2, 0, 0));
       g.add(mesh(new THREE.PlaneGeometry(0.42, 0.26), CLOTH, 0, 0.605, 0.02, -Math.PI / 2, 0, 0.1));

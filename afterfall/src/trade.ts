@@ -17,6 +17,9 @@ import { canLearn, KNOW, knows, learn } from "./progress";
 import { save } from "./save";
 import * as S from "./script";
 import { heightAt, STATION, TRADE, type World } from "./world";
+import { fabric, sagPlane } from "./wind";
+import { grime } from "./grime";
+import { surface } from "./surface";
 
 const mat = (color: number, rough = 0.9, metal = 0, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
@@ -83,8 +86,8 @@ export function buildTradingPost(world: World) {
   const P = TRADE;
   g.position.set(P.x, heightAt(P.x, P.z), P.z);
   g.rotation.y = 0.35; // facing the path
-  const wood = mat(0x5a4836, 1);
-  const dark = mat(0x3a2f26, 1);
+  const wood = surface(mat(0x5a4836, 1), "planks", { tile: 1.2, hue: 0.5 });
+  const dark = surface(mat(0x3a2f26, 1), "planks", { tile: 1.2, hue: 0.4 });
   const add = (m: THREE.Object3D, x: number, y: number, z: number, ry = 0) => {
     m.position.set(x, y, z);
     m.rotation.y = ry;
@@ -134,7 +137,7 @@ export function buildTradingPost(world: World) {
   note.rotation.x = -Math.PI / 2;
   note.rotation.z = 0.15;
   const med = new THREE.Group();
-  med.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.2), mat(0xd8d4c8, 0.7)));
+  med.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.2), grime(mat(0xb9b4a7, 0.55), { ground: "local", band: 0.1, lift: 0.06, fine: 4, k: 0.6 })));
   const cross = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.002, 0.03), mat(0xa02a22, 0.7));
   cross.position.y = 0.061;
   med.add(cross, cross.clone().rotateY(Math.PI / 2));
@@ -144,7 +147,7 @@ export function buildTradingPost(world: World) {
   // crates and fuel beside it
   for (const [x, z, y, ry] of [[1.45, -0.2, 0.2, 0.2], [1.5, 0.45, 0.2, -0.1], [1.45, 0.1, 0.6, 0.35]] as const) {
     const c = new THREE.Group();
-    c.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.4, 0.45), mat(0x4a4f3a, 0.9)));
+    c.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.4, 0.45), surface(grime(mat(0x4a4f3a, 0.75, 0.05), { ground: "local", band: 0.32, lift: 0.2, fine: 3 }), "paint", { tile: 1.6, albedo: 0.7, normal: 0.25 })));
     const rc = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.002), mat(0x9a2a22, 0.8));
     rc.position.z = 0.226;
     c.add(rc, rc.clone().rotateZ(Math.PI / 2));
@@ -152,7 +155,7 @@ export function buildTradingPost(world: World) {
   }
   for (const [x, z, ry] of [[-1.35, 0.35, 0.4], [-1.55, 0.05, -0.3]] as const) {
     const can = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.46, 0.17), mat(0x7a2418, 0.6, 0.35));
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.46, 0.17), grime(mat(0x7a2418, 0.6, 0.35), { ground: "local", band: 0.3, lift: 0.23, fine: 3 }));
     body.position.y = 0.23;
     const h = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.05), mat(0x2a2522, 0.6, 0.5));
     h.position.y = 0.49;
@@ -161,10 +164,7 @@ export function buildTradingPost(world: World) {
   }
   // a tarp strung over the table from two poles and the trees behind
   for (const x of [-1.1, 1.1]) add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.3, 6), dark), x, 1.15, 0.55);
-  const tarp = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.6, 6, 4), mat(0x3d4a44, 1, 0, { side: THREE.DoubleSide }));
-  const tp = tarp.geometry.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < tp.count; i++) tp.setZ(i, Math.sin(tp.getX(i) * 1.6) * 0.05 - Math.abs(tp.getY(i)) * 0.06); // sags
-  tarp.geometry.computeVertexNormals();
+  const tarp = new THREE.Mesh(sagPlane(2.6, 1.6, 0.1), surface(fabric(mat(0x4a574f, 1, 0, { side: THREE.DoubleSide })), "weave", { tile: 2.5, albedo: 0.35, normal: 0.6 }));
   tarp.rotation.x = -Math.PI / 2 + 0.38;
   add(tarp, 0, 2.15, -0.05);
   // a line between the poles, things hung on it
@@ -184,11 +184,12 @@ export function buildTradingPost(world: World) {
   stake.position.set(0, -0.6, -0.04);
   board.add(stake);
   add(board, -1.9, 1.4, -0.4, 0.5);
-  // the trader: a woman in a blanket on a crate behind her table, who has
-  // been out here long enough not to get up for anybody
+  // the trader: a man in a blanket on a crate behind his table, who has been
+  // out here long enough not to get up for anybody. Nine years, by his count:
+  // Dez Reyes, the first officer, gone grey on the wrong side of the door.
   const seat = add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.4), wood), 0, 0.21, 0.78);
   void seat;
-  const trader = kit(buildChanged({ cloth: 0x5a4a3a, skin: 0x8a6a52, pants: 0x2a2520, hair: 0x8a857c, wrap: 0x4a3f36, sex: "f" }), dressTrader);
+  const trader = kit(buildChanged({ cloth: 0x4a5266, skin: 0x9a7258, pants: 0x232733, hair: 0x7d7a74, wrap: 0x4a3f36, sex: "m" }), dressTrader);
   trader.root.position.set(0, 0, 0.7);
   trader.root.rotation.y = Math.PI; // facing the path, across the table
   if (trader instanceof Person) trader.setBase("sit", 1, 0);
@@ -214,11 +215,11 @@ function buildSurplus(world: World) {
   g.position.copy(SURPLUS);
   g.rotation.y = -0.4;
   for (const [x, y, z, ry] of [[0, 0.35, 0, 0], [0.05, 1.05, 0.02, 0.06], [1.05, 0.35, 0.05, -0.1]] as const) {
-    const c = new THREE.Mesh(new THREE.BoxGeometry(1, 0.7, 0.8), mat(0x4a5258, 0.6, 0.2));
+    const c = new THREE.Mesh(new THREE.BoxGeometry(1, 0.7, 0.8), surface(grime(mat(0x4a5258, 0.55, 0.3), { ground: "local", band: 0.5, lift: 0.35, fine: 2.5 }), "paint", { tile: 1.2, albedo: 0.8, normal: 0.3 }));
     c.position.set(x, y, z);
     c.rotation.y = ry;
     g.add(c);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(1.01, 0.04, 0.81), mat(0x9c3a24, 0.8));
+    const band = new THREE.Mesh(new THREE.BoxGeometry(1.01, 0.04, 0.81), grime(mat(0x9c3a24, 0.8), { ground: "local", band: 0.5, lift: 0.35, fine: 2.5, k: 0.7 }));
     band.position.set(x, y + 0.25, z);
     band.rotation.y = ry;
     g.add(band);
@@ -229,10 +230,16 @@ function buildSurplus(world: World) {
   const tin = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 12), mat(0x8a7a5a, 0.5, 0.6));
   tin.position.set(0.4, 1.46, 0.1);
   g.add(tin);
-  const tarp = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.6, 4, 3), mat(0x3d4a44, 1, 0, { side: THREE.DoubleSide }));
+  // the surplus awning: a tarp off the tower leg, tied to two poles at the front
+  const tarp = new THREE.Mesh(sagPlane(2.4, 1.6, 0.12), fabric(mat(0x4a574f, 1, 0, { side: THREE.DoubleSide })));
   tarp.rotation.x = -Math.PI / 2 + 0.5;
   tarp.position.set(0.5, 1.9, -0.2);
   g.add(tarp);
+  for (const x of [-0.65, 1.65]) {
+    const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.7, 6), mat(0x2a2826, 0.7, 0.3));
+    pl.position.set(x, 0.85, 0.48);
+    g.add(pl);
+  }
   g.traverse((m) => ((m as THREE.Mesh).isMesh && ((m.castShadow = !LOW), (m.receiveShadow = true))));
   world.scene.add(g);
   world.colliders.push({ x: SURPLUS.x, z: SURPLUS.z, r: 0.9 });
@@ -337,7 +344,12 @@ class TradingPost {
     ];
   }
 
-  /** The trader moves when she talks (main.ts voice hook). */
+  /** Once you know who he is, the subtitles do too. */
+  private asDez(l: S.Line): S.Line {
+    return save.flags.dezKnown && l[0] === "TRADER" ? [l[0], l[1], { ...l[2], name: "Dez" }] : l;
+  }
+
+  /** The trader moves when he talks (main.ts voice hook). */
   onLine(id: string) {
     if (id !== "TRADER" || !this.built) return;
     const t = this.built.trader;
@@ -392,8 +404,15 @@ class TradingPost {
       save.flags.surplusSeen = true;
       void say(S.SURPLUS_FIRST);
     }
-    // she says something she couldn't know
-    if (station === "post" && Number(save.flags.deaths ?? 0) >= 2 && !save.flags.traderKnows) {
+    // once the towers are waking, Rhea is close enough on the radio to hear him
+    const late = save.storyDone || ["pylons", "boss", "changed", "settlement", "basin", "choir", "finale"].includes(String(save.flags.chapter ?? ""));
+    if (station === "post" && late && !save.flags.dezKnown && !voice.busy) {
+      save.flags.dezKnown = true;
+      persist();
+      void say(S.TRADER_DEZ);
+    }
+    // he says something he couldn't know
+    else if (station === "post" && Number(save.flags.deaths ?? 0) >= 2 && !save.flags.traderKnows) {
       save.flags.traderKnows = true;
       void say(S.TRADER_KNOWS);
     }
@@ -472,7 +491,7 @@ class TradingPost {
       window.setTimeout(() => sfx.pickup(), 120);
       $("tr-msg").textContent =
         this.station === "post" ? `She counts ${q.price} shards into her hand and pushes the ${q.item.name.toLowerCase()} across.` : `You drop ${q.price} shards in the tin and take the ${q.item.name.toLowerCase()}.`;
-      if (this.station === "post" && this.buys++ % 3 === 0 && !voice.busy) void say([S.TRADER_THANKS[Math.floor(Math.random() * S.TRADER_THANKS.length)]]);
+      if (this.station === "post" && this.buys++ % 3 === 0 && !voice.busy) void say([this.asDez(S.TRADER_THANKS[Math.floor(Math.random() * S.TRADER_THANKS.length)])]);
     } else {
       $("tr-msg").textContent = r.reason ?? "";
     }
@@ -497,7 +516,7 @@ class TradingPost {
     this.pending = "";
     if (learn(id)) {
       $("tr-msg").textContent = `She shows you. Once. ${k.desc}`;
-      if (!voice.busy) void say(S.TRADER_TEACH);
+      if (!voice.busy) void say(S.TRADER_TEACH.map((l) => this.asDez(l)));
     }
     this.render();
   }
