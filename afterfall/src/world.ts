@@ -4,6 +4,7 @@
 
 import * as THREE from "three";
 import { PAPER, paperSheet } from "./grime";
+import { surface } from "./surface";
 import { wind as WIND, WIND_DECL, windUniforms } from "./wind";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { buildAircraft, wreckPieces, type Aircraft } from "./aircraft";
@@ -1080,7 +1081,7 @@ export class World {
   private buildShed() {
     const C = SHED;
     const g = new THREE.Group();
-    const sheet = new THREE.MeshStandardMaterial({ color: 0x6b6862, map: corrugatedTex(), roughness: 0.7, metalness: 0.55, side: THREE.DoubleSide });
+    const sheet = surface(new THREE.MeshStandardMaterial({ color: 0x6b6862, roughness: 0.7, metalness: 0.55, side: THREE.DoubleSide }), "corrugated", { tile: 0.8, hue: 0.6 });
     const W = 3.2, H = 2.5, D = 3.8;
     const wall = (w: number, h: number, x: number, z: number, ry: number) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), sheet);
@@ -1518,7 +1519,7 @@ export class World {
         look.add(brace);
       }
     }
-    const cab = new THREE.Mesh(new RoundedBoxGeometry(3.4, 2.2, 3.4, 2, 0.06), new THREE.MeshStandardMaterial({ color: 0x5d625e, map: corrugatedTex(), roughness: 0.75, metalness: 0.4 }));
+    const cab = new THREE.Mesh(new RoundedBoxGeometry(3.4, 2.2, 3.4, 2, 0.06), surface(new THREE.MeshStandardMaterial({ color: 0x5d625e, roughness: 0.75, metalness: 0.4 }), "corrugated", { tile: 0.8, hue: 0.6 }));
     cab.position.y = L + 1.1;
     const lroof = new THREE.Mesh(new THREE.ConeGeometry(2.8, 0.7, 4), lsteel);
     lroof.rotation.y = Math.PI / 4;
@@ -1886,7 +1887,8 @@ export class World {
     }
     const grimeTex = new THREE.CanvasTexture(grime);
     grimeTex.colorSpace = THREE.SRGBColorSpace;
-    const canvas = new THREE.MeshStandardMaterial({ color: 0x6e6a58, map: grimeTex, roughness: 1 });
+    const WEAVE = { tile: 2.5, albedo: 0.3, normal: 0.6 } as const;
+    const canvas = surface(new THREE.MeshStandardMaterial({ color: 0x6e6a58, map: grimeTex, roughness: 1 }), "weave", WEAVE);
     const steel = std(0x8d939a, { metalness: 0.6, roughness: 0.45 });
     const dark = std(0x24262a);
     const red = std(0xc4161c);
@@ -1915,6 +1917,7 @@ export class World {
         transformed += normal * bil * aFree * (0.012 + 0.05 * uGust);`,
       );
     };
+    surface(cloth, "weave", WEAVE);
     /** A ridge tent in one sheet: low walls, sagging slopes, a ridge that dips between its three poles. */
     const tent = (collapsed: boolean) => {
       const g = new THREE.Group();
@@ -1983,7 +1986,7 @@ export class World {
           sh.lineTo(-d / 2, 0);
           return new THREE.ShapeGeometry(sh);
         };
-        const endMat = canvas.clone();
+        const endMat = surface(canvas.clone(), "weave", WEAVE);
         endMat.side = THREE.DoubleSide;
         for (const [sx, open] of [[-1, false], [1, true]] as const) {
           const e = new THREE.Mesh(endGeo(open), endMat);
@@ -2043,7 +2046,7 @@ export class World {
 
     // lab cabin, door hanging open, one cold light still alive inside
     const cabin = new THREE.Group();
-    const shell = new THREE.Mesh(new THREE.BoxGeometry(6, 2.6, 3), new THREE.MeshStandardMaterial({ color: 0x6a6e70, map: corrugatedTex(), roughness: 0.8, metalness: 0.3 }));
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(6, 2.6, 3), surface(new THREE.MeshStandardMaterial({ color: 0x6a6e70, roughness: 0.8, metalness: 0.3 }), "corrugated", { tile: 0.8, hue: 0.6 }));
     shell.position.y = 1.5;
     cabin.add(shell);
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(6.02, 0.25, 3.02), red);
@@ -2929,32 +2932,6 @@ function tallyTex() {
   void n;
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-/** Corrugated sheet: ribs, rust running down from the rivets. */
-function corrugatedTex() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d")!;
-  for (let x = 0; x < 256; x++) {
-    const k = 0.75 + 0.25 * Math.sin((x / 256) * Math.PI * 24);
-    g.fillStyle = `rgb(${Math.round(150 * k)},${Math.round(146 * k)},${Math.round(138 * k)})`;
-    g.fillRect(x, 0, 1, 256);
-  }
-  for (let i = 0; i < 26; i++) {
-    const x = Math.random() * 256;
-    const y = Math.random() * 120;
-    const gr = g.createLinearGradient(x, y, x, y + 60 + Math.random() * 100);
-    gr.addColorStop(0, "rgba(110,52,24,0.55)");
-    gr.addColorStop(1, "rgba(110,52,24,0)");
-    g.fillStyle = gr;
-    g.fillRect(x - 3, y, 6 + Math.random() * 8, 160);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(2, 1);
   return t;
 }
 
