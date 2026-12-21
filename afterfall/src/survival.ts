@@ -307,6 +307,8 @@ class Survival {
     add("medbag", MICRO.cups[0] + 0.8, MICRO.cups[1] - 0.8, "Search the medical bag", { med: 1, water: 1, shards: 2 });
     add("tins", OLD_CAMP.x + 2, OLD_CAMP.z - 3, "Search the supply tins", { food: 2, water: 1, shards: 4 });
     add("firewood", OLD_CAMP.x - 4.5, OLD_CAMP.z + 3.5, "Take the firewood", { fuel: 2 }, woodpile(7), 0.3);
+    // the pond they drew their water from: it's still there, and it fills again
+    if (world.pond) add("pond", world.pond.fill.x, world.pond.fill.z, "Fill a bottle at the pond", { water: 2 }, undefined, 0, 2.2);
     // the Watch
     add("case", STATION.x - 9, STATION.z + 3, "Open the Meridian case", { med: 1, batteries: 2, shards: 5 }, undefined, 0, 2.0);
     add("generator", STATION.x - 3, STATION.z + 3, "Drain the generator", { fuel: 2 }, undefined, 0, 2.2);

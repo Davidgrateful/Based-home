@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { PAPER, paperSheet } from "./grime";
 import { surface } from "./surface";
+import { buildPond, POND, pondCarve, pondDist } from "./pond";
 import { wind as WIND, WIND_DECL, windUniforms } from "./wind";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { buildAircraft, wreckPieces, type Aircraft } from "./aircraft";
@@ -157,6 +158,14 @@ export const WORLD_RADIUS = 190;
 const SKY_LOW = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches && !location.search.includes("high");
 
 export function heightAt(x: number, z: number) {
+  const g = terrain(x, z);
+  if (pondDist(x, z) > POND.r + 6) return g;
+  // the pond's level: a little under the ground where it lies, found once
+  if (Number.isNaN(POND.y)) POND.y = terrain(POND.x, POND.z) - 0.2;
+  return pondCarve(x, z, g, POND.y);
+}
+
+function terrain(x: number, z: number) {
   const h =
     Math.sin(x * 0.021) * 5 +
     Math.cos(z * 0.017) * 5 +
@@ -394,6 +403,8 @@ export class World {
   forest!: Forest;
   /** Grass and ferns around the player. */
   near!: NearField;
+  /** the Old Camp's pond */
+  pond?: ReturnType<typeof buildPond>;
   /** The medevac jet itself (inside fallingPlane): lights, fans, window glow. */
   aircraft!: Aircraft;
   skyTear!: THREE.Mesh;
@@ -1792,13 +1803,16 @@ export class World {
     // the old seed-pods hung where blob canopies used to be; real crowns don't
     // hold them, so they stay unplanted (the rand() calls keep the forest in place)
     bulbs.count = 0;
-    this.forest = new Forest(spots);
+    // nothing grows in the pond (filtered after placing, so the rest of the forest keeps its places)
+    const dry = (x: number, z: number) => pondDist(x, z) > POND.r + 1.5;
+    this.forest = new Forest(spots.filter((t) => dry(t.x, t.z)));
     this.scene.add(this.forest.group);
     this.near = new NearField(heightAt, (x, z) => {
       const f = floorFx(x, z);
       const drift = smoothstep(-0.35, 0.55, Math.sin(x * 0.045 + Math.sin(z * 0.03) * 2) * Math.cos(z * 0.052 - x * 0.012) + Math.sin(x * 0.17 + z * 0.11) * 0.25);
       const grow = (1 - f.dirt) * (1 - f.scorch) * (1 - f.choir) * (1 - f.basin * 0.9) * (0.5 + 0.5 * drift) * (Math.hypot(x, z - 20) < WORLD_RADIUS + 10 ? 1 : 0);
-      return { grow, dark: x < BLACKWOOD_X, wild: free(x, z) };
+      const pd = pondDist(x, z);
+      return { grow: grow * THREE.MathUtils.smoothstep(pd, POND.r - 0.5, POND.r + 1.5), dark: x < BLACKWOOD_X, wild: free(x, z) && pd > POND.r + 2.5 };
     });
     this.scene.add(this.near.group);
 
@@ -1838,7 +1852,10 @@ export class World {
         for (const k of [-0.3, 0, 0.3]) this.colliders.push({ x: x + Math.cos(yaw) * len * k, z: z - Math.sin(yaw) * len * k, r: 0.35 });
       }
     }
-    placeProps(this.scene, rockList, stumps, logs);
+    const dryP = (l: Placed[]) => l.filter((p) => dry(p.x, p.z));
+    for (let i = this.colliders.length - 1; i >= 0; i--) if (!dry(this.colliders[i].x, this.colliders[i].z)) this.colliders.splice(i, 1);
+    placeProps(this.scene, dryP(rockList), dryP(stumps), dryP(logs));
+    this.pond = buildPond(this.scene, heightAt, SKY_LOW);
 
     // glowing ground flora
     const F = 420;
@@ -1851,6 +1868,7 @@ export class World {
       } else {
         const sc = 0.5 + rand();
         m.compose(p.set(x, heightAt(x, z) - 0.01, z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.28), s.setScalar(sc));
+        if (!dry(x, z)) m.makeScale(0, 0, 0);
       }
       flora.setMatrixAt(i, m);
       // nothing grows light in the Blackwood
@@ -2618,6 +2636,7 @@ export class World {
     const kw = Math.min(1, dt * Math.max(this.moodRate, 0.25));
     this.windNow += ((mood.wind ?? 0.45) - this.windNow) * kw;
     this.rainNow += ((mood.rain ?? 0) - this.rainNow) * kw;
+    this.pond?.update(this.indoor ? 0 : this.rainNow, this.moodFog);
     WIND.uTime.value = t;
     WIND.uGust.value = this.windNow;
     // the wind backs and veers a little over minutes
