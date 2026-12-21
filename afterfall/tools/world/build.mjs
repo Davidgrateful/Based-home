@@ -3,7 +3,7 @@
 //
 //   SRC=<dir with one folder per asset, each holding <name>_1k.gltf + textures/>
 //   GT=/path/to/node_modules  (@gltf-transform/{core,functions,extensions}, meshoptimizer, sharp)
-//   node tools/world/build.mjs
+//   node tools/world/build.mjs          (ONLY=shrub_03,... for a subset)
 //
 // Writes public/world/<name>.glb: geometry simplified, textures 512px webp.
 import path from "path";
@@ -32,8 +32,16 @@ const ASSETS = {
   tree_stump_01: 0.1,
   dead_tree_trunk: 0.05,
   fern_02: 0.7,
+  // undergrowth
+  shrub_03: 0.45,
+  shrub_04: 0.3,
+  nettle_plant: 0.35,
+  dry_branches_medium_01: 0.35,
 };
+// ONLY=a,b builds just those
+const ONLY = process.env.ONLY?.split(",");
 for (const [name, ratio] of Object.entries(ASSETS)) {
+  if (ONLY && !ONLY.includes(name)) continue;
   const doc = await io.read(path.join(process.env.SRC, name, `${name}_1k.gltf`));
   const before = count(doc);
   await doc.transform(
