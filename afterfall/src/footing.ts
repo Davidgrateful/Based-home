@@ -1,0 +1,32 @@
+// What's underfoot: picks the footstep sound and how the ground slows you.
+import { POND, pondDist } from "./pond";
+import { floorFx } from "./world";
+
+export type Footing = "dirt" | "grass" | "needles" | "ash" | "rock" | "wood" | "metal" | "shallow" | "water";
+
+export interface Underfoot {
+  kind: Footing;
+  /** water over the boot (m) */
+  depth: number;
+}
+
+/** The plank jetty on the camp side of the pond (see pond.ts). */
+function onJetty(x: number, z: number) {
+  const bz = POND.z + POND.r + 0.8;
+  return Math.abs(x - POND.x) < 0.6 && z < bz + 0.2 && z > bz - 2.0;
+}
+
+export function footingAt(x: number, z: number, y: number, region: string | null): Underfoot {
+  if (!Number.isNaN(POND.y) && pondDist(x, z) < POND.r + 1) {
+    if (onJetty(x, z)) return { kind: "wood", depth: 0 };
+    const depth = POND.y - y;
+    if (depth > 0.18) return { kind: "water", depth: Math.min(1.2, depth) };
+    if (depth > 0.01) return { kind: "shallow", depth };
+  }
+  const f = floorFx(x, z);
+  if (f.basin > 0.55 || region === "scar") return { kind: "rock", depth: 0 };
+  if (f.scorch > 0.5) return { kind: "ash", depth: 0 };
+  if (region === "blackwood") return { kind: "needles", depth: 0 };
+  if (f.dirt > 0.55) return { kind: "dirt", depth: 0 };
+  return { kind: "grass", depth: 0 };
+}

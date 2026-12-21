@@ -144,6 +144,15 @@ export class Player {
   private sprintCam = 0;
   private idleLook = 0;
   onLand?: (impact: number) => void;
+  onJump?: () => void;
+  /** a skid on a hard reversal or stop at speed (k 0..1) */
+  onSkid?: (k: number) => void;
+  /** speed multiplier from what's underfoot: water, brush (set from outside each frame) */
+  groundMul = 1;
+  /** how deep you're wading (m) */
+  wade = 0;
+  private slopeMul = 1;
+  private skidCd = 0;
   private swingDone = false;
   private axe?: THREE.Group;
 
@@ -237,15 +246,23 @@ export class Player {
     const moving = wish.lengthSq() > 0.0004;
     if (moving) wish.normalize();
     else wish.set(0, 0, 0);
+    // the lie of the land: climbing costs speed and breath, a downhill runs a touch quicker
+    const ax = this.pos.x + Math.sin(this.moveAngle) * 0.8;
+    const az = this.pos.z + Math.cos(this.moveAngle) * 0.8;
+    const grade = this.airborne ? 0 : (bounds.groundAt(ax, az) - bounds.groundAt(this.pos.x, this.pos.z)) / 0.8;
+    this.slopeMul += ((grade > 0 ? 1 - Math.min(0.35, grade * 0.9) : 1 + Math.min(0.08, -grade * 0.3)) - this.slopeMul) * Math.min(1, dt * 6);
+    this.skidCd = Math.max(0, this.skidCd - dt);
     const sprint = moving && (input.down("ShiftLeft") || input.down("ShiftRight") || stick > 0.93) && this.stamina > 1 && !this.firstPerson;
     // a held sprint that runs dry drops to a jog, and has to breathe before it sprints again
     if (this.stamina <= 1) this.winded = 1.2;
     this.winded = Math.max(0, this.winded - dt);
     const canSprint = sprint && this.winded <= 0;
-    this.stamina = THREE.MathUtils.clamp(this.stamina + (canSprint ? -22 : 18 * this.regenMul) * dt, 0, this.maxStamina);
+    this.stamina = THREE.MathUtils.clamp(this.stamina + (canSprint ? -22 * (1 + Math.max(0, grade) * 1.6 + this.wade) : 18 * this.regenMul) * dt, 0, this.maxStamina);
     let top = this.firstPerson ? 2.4 : canSprint ? 8.6 : 5.2;
     if (stick > 0 && !canSprint) top *= Math.max(0.3, Math.min(1, stick * 1.2));
     if (this.attackT > 0) top *= 0.45;
+    // water, brush and slope (set each frame from what's underfoot)
+    top *= this.groundMul * this.slopeMul;
 
     // heading: turn toward the stick/keys at a rate that falls with speed,
     // so a sprint carves a curve and a standing turn is quick
@@ -256,7 +273,13 @@ export class Player {
       const diff = angleDiff(this.facing, want);
       const sp = this.spd / 8.6;
       // a hard reversal at speed: brake and pivot rather than moonwalk
-      if (Math.abs(diff) > 2.3 && this.spd > 3.5) target *= 0.25;
+      if (Math.abs(diff) > 2.3 && this.spd > 3.5) {
+        target *= 0.25;
+        if (this.skidCd <= 0 && !this.airborne) {
+          this.onSkid?.(Math.min(1, this.spd / 8.6));
+          this.skidCd = 0.7;
+        }
+      }
       else target *= 1 - Math.min(0.45, Math.abs(diff) / Math.PI) * sp;
       const rate = THREE.MathUtils.lerp(16, 7.5, Math.min(1, sp));
       const step = diff * Math.min(1, dt * rate);
@@ -267,6 +290,11 @@ export class Player {
     const accel = target > this.spd ? (canSprint ? 3.2 : 7.5) : moving ? 6 : 11;
     this.spd += (target - this.spd) * Math.min(1, dt * accel);
     if (this.spd < 0.02 && !moving) this.spd = 0;
+    // let go at a full run: the boots slide a little before you stop
+    if (!moving && this.spd > 6 && this.skidCd <= 0 && !this.airborne && !this.firstPerson) {
+      this.onSkid?.(Math.min(1, (this.spd - 5) / 3.6) * 0.7);
+      this.skidCd = 0.7;
+    }
     // which way the body actually travels
     const dirAngle = this.firstPerson || this.attackT > 0 ? (moving ? Math.atan2(wish.x, wish.z) : this.moveAngle) : this.facing;
     if (moving || this.firstPerson) this.moveAngle = dirAngle;
@@ -307,8 +335,9 @@ export class Player {
     // jump + gravity
     const ground = bounds.groundAt(this.pos.x, this.pos.z);
     if (!this.frozen && !this.firstPerson && input.tap("Space") && !this.airborne) {
-      this.vy = 7.5;
+      this.vy = 7.5 * (1 - Math.min(0.55, this.wade * 0.7)); // water to the thigh holds you down
       this.airborne = true;
+      this.onJump?.();
       if (this.model instanceof Person) void this.model.play("jumpStart", 2.4);
     }
     this.vy -= 22 * this.gravityMul * dt;
