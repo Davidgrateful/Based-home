@@ -22,9 +22,17 @@ export interface GrimeOpts {
 }
 
 export function grime<M extends THREE.MeshStandardMaterial>(m: M, o: GrimeOpts = {}): M {
-  const k = o.k ?? 1, band = o.band ?? 1.35, local = o.ground === "local", lift = o.lift ?? 0.25, fine = o.fine ?? 1;
-  const f = (n: number) => n.toFixed(3);
+  // settings go in as uniforms, so every weathered material shares one shader
+  // program instead of compiling its own (that cost frames on slow devices)
+  const u = {
+    gK: { value: o.k ?? 1 },
+    gB: { value: o.band ?? 1.35 },
+    gLocal: { value: o.ground === "local" ? 1 : 0 },
+    gLift: { value: o.lift ?? 0.25 },
+    gFine: { value: o.fine ?? 1 },
+  };
   m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
     sh.vertexShader = "varying vec3 vGW;\nvarying float vGO;\n" + sh.vertexShader.replace(
       "#include <begin_vertex>",
       "#include <begin_vertex>\n  vGW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vGO = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).y;",
@@ -32,6 +40,7 @@ export function grime<M extends THREE.MeshStandardMaterial>(m: M, o: GrimeOpts =
     sh.fragmentShader =
       `varying vec3 vGW;
       varying float vGO;
+      uniform float gK, gB, gLocal, gLift, gFine;
       float gh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float gn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(mix(gh(i), gh(i + vec3(1,0,0)), f.x), mix(gh(i + vec3(0,1,0)), gh(i + vec3(1,1,0)), f.x), f.y),
@@ -40,14 +49,12 @@ export function grime<M extends THREE.MeshStandardMaterial>(m: M, o: GrimeOpts =
         .replace(
           "#include <map_fragment>",
           `#include <map_fragment>
-          float gB = ${f(band)};
-          vec3 gP = vGW * ${f(fine)};
-          float gH = ${local ? `vGW.y - vGO + ${f(lift)}` : "vGW.y"};
+          vec3 gP = vGW * gFine;
+          float gH = mix(vGW.y, vGW.y - vGO + gLift, gLocal);
           float gMud = (1.0 - smoothstep(gB * 0.52, gB * (1.0 + gn(gP * 1.3) * 0.33), gH)) * smoothstep(0.25, 0.65, gn(gP * 3.1) * 0.7 + gn(gP * 9.0) * 0.3 + (gB - gH) / gB * 0.47);
           float gS = gn(vec3((gP.x + gP.z) * 13.0, gH * 0.5 / gB * 1.35, gP.x * 0.3));
           float gStreak = smoothstep(0.58, 0.92, gS) * smoothstep(gB * 0.67, gB * 1.85, gH);
           float gSpot = smoothstep(0.72, 0.9, gn(gP * 12.0)) * 0.6;
-          float gK = ${f(k)};
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.058, 0.04) * (0.7 + 0.6 * gn(gP * 6.0)), gMud * 0.88 * gK);
           diffuseColor.rgb *= 1.0 - (gStreak * 0.38 + gSpot * 0.22) * gK;`,
         )
@@ -56,6 +63,6 @@ export function grime<M extends THREE.MeshStandardMaterial>(m: M, o: GrimeOpts =
           "#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.92, clamp((gMud * 0.9 + gStreak * 0.4 + gSpot * 0.3) * gK, 0.0, 1.0));",
         );
   };
-  m.customProgramCacheKey = () => `grime${k}|${band}|${local}|${lift}|${fine}`;
+  m.customProgramCacheKey = () => "grime";
   return m;
 }
