@@ -3,6 +3,7 @@
 // resonance pylons and the Warden's arena.
 
 import * as THREE from "three";
+import { PAPER, paperSheet } from "./grime";
 import { wind as WIND, WIND_DECL, windUniforms } from "./wind";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { buildAircraft, wreckPieces, type Aircraft } from "./aircraft";
@@ -1019,11 +1020,10 @@ export class World {
     lamp.add(housing, lensG);
     at(lamp, -25, 36.5, 0.12).rotation.y = 2.2;
     // paper: the flight's documents, blown out and caught in the grass
-    const paper = std(0xd8d2c4, { roughness: 1, side: THREE.DoubleSide });
     const pr = rng(31);
     for (let i = 0; i < 10; i++) {
-      const sh = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.29), paper);
-      at(sh, -12 + pr() * 9, 31 + (pr() - 0.5) * 6, 0.03 + pr() * 0.04).rotation.set(-Math.PI / 2 + (pr() - 0.5) * 0.4, 0, pr() * 6);
+      const sh = new THREE.Mesh(paperSheet(i * 1.7 + 0.3), PAPER);
+      at(sh, -12 + pr() * 9, 31 + (pr() - 0.5) * 6, 0.02 + pr() * 0.03).rotation.set((pr() - 0.5) * 0.3, pr() * 6, (pr() - 0.5) * 0.2);
     }
     // a second oxygen bottle, and a dark stain by the seat on its back
     const o2b = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.75, 14), std(0x2c6a3c, { roughness: 0.4, metalness: 0.3 }));

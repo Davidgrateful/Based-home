@@ -9,6 +9,7 @@
 // at -z, and the outside of the side walls is at x = ±1.40.
 
 import * as THREE from "three";
+import { grime } from "./grime";
 import { moonSky } from "./aircraft";
 
 const W = 2.7;
@@ -29,45 +30,6 @@ function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => 
   return t;
 }
 
-
-/**
- * Weather a material by where it sits in the world: road mud thrown up the
- * lower panels, rain streaks run down from the roof, specks of grit, and the
- * dirt dulls the shine. World-space, so it ignores how a face is unwrapped.
- */
-function grime<M extends THREE.MeshStandardMaterial>(m: M, k = 1): M {
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = "varying vec3 vGW;\n" + sh.vertexShader.replace(
-      "#include <begin_vertex>",
-      "#include <begin_vertex>\n  vGW = (modelMatrix * vec4(transformed, 1.0)).xyz;",
-    );
-    sh.fragmentShader =
-      `varying vec3 vGW;
-      float gh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-      float gn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(mix(gh(i), gh(i + vec3(1,0,0)), f.x), mix(gh(i + vec3(0,1,0)), gh(i + vec3(1,1,0)), f.x), f.y),
-                   mix(mix(gh(i + vec3(0,0,1)), gh(i + vec3(1,0,1)), f.x), mix(gh(i + vec3(0,1,1)), gh(i + vec3(1,1,1)), f.x), f.y), f.z); }
-      ` + sh.fragmentShader
-        .replace(
-          "#include <map_fragment>",
-          `#include <map_fragment>
-          float gH = vGW.y;
-          float gMud = (1.0 - smoothstep(0.7, 1.35 + gn(vGW * 1.3) * 0.45, gH)) * smoothstep(0.25, 0.65, gn(vGW * 3.1) * 0.7 + gn(vGW * 9.0) * 0.3 + (1.35 - gH) * 0.35);
-          float gS = gn(vec3((vGW.x + vGW.z) * 13.0, gH * 0.5, vGW.x * 0.3));
-          float gStreak = smoothstep(0.58, 0.92, gS) * smoothstep(0.9, 2.5, gH);
-          float gSpot = smoothstep(0.72, 0.9, gn(vGW * 12.0)) * 0.6;
-          float gK = ${k.toFixed(2)};
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.058, 0.04) * (0.7 + 0.6 * gn(vGW * 6.0)), gMud * 0.88 * gK);
-          diffuseColor.rgb *= 1.0 - (gStreak * 0.38 + gSpot * 0.22) * gK;`,
-        )
-        .replace(
-          "#include <roughnessmap_fragment>",
-          "#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.92, clamp((gMud * 0.9 + gStreak * 0.4 + gSpot * 0.3) * gK, 0.0, 1.0));",
-        );
-  };
-  m.customProgramCacheKey = () => "grime" + k;
-  return m;
-}
 
 /** A rounded box (bevelled extrusion). */
 function soft(w: number, h: number, d: number, r: number, m: THREE.Material) {
@@ -343,7 +305,7 @@ export function buildAmbulance(glowTexture: () => THREE.Texture): AmbulanceParts
   }
 
   // ---------- inside: the treatment room
-  const inner = grime(std(0xb9bcb6, { roughness: 0.8 }), 0.8);
+  const inner = grime(std(0xb9bcb6, { roughness: 0.8 }), { k: 0.8 });
   const panel = std(0xc3c9c8, { roughness: 0.7 });
   const floorM = std(0x3a4247, { roughness: 0.85 });
   add(new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, 0.04, L - 0.1), floorM), 0, FLOOR + 0.02, 0);

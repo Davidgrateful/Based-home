@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { buildHumanoid, buildSpear, type Humanoid } from "./models";
 import { CAMP, glowTexture, heightAt } from "./world";
+import { grime, PAPER, paperSheet } from "./grime";
 
 export const CASE_POS = new THREE.Vector3(CAMP.x + 1.5, 0, CAMP.z - 0.9);
 /** Where the figure stands: in front of the burning nose of the wreck, so the
@@ -138,7 +139,7 @@ export class Signs {
     caseG.position.copy(CASE_POS);
     caseG.rotation.y = -0.5;
     // a scuffed field case (olive polymer, not metal: metal reads black at night)
-    const shell = new THREE.MeshStandardMaterial({ color: 0x4d5247, roughness: 0.62, metalness: 0.05 });
+    const shell = grime(new THREE.MeshStandardMaterial({ color: 0x4d5247, roughness: 0.62, metalness: 0.05 }), { ground: "local", band: 0.18, lift: 0.1, fine: 3, k: 0.8 });
     const body = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.2, 0.44, 3, 0.035), shell);
     body.position.y = 0.1;
     body.castShadow = true;
@@ -160,10 +161,10 @@ export class Signs {
     const rim = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.025, 0.46), new THREE.MeshStandardMaterial({ color: 0x33362f, roughness: 0.8 }));
     rim.position.y = 0.2;
     caseG.add(rim);
-    const paper = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 1, side: THREE.DoubleSide });
+    // what spilled out of it: damp, curled, trodden into the dirt
     for (let i = 0; i < 5; i++) {
-      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.29), paper);
-      sheet.rotation.set(-Math.PI / 2, 0, i * 0.7 - 1);
+      const sheet = new THREE.Mesh(paperSheet(i + 1), PAPER);
+      sheet.rotation.set(0, i * 0.7 - 1, 0);
       sheet.position.set(0.45 + Math.cos(i * 2.1) * 0.25, 0.012 + i * 0.002, 0.15 + Math.sin(i * 2.1) * 0.25);
       caseG.add(sheet);
     }
