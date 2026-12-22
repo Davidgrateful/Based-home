@@ -268,6 +268,25 @@ export class Sfx {
     this.tone(1320, 0.5, 0.03, "sine", 1180, 0.04);
     this.tone(660, 0.6, 0.025, "sine", 640, 0.04);
   }
+  /** A flock lifting off at once: a clatter of wings. */
+  wings(n = 4) {
+    for (let i = 0; i < Math.min(8, n * 2); i++) this.noise(0.09 + Math.random() * 0.06, 700 + Math.random() * 900, 0.9, 0.07 + Math.random() * 0.05, "bandpass", i * 0.035 + Math.random() * 0.04);
+    this.noise(0.5, 400, 0.6, 0.05, "lowpass", 0.05);
+  }
+  /** A crow: hoarse, falling, twice. */
+  caw(k = 1) {
+    for (let i = 0; i < 2; i++) {
+      const at = i * 0.32;
+      this.tone(620 * k, 0.22, 0.035, "sawtooth", 470 * k, at);
+      this.noise(0.2, 1300 * k, 2.5, 0.05, "bandpass", at);
+    }
+  }
+  /** A tin can kicked or landing: a bright, short clank. */
+  tin(k = 1) {
+    this.tone(1900 + Math.random() * 500, 0.12, 0.03 * k, "triangle", 1600);
+    this.tone(3100 + Math.random() * 600, 0.08, 0.015 * k, "sine");
+    this.noise(0.05, 3500, 2, 0.05 * k, "bandpass");
+  }
   /** Pushing off: cloth and a short breath out. */
   jump(heavy = false) {
     this.noise(0.16, 1100, 0.6, 0.06, "bandpass");

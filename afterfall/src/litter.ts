@@ -178,7 +178,7 @@ export function buildLitter(scene: THREE.Object3D, ground: Ground, spots: Litter
   });
   // mud and standing water in the low ground; it catches the moon
   const muds: [number, number][] = [];
-  decals(mudTex(), 40, () => {
+  const mud = decals(mudTex(), 40, () => {
     const [x, z] = anywhere();
     if (ground(x, z) > ground(x + 6, z) + 0.3 && ground(x, z) > ground(x, z + 6) + 0.3) return null; // hollows only
     muds.push([x, z]);
@@ -213,4 +213,5 @@ export function buildLitter(scene: THREE.Object3D, ground: Ground, spots: Litter
   branches.castShadow = true;
   branches.receiveShadow = true;
   scene.add(branches);
+  return { mud };
 }

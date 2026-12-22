@@ -408,6 +408,7 @@ export class World {
   near!: NearField;
   /** the Old Camp's pond */
   pond?: ReturnType<typeof buildPond>;
+  litter?: ReturnType<typeof buildLitter>;
   /** The medevac jet itself (inside fallingPlane): lights, fans, window glow. */
   aircraft!: Aircraft;
   skyTear!: THREE.Mesh;
@@ -770,7 +771,7 @@ export class World {
     this.buildWatch();
     this.buildShed();
     this.buildMicroStories();
-    buildLitter(this.scene, heightAt, {
+    this.litter = buildLitter(this.scene, heightAt, {
       trees: this.treeSpots.filter((t) => t.kind === 0),
       avoid: [
         { x: 0, z: 0, r: 6 }, { x: CAMP.x, z: CAMP.z, r: 6 }, { x: -14, z: 31, r: 14 }, { x: OLD_CAMP.x, z: OLD_CAMP.z, r: 9 },

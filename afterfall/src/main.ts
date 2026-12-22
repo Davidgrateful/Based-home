@@ -46,6 +46,9 @@ import type { Enemy } from "./enemies";
 import { heightAt } from "./world";
 import { Music } from "./music";
 import { PhotoMode } from "./photo";
+import { Reactive } from "./reactive";
+import { PUSH } from "./wind";
+import { CAMP, floorFx, OLD_CAMP, STATION, TRADE } from "./world";
 import { SEE_PLAYER } from "./flora";
 import { Weather } from "./weather";
 import * as S from "./script";
@@ -69,6 +72,7 @@ const wetness = () => (world.indoor ? 0 : Math.min(1, world.rain * 1.4));
 let stepN = 0;
 player.onStep = (speed) => {
   sfx.step(inPlane() ? "metal" : foot.kind, speed, wetness(), foot.depth);
+  if (!inPlane()) reactive.step(player.pos.x, player.pos.z, player.moveAngle, foot.kind, wetness());
   // kit knocking about at a run, every other stride
   if (speed > 6.5 && ++stepN % 2 === 0 && !inPlane()) sfx.gear(0.6 + (speed - 6.5) * 0.15, 0.03);
 };
@@ -160,6 +164,42 @@ sfx.hrtf = !LOW;
 const earFwd = new THREE.Vector3();
 const lockedOn = () => lock !== null;
 const photo = new PhotoMode(canvas);
+// ------------------------------------------------------------------ the world noticing
+const reactive = new Reactive(world.scene, heightAt, sfx, {
+  mud: world.litter?.mud,
+  tins: [
+    { x: CAMP.x + 3, z: CAMP.z - 2, n: 3 },
+    { x: OLD_CAMP.x - 2, z: OLD_CAMP.z + 3, n: 4 },
+    { x: STATION.x + 5, z: STATION.z - 4, n: 4 },
+    { x: TRADE.x - 3, z: TRADE.z + 2, n: 3 },
+  ],
+});
+const reactLast = new THREE.Vector3();
+const reactMovers: { pos: THREE.Vector3; vx: number; vz: number }[] = [];
+function reactUpdate(dt: number, t: number, fight: boolean) {
+  const out = state.exited && state.mode !== "title";
+  const vx = dt > 0 ? (player.pos.x - reactLast.x) / dt : 0;
+  const vz = dt > 0 ? (player.pos.z - reactLast.z) / dt : 0;
+  reactLast.copy(player.pos);
+  // plants part around your legs as you walk through
+  PUSH.value.set(player.pos.x, player.pos.y, player.pos.z, out && !player.airborne ? Math.min(1, 0.25 + player.spd / 4) : 0);
+  reactMovers.length = 0;
+  if (out && !player.airborne) reactMovers.push({ pos: player.pos, vx, vz });
+  for (const e of enemies.list) if (e.alive && e.model.root.visible) reactMovers.push({ pos: e.pos, vx: Math.sin(e.yaw) * 3, vz: Math.cos(e.yaw) * 3 });
+  reactive.update(dt, t, {
+    me: player.pos,
+    speed: out ? player.spd : 0,
+    heading: player.moveAngle,
+    day: out && world.daylight > 0.45 && world.rain < 0.4,
+    rain: out ? world.rain : 0,
+    fight: out && fight,
+    open: (x, z) => {
+      const f = floorFx(x, z);
+      return f.dirt > 0.3 && regionAt(x, z)?.id !== "blackwood";
+    },
+    movers: reactMovers,
+  });
+}
 function togglePhoto() {
   if (photo.active) photo.exit(camera);
   else if (state.mode !== "title" && !cine.active && !state.dead) {
@@ -755,6 +795,7 @@ function tick(now?: number) {
       if (d < 10 && (e.state !== "chase" || !e.stalk || e.committed)) fight = Math.max(fight, d < 5 ? 1 : 0.75);
     }
     music.update(dt, tension, fight, cine.active || !state.exited);
+    reactUpdate(dt, t, fight > 0.7);
   } else music.update(dt, 0, 0, true);
   // the ears go where the camera is; rooms ring, the forest doesn't
   camera.getWorldDirection(earFwd);
@@ -814,6 +855,9 @@ tick();
   },
   state,
   player,
+  get reactive() {
+    return reactive;
+  },
   get underfoot() {
     return foot;
   },

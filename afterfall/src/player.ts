@@ -134,7 +134,7 @@ export class Player {
   /** current ground speed along the heading (m/s) */
   spd = 0;
   private lastSpd = 0;
-  private moveAngle = 0;
+  moveAngle = 0;
   private winded = 0;
   private lean = 0;
   private bodyPitch = 0;
