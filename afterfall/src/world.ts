@@ -238,6 +238,8 @@ export interface Circle {
   x: number;
   z: number;
   r: number;
+  /** low things (logs, stumps): how tall; you can vault or jump over them */
+  h?: number;
 }
 
 function rng(seed: number) {
@@ -1845,12 +1847,12 @@ export class World {
       const y = heightAt(x, z);
       if (i++ % 2 === 0 && stumps.length < 46) {
         stumps.push({ x, y: y - 0.05, z, s: 0.9 + r2() * 0.8, rx: 0, ry: r2() * 6.28, rz: 0 });
-        this.colliders.push({ x, z, r: 0.45 });
+        this.colliders.push({ x, z, r: 0.45, h: 0.6 });
       } else if (logs.length < 30) {
         const yaw = r2() * 6.28;
         const len = 3 + r2() * 3;
         logs.push({ x, y: y - 0.08, z, s: len, rx: 0, ry: yaw, rz: (r2() - 0.5) * 0.08 });
-        for (const k of [-0.3, 0, 0.3]) this.colliders.push({ x: x + Math.cos(yaw) * len * k, z: z - Math.sin(yaw) * len * k, r: 0.35 });
+        for (const k of [-0.3, 0, 0.3]) this.colliders.push({ x: x + Math.cos(yaw) * len * k, z: z - Math.sin(yaw) * len * k, r: 0.35, h: 0.5 });
       }
     }
     const dryP = (l: Placed[]) => l.filter((p) => dry(p.x, p.z));

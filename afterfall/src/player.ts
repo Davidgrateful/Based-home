@@ -73,6 +73,7 @@ export class Input {
 
 export interface Bounds {
   groundAt(x: number, z: number): number;
+  lowAhead?(p: THREE.Vector3, dirX: number, dirZ: number): { h?: number } | null;
   constrain(p: THREE.Vector3, r: number): void;
 }
 
@@ -149,6 +150,9 @@ export class Player {
   private idleLook = 0;
   onLand?: (impact: number) => void;
   onJump?: () => void;
+  onVault?: () => void;
+  private vaultT = 0;
+  private grade = 0;
   /** a skid on a hard reversal or stop at speed (k 0..1) */
   onSkid?: (k: number) => void;
   /** speed multiplier from what's underfoot: water, brush (set from outside each frame) */
@@ -258,6 +262,8 @@ export class Player {
     const ax = this.pos.x + Math.sin(this.moveAngle) * 0.8;
     const az = this.pos.z + Math.cos(this.moveAngle) * 0.8;
     const grade = this.airborne ? 0 : (bounds.groundAt(ax, az) - bounds.groundAt(this.pos.x, this.pos.z)) / 0.8;
+    this.grade += (grade - this.grade) * Math.min(1, dt * 5);
+    this.vaultT = Math.max(0, this.vaultT - dt);
     this.slopeMul += ((grade > 0 ? 1 - Math.min(0.35, grade * 0.9) : 1 + Math.min(0.08, -grade * 0.3)) - this.slopeMul) * Math.min(1, dt * 6);
     this.skidCd = Math.max(0, this.skidCd - dt);
     const sprint = moving && (input.down("ShiftLeft") || input.down("ShiftRight") || stick > 0.93) && this.stamina > 1 && !this.firstPerson;
@@ -345,7 +351,18 @@ export class Player {
 
     // jump + gravity
     const ground = bounds.groundAt(this.pos.x, this.pos.z);
-    if (!this.frozen && !this.firstPerson && input.tap("Space") && !this.airborne) {
+    // a log or stump in the way at a run: vault it (or press jump at it at any pace)
+    const low = !this.airborne && !this.frozen && !this.firstPerson && this.dashT === 0 && (this.spd > 5.6 || input.tap("Space")) && moving
+      ? bounds.lowAhead?.(this.pos, Math.sin(this.moveAngle), Math.cos(this.moveAngle))
+      : null;
+    if (low) {
+      this.vy = 4.6 + (low.h ?? 0.5) * 2.2;
+      this.airborne = true;
+      this.vaultT = 0.5;
+      this.spd = Math.max(this.spd, 4.5);
+      if (this.model instanceof Person) void this.model.play("jumpStart", 3.2);
+      this.onVault?.();
+    } else if (!this.frozen && !this.firstPerson && input.tap("Space") && !this.airborne) {
       this.vy = 7.5 * (1 - Math.min(0.55, this.wade * 0.7)); // water to the thigh holds you down
       this.airborne = true;
       this.onJump?.();
@@ -417,14 +434,16 @@ export class Player {
     const turnRate = angleDiff(prevFacing, this.facing) / Math.max(dt, 1e-4);
     const leanTo = THREE.MathUtils.clamp(-turnRate * this.spd * 0.016, -0.2, 0.2);
     this.lean += (leanTo - this.lean) * Math.min(1, dt * 7);
-    const pitchTo = THREE.MathUtils.clamp(accelNow * 0.012, -0.09, 0.07) + (this.spd / 8.6) * 0.05;
+    // lean into a climb, sit back going down; pitch forward over a vault
+    const pitchTo = THREE.MathUtils.clamp(accelNow * 0.012, -0.09, 0.07) + (this.spd / 8.6) * 0.05 + THREE.MathUtils.clamp(this.grade * 0.22, -0.08, 0.14) + (this.vaultT > 0 ? 0.3 * Math.sin((this.vaultT / 0.5) * Math.PI) : 0);
     this.bodyPitch += (pitchTo - this.bodyPitch) * Math.min(1, dt * 5);
     const sw = Math.sin(this.walk) * Math.min(1, stride / 4) * 0.8;
     if (m instanceof Person) {
       // real clips, blended by speed; the lean and the landing are added on top
       m.locomote(dt, this.airborne || this.frozen ? 0 : stride, { combat: this.hasAxe, airborne: this.airborne && this.pos.y - ground > 0.25 });
       m.body.rotation.set(this.firstPerson ? 0 : this.bodyPitch, 0, this.firstPerson ? 0 : this.lean);
-      m.body.position.y = 0.95 - this.landDip * 0.09;
+      // on a slope the downhill foot reaches further: settle the hips a little
+      m.body.position.y = 0.95 - this.landDip * 0.09 - Math.min(0.07, Math.abs(this.grade) * 0.09);
     } else {
     m.legL.rotation.x = this.airborne ? -0.5 : sw;
     m.legR.rotation.x = this.airborne ? 0.3 : -sw;

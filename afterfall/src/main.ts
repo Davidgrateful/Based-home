@@ -69,6 +69,11 @@ player.onStep = (speed) => {
   if (speed > 6.5 && ++stepN % 2 === 0 && !inPlane()) sfx.gear(0.6 + (speed - 6.5) * 0.15, 0.03);
 };
 player.onJump = () => sfx.jump(player.wade > 0.2);
+// a hand on the bark, boots over: the push and the scuff
+player.onVault = () => {
+  sfx.jump(true);
+  sfx.step("wood", 3);
+};
 player.onSkid = (k) => sfx.skid(inPlane() ? "metal" : foot.kind, k, wetness());
 voice.onSpeaking = (on) => sfx.duck(on);
 voice.onLine = (id, radio) => {
@@ -768,6 +773,8 @@ tick();
   get underfoot() {
     return foot;
   },
+  bounds,
+  input,
   enemies,
   world,
   save,

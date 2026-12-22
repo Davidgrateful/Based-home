@@ -102,6 +102,20 @@ export const state = {
 // ------------------------------------------------------------------ bounds
 const AMB_IN = { minX: -0.15, maxX: 0.6, minZ: -2.9, maxZ: 2.95 };
 export const bounds = {
+  /** A low obstacle (log, stump) just ahead of `p` along `dir`, if there is one. */
+  lowAhead(p: THREE.Vector3, dirX: number, dirZ: number) {
+    if (!state.exited) return null;
+    for (const c of world.colliders) {
+      if (c.h === undefined) continue;
+      const dx = c.x - p.x;
+      const dz = c.z - p.z;
+      const along = dx * dirX + dz * dirZ;
+      if (along < 0.2 || along > c.r + 1.1) continue;
+      if (Math.abs(dx * dirZ - dz * dirX) > c.r + 0.25) continue;
+      return c;
+    }
+    return null;
+  },
   groundAt(x: number, z: number) {
     if (x > AMBULANCE.minX && x < AMBULANCE.maxX && z > AMBULANCE.minZ && z < AMBULANCE.maxZ) return 0.36;
     return heightAt(x, z);
@@ -114,7 +128,9 @@ export const bounds = {
       p.z = THREE.MathUtils.clamp(p.z, AMB_IN.minZ, doorway ? 8 : AMB_IN.maxZ);
       return;
     }
+    const lift = p.y - heightAt(p.x, p.z);
     for (const c of world.colliders) {
+      if (c.h !== undefined && lift > c.h * 0.6) continue; // up and over it
       const dx = p.x - c.x;
       const dz = p.z - c.z;
       const d = Math.hypot(dx, dz);
