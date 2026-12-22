@@ -1,4 +1,5 @@
 // Procedural sound effects with WebAudio — no audio files to ship.
+import type { Footing } from "./footing";
 
 /** How far the world's sound drops under a line of dialogue. */
 const DUCK = 0.42;
@@ -129,14 +130,132 @@ export class Sfx {
   beep() { this.tone(1000, 0.08, 0.15, "square"); }
   /** One footfall: dirt and needles outdoors, a hollow knock on the ambulance floor. */
   footstep(speed: number, metal = false) {
+    this.step(metal ? "metal" : "dirt", speed);
+  }
+  /**
+   * One footfall on a given surface. `speed` is the stride (≈2 walk … 9 sprint);
+   * `wet` 0..1 adds the squelch of rain-soaked ground; `depth` is water over the boot (m).
+   */
+  step(kind: Footing, speed: number, wet = 0, depth = 0, pan = 0) {
     const g = Math.min(1, 0.55 + speed * 0.07);
-    if (metal) {
-      this.tone(95 + Math.random() * 20, 0.07, 0.07 * g, "triangle", 60);
-      this.noise(0.05, 1400, 1.2, 0.03 * g, "bandpass");
+    const r = Math.random;
+    switch (kind) {
+      case "metal":
+        this.tone(95 + r() * 20, 0.07, 0.07 * g, "triangle", 60);
+        this.noise(0.05, 1400, 1.2, 0.03 * g, "bandpass", 0, pan);
+        return;
+      case "wood":
+        // a board that gives a little: hollow knock, then a creak if you're heavy on it
+        this.tone(150 + r() * 40, 0.12, 0.09 * g, "triangle", 95);
+        this.noise(0.08, 620 + r() * 120, 4, 0.06 * g, "bandpass", 0, pan);
+        if (r() < 0.25) this.tone(380 + r() * 120, 0.18, 0.012 * g, "sawtooth", 300, 0.04);
+        return;
+      case "rock":
+        // boot on stone: a hard tap and loose grit scattering
+        this.noise(0.035, 1800 + r() * 600, 1.4, 0.07 * g, "bandpass", 0, pan);
+        this.noise(0.07, 4200, 0.9, 0.03 * g, "highpass", 0.012, pan);
+        this.tone(110 + r() * 30, 0.05, 0.04 * g, "sine", 70);
+        break;
+      case "needles":
+        // the Blackwood floor: dry needles and twigs crackling under the weight
+        this.noise(0.1 + r() * 0.03, 380 + r() * 140, 0.8, 0.075 * g, "lowpass", 0, pan);
+        for (let i = 0; i < 3; i++) this.noise(0.018, 2400 + r() * 2600, 3, (0.03 + r() * 0.03) * g, "bandpass", 0.01 + r() * 0.07, pan);
+        if (r() < 0.12 * g) this.twig(0.12 * g);
+        break;
+      case "ash":
+        // burnt ground: muffled, powdery, almost no grit
+        this.noise(0.14, 240 + r() * 80, 0.7, 0.08 * g, "lowpass", 0, pan);
+        this.noise(0.12, 1600, 0.5, 0.012 * g, "bandpass", 0.02, pan);
+        break;
+      case "shallow":
+        // ankle-deep: a slap of water and droplets falling back
+        this.noise(0.16, 900 + r() * 400, 0.8, 0.11 * g, "bandpass", 0, pan);
+        this.noise(0.22, 3800, 0.7, 0.035 * g, "highpass", 0.05, pan);
+        this.tone(420 + r() * 200, 0.05, 0.012, "sine", 900, 0.06);
+        return;
+      case "water": {
+        // wading: the leg pushing through, a heavier, slower surge
+        const d = Math.min(1, depth / 0.9);
+        this.noise(0.35 + d * 0.2, 520 + r() * 160, 0.6, (0.09 + d * 0.05) * g, "lowpass", 0, pan);
+        this.noise(0.28, 1400 + r() * 500, 0.9, 0.05 * g, "bandpass", 0.08, pan);
+        this.noise(0.2, 4200, 0.6, 0.02 * g, "highpass", 0.18, pan);
+        return;
+      }
+      default:
+        // dirt and grass
+        this.noise(0.09 + r() * 0.03, 320 + r() * 160, 0.8, 0.09 * g, "lowpass", 0, pan);
+        this.noise(0.05, 2200 + r() * 1200, 1.5, 0.025 * g, "bandpass", 0.015, pan);
+    }
+    if (wet > 0.05) {
+      // mud: a short suck as the boot pulls free
+      this.noise(0.09, 520 + r() * 200, 3, 0.05 * wet * g, "bandpass", 0.07, pan);
+      this.tone(240 + r() * 60, 0.06, 0.01 * wet, "sine", 120, 0.08);
+    }
+  }
+  /** Pushing off: cloth and a short breath out. */
+  jump(heavy = false) {
+    this.noise(0.16, 1100, 0.6, 0.06, "bandpass");
+    this.noise(0.22, 650, 1.1, heavy ? 0.05 : 0.03, "bandpass", 0.02); // the breath
+  }
+  /** Touchdown: weight into the ground, gear settling a beat later. */
+  land(kind: Footing, impact: number, wet = 0, depth = 0) {
+    const k = 0.4 + impact;
+    if (kind === "water" || kind === "shallow") {
+      this.noise(0.5, 700, 0.5, 0.16 * k, "lowpass");
+      this.noise(0.45, 2600, 0.6, 0.07 * k, "bandpass", 0.04);
+      this.noise(0.6, 5200, 0.6, 0.025 * k, "highpass", 0.15);
       return;
     }
-    this.noise(0.09 + Math.random() * 0.03, 320 + Math.random() * 160, 0.8, 0.09 * g, "lowpass");
-    this.noise(0.05, 2200 + Math.random() * 1200, 1.5, 0.025 * g, "bandpass", 0.015); // needles, grit
+    this.step(kind, 6 + impact * 5, wet, depth);
+    this.tone(70, 0.14, 0.12 * impact, "sine", 40);
+    this.noise(0.16, 260, 0.7, 0.12 * impact, "lowpass");
+    if (impact > 0.3) this.gear(0.6 * impact, 0.06);
+  }
+  /** Boots skidding on a hard stop or reversal at speed. */
+  skid(kind: Footing, k = 1, wet = 0) {
+    if (kind === "water" || kind === "shallow") {
+      this.noise(0.4, 1100, 0.5, 0.08 * k, "bandpass");
+      return;
+    }
+    const hard = kind === "rock" || kind === "wood" || kind === "metal";
+    this.noise(0.28, hard ? 2400 : 900, 0.6, (hard ? 0.05 : 0.08) * k, "bandpass");
+    this.noise(0.24, 3800, 0.6, 0.025 * k, "highpass", 0.03);
+    if (wet > 0.1) this.noise(0.2, 500, 2, 0.05 * wet * k, "bandpass", 0.05);
+  }
+  /** Shouldering through a bush: leaves dragging past the jacket. */
+  brush(k = 1, pan = 0) {
+    for (let i = 0; i < 4; i++) this.noise(0.08 + Math.random() * 0.08, 2600 + Math.random() * 2400, 0.9, (0.02 + Math.random() * 0.02) * k, "bandpass", i * 0.045 + Math.random() * 0.03, pan);
+    this.noise(0.3, 900, 0.6, 0.018 * k, "bandpass", 0, pan);
+  }
+  /** Kit on the back knocking about at a run: buckles, a bottle, a strap. */
+  gear(k = 1, when = 0) {
+    for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) {
+      const at = when + Math.random() * 0.08;
+      this.noise(0.02, 3200 + Math.random() * 2000, 4, 0.018 * k, "bandpass", at);
+      if (Math.random() < 0.4) this.tone(1200 + Math.random() * 900, 0.04, 0.004 * k, "triangle", undefined, at);
+    }
+  }
+  /** One laboured breath, in then out (`k` 0..1 = how hard). */
+  pant(k = 1) {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || !this.noiseBuf) return;
+    const t0 = ctx.currentTime;
+    for (const [start, len, freq, peak] of [[0, 0.32, 760, 0.05], [0.4, 0.45, 520, 0.07]] as const) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const f = ctx.createBiquadFilter();
+      f.type = "bandpass";
+      f.frequency.value = freq * (0.9 + Math.random() * 0.2);
+      f.Q.value = 1.1;
+      const g = ctx.createGain();
+      const t = t0 + start;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak * k + 0.0002, t + len * 0.3);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      src.connect(f).connect(g).connect(this.master);
+      src.start(t, Math.random());
+      src.stop(t + len + 0.05);
+    }
   }
   /** A carrier on the radio: two short pips, then nothing (Chapter II's signal). */
   signal(gain = 0.1, pitch = 1) {

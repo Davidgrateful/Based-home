@@ -14,9 +14,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { fetchModel } from "./assets";
 
 const DIR = "./world/";
-const TOUCH = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
-const params = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
-const LOW = params.has("low") || (TOUCH && !params.has("high"));
+import { Q_HIGH as HIGH, Q_LOW as LOW } from "./quality";
 
 export interface Placed {
   x: number;
@@ -207,14 +205,33 @@ export class NearField {
   private cell = { x: 1e9, z: 1e9 };
   private ground: (x: number, z: number) => number;
   private floor: (x: number, z: number) => FloorInfo;
-  private readonly R = LOW ? 14 : 26;
+  private readonly R = LOW ? 14 : HIGH ? 34 : 26;
   private readonly C = 3; // cell size (m)
+  /** what's growing in the near field, for the player to push through: x, z, radius, kind (0 leafy, 1 dead branches) */
+  private bush: number[] = [];
+
+  /** How deep into undergrowth a point is: 0 clear … 1 in the middle of a bush. */
+  bushAt(x: number, z: number) {
+    let leafy = 0;
+    let branch = 0;
+    const b = this.bush;
+    for (let i = 0; i < b.length; i += 4) {
+      const dx = x - b[i];
+      const dz = z - b[i + 1];
+      const r = b[i + 2];
+      if (dx * dx + dz * dz >= r * r) continue;
+      const k = 1 - Math.sqrt(dx * dx + dz * dz) / r;
+      if (b[i + 3] === 1) branch = Math.max(branch, k);
+      else leafy = Math.max(leafy, k);
+    }
+    return { leafy, branch };
+  }
 
   constructor(ground: (x: number, z: number) => number, floor: (x: number, z: number) => FloorInfo) {
     this.ground = ground;
     this.floor = floor;
     const cells = Math.ceil(((Math.PI * this.R * this.R) / (this.C * this.C)) * 1.3);
-    const perCell = LOW ? 6 : 12;
+    const perCell = LOW ? 6 : HIGH ? 16 : 12;
     const mat = swaying(new THREE.MeshLambertMaterial({ color: 0x46543a, vertexColors: true, side: THREE.DoubleSide }), 0.12);
     this.grass = new THREE.InstancedMesh(grassClump(), mat, cells * perCell);
     this.grass.count = 0;
@@ -240,7 +257,7 @@ export class NearField {
       .catch((e) => console.error("ferns failed to load", e));
     // the undergrowth: bushes, nettles and dead branches (fewer on phones)
     for (const u of UNDER) {
-      const max = Math.ceil(cells * Math.max(u.light, u.dark) * (LOW ? 0.5 : 1)) + 4;
+      const max = Math.ceil(cells * Math.max(u.light, u.dark) * (LOW ? 0.5 : HIGH ? 1.3 : 1)) + 4;
       void pieces(u.file)
         .then((ps) => {
           const set: THREE.InstancedMesh[] = [];
@@ -275,8 +292,9 @@ export class NearField {
     const up = new THREE.Vector3(0, 1, 0);
     const v = new THREE.Vector3();
     const s = new THREE.Vector3();
-    const perCell = LOW ? 6 : 12;
+    const perCell = LOW ? 6 : HIGH ? 16 : 12;
     let gi = 0;
+    this.bush.length = 0;
     const fi = this.ferns.map(() => 0);
     const uc = new Map<Under, number>();
     const gMax = this.grass.instanceMatrix.count;
@@ -306,12 +324,15 @@ export class NearField {
           const sc = 0.9 + hash(ix, iz, 113) * 0.9;
           m.compose(v.set(x, this.ground(x, z) - 0.05, z), q, s.setScalar(sc));
           const im = this.ferns[which];
-          if (fi[which] < im.instanceMatrix.count) im.setMatrixAt(fi[which]++, m);
+          if (fi[which] < im.instanceMatrix.count) {
+            im.setMatrixAt(fi[which]++, m);
+            this.bush.push(x, z, 0.45 * sc, 0);
+          }
         }
         let salt = 200;
         if (f.wild !== false) for (const [u, set] of this.under) {
           salt += 17;
-          const want = (f.dark ? u.dark : u.light) * (LOW ? 0.5 : 1) * Math.min(1, 0.4 + f.grow);
+          const want = (f.dark ? u.dark : u.light) * (LOW ? 0.5 : HIGH ? 1.3 : 1) * Math.min(1, 0.4 + f.grow);
           if (hash(ix, iz, salt) >= want) continue;
           const x = x0 + hash(ix, iz, salt + 1) * this.C;
           const z = z0 + hash(ix, iz, salt + 2) * this.C;
@@ -322,6 +343,8 @@ export class NearField {
           if (c < set[0].instanceMatrix.count) {
             for (const im of set) im.setMatrixAt(c, m);
             uc.set(u, c + 1);
+            const branches = u.file.startsWith("dry-branches");
+            this.bush.push(x, z, (branches ? 0.5 : u.file.startsWith("nettle") ? 0.3 : 0.42) * sc, branches ? 1 : 0);
           }
         }
       }

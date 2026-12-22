@@ -29,6 +29,7 @@ import {
   token,
   voice,
   world,
+  adaptResolution,
 } from "./ctx";
 import { echoProgress } from "./echo";
 import { night, nightDebug, nightOnDeath, nightTarget, nightUpdate, renderShop, startLongNight } from "./night";
@@ -38,6 +39,7 @@ import { net, randomRoom } from "./net";
 import { LINKS } from "./token";
 import { initMap, mapUpdate } from "./map";
 import { regionAt, regionsUpdate } from "./regions";
+import { footingAt, type Underfoot } from "./footing";
 import { SEE_PLAYER } from "./flora";
 import { Weather } from "./weather";
 import * as S from "./script";
@@ -54,7 +56,18 @@ import { tradingPost } from "./trade";
 import { countKill } from "./progress";
 
 // ------------------------------------------------------------------ hooks
-player.onStep = (speed) => sfx.footstep(speed, !state.exited && state.mode === "story");
+// what's underfoot drives the footsteps, and how the ground holds you back
+let foot: Underfoot = { kind: "dirt", depth: 0 };
+const inPlane = () => !state.exited && state.mode === "story";
+const wetness = () => (world.indoor ? 0 : Math.min(1, world.rain * 1.4));
+let stepN = 0;
+player.onStep = (speed) => {
+  sfx.step(inPlane() ? "metal" : foot.kind, speed, wetness(), foot.depth);
+  // kit knocking about at a run, every other stride
+  if (speed > 6.5 && ++stepN % 2 === 0 && !inPlane()) sfx.gear(0.6 + (speed - 6.5) * 0.15, 0.03);
+};
+player.onJump = () => sfx.jump(player.wade > 0.2);
+player.onSkid = (k) => sfx.skid(inPlane() ? "metal" : foot.kind, k, wetness());
 voice.onSpeaking = (on) => sfx.duck(on);
 voice.onLine = (id, radio) => {
   if (radio) sfx.beep();
@@ -66,7 +79,7 @@ player.onSwing = () => sfx.swing();
 player.onDash = () => sfx.dash();
 player.onLand = (impact) => {
   // boots hitting the ground: one heavier step, scaled by the drop
-  sfx.footstep(4 + impact * 6, !state.exited && state.mode === "story");
+  sfx.land(inPlane() ? "metal" : foot.kind, impact, wetness(), foot.depth);
   if (impact > 0.5) player.shake = Math.max(player.shake, impact * 0.12);
 };
 player.onHurt = () => {
@@ -481,9 +494,67 @@ const timer = new THREE.Timer();
 let healCd = 0;
 let wasDead = false;
 
+// ------------------------------------------------------------------ the body
+// water and brush slow you; brushing a bush rustles; branches snap; a hard run leaves
+// you breathing it off; low health brings the heartbeat up.
+let brushIn = 0;
+let brushCd = 0;
+let snapCd = 0;
+let breathT = 0;
+let beatT = 0;
+let wasDeep = false;
+const BRUSH_STEP = 0.45;
+function bodyFeel(dt: number) {
+  const p = player.pos;
+  const out = !inPlane() && state.mode !== "title";
+  foot = out ? footingAt(p.x, p.z, p.y, regionAt(p.x, p.z)?.id ?? null) : { kind: "metal", depth: 0 };
+  const depth = player.airborne ? 0 : foot.depth;
+  player.wade = depth;
+  let mul = 1 - Math.min(0.55, depth * 0.62);
+  // pushing through the undergrowth
+  const b = out && !player.airborne ? (world.near?.bushAt(p.x, p.z) ?? { leafy: 0, branch: 0 }) : { leafy: 0, branch: 0 };
+  const thick = Math.max(b.leafy, b.branch * 0.7);
+  mul *= 1 - thick * 0.22;
+  player.groundMul = mul;
+  const moving = player.spd > 0.6;
+  brushCd -= dt;
+  snapCd -= dt;
+  if (thick > 0.05 && moving) {
+    brushIn += dt * player.spd;
+    if (brushIn > BRUSH_STEP || brushCd < -0.5) {
+      brushIn = 0;
+      brushCd = 0;
+      if (b.leafy > 0.05) sfx.brush(Math.min(1.2, 0.4 + b.leafy + player.spd / 10));
+    }
+    if (b.branch > 0.15 && snapCd <= 0) {
+      sfx.twig(0.18 + Math.min(0.3, player.spd / 30));
+      snapCd = 0.5 + Math.random() * 0.6;
+    }
+  }
+  // stepping into deep water: one surge
+  const deep = depth > 0.35;
+  if (deep && !wasDeep && moving) sfx.land("water", 0.3);
+  wasDeep = deep;
+  // breathing it off after a hard run
+  const spent = 1 - player.stamina / player.maxStamina;
+  breathT -= dt;
+  if (out && spent > 0.45 && player.spd < 6 && breathT <= 0) {
+    sfx.pant(Math.min(1, (spent - 0.35) * 1.6));
+    breathT = 1.1 - spent * 0.35;
+  }
+  // low health: the pulse in your ears
+  beatT -= dt;
+  const hurt = 1 - player.hp / player.maxHp;
+  if (hurt > 0.65 && !state.dead && beatT <= 0) {
+    sfx.heartbeat(0.18 + (hurt - 0.65) * 0.9);
+    beatT = 1.05 - (hurt - 0.65) * 1.1;
+  }
+}
+
 function tick(now?: number) {
   requestAnimationFrame(tick);
   timer.update(now);
+  adaptResolution(timer.getDelta());
   let dt = Math.min(timer.getDelta(), 1 / 20);
   if (state.hitStop > 0) {
     state.hitStop -= dt;
@@ -509,7 +580,10 @@ function tick(now?: number) {
     }
     wasDead = state.dead;
     player.danger = enemies.list.some((e) => e.alive && e.kind !== "thing" && e.model.root.visible && e.pos.distanceTo(player.pos) < 14);
-    if (!state.dead && !state.paused) player.update(dt, input, bounds, camera);
+    if (!state.dead && !state.paused) {
+      bodyFeel(dt);
+      player.update(dt, input, bounds, camera);
+    }
     else if (state.dead) camera.position.y += (player.pos.y + 0.6 - camera.position.y) * dt;
     if (running) {
       healCd -= dt;
@@ -608,6 +682,9 @@ tick();
   },
   state,
   player,
+  get underfoot() {
+    return foot;
+  },
   enemies,
   world,
   save,

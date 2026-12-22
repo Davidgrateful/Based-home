@@ -16,6 +16,7 @@ import { Fire, updateFires } from "./fire";
 import { buildLitter } from "./litter";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import barkUrl from "ez-tree-assets/bark/oak_color_1k.jpg";
+import { Q_HIGH } from "./quality";
 
 /** A few small glowing mushrooms: pale stems, caps that give off light. */
 function mushroomCluster() {
@@ -696,14 +697,14 @@ export class World {
     this.sun = new THREE.DirectionalLight(0xc9d2e6, 1.5);
     this.sun.position.set(-40, 80, 60);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.setScalar(Q_HIGH ? 4096 : 2048);
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -45;
     sc.right = sc.top = 45;
     sc.near = 1;
     sc.far = 220;
     this.sun.shadow.bias = -0.0005;
-    this.sun.shadow.radius = 2.5; // soft edges: leaf shadows blur the way real ones do
+    this.sun.shadow.radius = Q_HIGH ? 3 : 2.5; // soft edges: leaf shadows blur the way real ones do
     this.sun.shadow.camera.layers.enable(SHADOW_LAYER);
     scene.add(this.sun, this.sun.target);
 

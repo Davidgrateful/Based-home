@@ -12,6 +12,7 @@ import { makePost } from "./post";
 import { persist, save } from "./save";
 export { persist };
 import type { Line } from "./script";
+import { Q_HIGH, Q_LOW } from "./quality";
 import { TokenLink } from "./token";
 import { Voice } from "./voice";
 import { AMBULANCE, BASIN_C, BASIN_R, heightAt, World, WORLD_RADIUS } from "./world";
@@ -23,11 +24,13 @@ const params = new URLSearchParams(location.search);
 export const TOUCH = params.has("touch") || matchMedia("(pointer: coarse)").matches;
 if (TOUCH) document.body.classList.add("touch");
 // `?low` = no shadows/bloom, lower resolution. Default on touch devices (`?high` overrides).
-export const LOW = params.has("low") || (TOUCH && !params.has("high"));
+export const LOW = Q_LOW;
+export const HIGH = Q_HIGH;
 
 export const canvas = $<HTMLCanvasElement>("game");
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, powerPreference: "high-performance" });
-renderer.setPixelRatio(TOUCH ? Math.min(devicePixelRatio, 1.25) : LOW ? Math.min(devicePixelRatio, 1) * 0.75 : Math.min(devicePixelRatio, 1.75));
+const MAX_PR = TOUCH ? Math.min(devicePixelRatio, 1.25) : LOW ? Math.min(devicePixelRatio, 1) * 0.75 : Math.min(devicePixelRatio, HIGH ? 2 : 1.75);
+renderer.setPixelRatio(MAX_PR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = !LOW;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -37,6 +40,25 @@ renderer.toneMappingExposure = 1.25;
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.05, 1400);
 export const post = makePost(renderer, scene, camera, LOW);
+/**
+ * Dynamic resolution (desktop): if the average frame stays slow, step the pixel ratio down;
+ * when there's headroom again, step back up. Phones keep their fixed low setting.
+ */
+let prNow = MAX_PR, slow = 0, fast = 0;
+export function adaptResolution(dt: number) {
+  if (LOW || dt > 0.25) return;
+  if (dt > 1 / 40) { slow += dt; fast = 0; } else if (dt < 1 / 70) { fast += dt; slow = 0; } else { slow = fast = 0; }
+  let want = prNow;
+  if (slow > 2.5) want = Math.max(0.75, prNow - 0.25);
+  else if (fast > 6) want = Math.min(MAX_PR, prNow + 0.25);
+  if (want !== prNow) {
+    prNow = want;
+    slow = fast = 0;
+    renderer.setPixelRatio(prNow);
+    renderer.setSize(innerWidth, innerHeight);
+    post.setSize(innerWidth, innerHeight);
+  }
+}
 addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight);
   post.setSize(innerWidth, innerHeight);
