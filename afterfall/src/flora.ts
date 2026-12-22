@@ -190,6 +190,7 @@ export class Forest {
   private spots: TreeSpot[];
   private refreshT = 0;
   private last = new THREE.Vector3(1e9, 0, 0);
+  private lastFwd = new THREE.Vector2(1, 0);
 
   constructor(spots: TreeSpot[]) {
     this.spots = spots;
@@ -248,12 +249,22 @@ export class Forest {
   }
 
   /** Re-split near and far trees around the camera; sway the leaves. */
-  update(dt: number, t: number, cam: THREE.Vector3) {
+  update(dt: number, t: number, cam: THREE.Vector3, look?: THREE.Vector3) {
     void t;
     this.refreshT -= dt;
-    if (this.refreshT > 0 && cam.distanceToSquared(this.last) < 16) return;
+    // which way you're looking, flat: trees well outside the view aren't drawn
+    // (their shadows still are). Turning more than ~20 degrees re-splits at once.
+    const fx = look ? look.x : 0;
+    const fz = look ? look.z : 0;
+    const fl = Math.hypot(fx, fz);
+    const hx = fl > 0.2 ? fx / fl : 0;
+    const hz = fl > 0.2 ? fz / fl : 0;
+    const turned = (hx || hz) && hx * this.lastFwd.x + hz * this.lastFwd.y < 0.94;
+    if (this.refreshT > 0 && cam.distanceToSquared(this.last) < 16 && !turned) return;
     this.refreshT = 0.35;
     this.last.copy(cam);
+    this.lastFwd.set(hx, hz);
+    const cone = hx || hz; // looking steeply up or down: draw all around
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const s = new THREE.Vector3();
@@ -263,20 +274,29 @@ export class Forest {
       const M = part.meshes;
       let nf = 0;
       let nl = 0;
+      let ns = 0;
       for (let j = 0; j < part.spots.length; j++) {
         const sp = this.spots[part.spots[j]];
         const d = Math.hypot(sp.x - cam.x, sp.z - cam.z);
         if (d > FAR) continue;
+        // outside a generous cone (about 75 degrees each side, wider up close
+        // for a crown's breadth) and not near enough to throw a shadow into view
+        const seen = !cone || d < 10 || ((sp.x - cam.x) * hx + (sp.z - cam.z) * hz) / d > 0.26 - 9 / d;
+        if (!seen && d >= NEAR) continue;
         q.setFromAxisAngle(up, sp.rot);
         m.compose(p.set(sp.x, sp.y - 0.15, sp.z), q, s.setScalar(sp.h));
+        if (d < NEAR) {
+          M.shB.setMatrixAt(ns, m);
+          M.shL.setMatrixAt(ns, m);
+          ns++;
+          if (!seen) continue;
+        }
         // colours are per spot: copy this spot's tint to the slot it lands in
         if (d < NEAR) {
           M.fullB.setMatrixAt(nf, m);
           M.fullL.setMatrixAt(nf, m);
           copyColor(M.fullB, j, nf);
           copyColor(M.fullL, j, nf);
-          M.shB.setMatrixAt(nf, m);
-          M.shL.setMatrixAt(nf, m);
           nf++;
         } else {
           M.lowB.setMatrixAt(nl, m);
@@ -286,7 +306,8 @@ export class Forest {
           nl++;
         }
       }
-      M.fullB.count = M.fullL.count = M.shB.count = M.shL.count = nf;
+      M.fullB.count = M.fullL.count = nf;
+      M.shB.count = M.shL.count = ns;
       M.lowB.count = M.lowL.count = nl;
       for (const x of Object.values(M)) {
         x.instanceMatrix.needsUpdate = true;

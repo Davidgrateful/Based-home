@@ -32,6 +32,7 @@ import {
   voice,
   world,
   adaptResolution,
+  renderer,
 } from "./ctx";
 import { echoProgress } from "./echo";
 import { night, nightDebug, nightOnDeath, nightTarget, nightUpdate, renderShop, startLongNight } from "./night";
@@ -47,6 +48,7 @@ import { heightAt } from "./world";
 import { Music } from "./music";
 import { PhotoMode } from "./photo";
 import { safeRooms } from "./saferooms";
+import { FarCull } from "./perf";
 import { caseOpen, caseUpdate, crafted, initCase, throwRattle } from "./inventory";
 import { Reactive } from "./reactive";
 import { PUSH } from "./wind";
@@ -166,6 +168,7 @@ sfx.hrtf = !LOW;
 const earFwd = new THREE.Vector3();
 const lockedOn = () => lock !== null;
 const photo = new PhotoMode(canvas);
+const farCull = new FarCull(world.scene, LOW);
 // ------------------------------------------------------------------ the world noticing
 const reactive = new Reactive(world.scene, heightAt, sfx, {
   mud: world.litter?.mud,
@@ -842,6 +845,7 @@ function tick(now?: number) {
     region: state.mode === "title" ? null : (regionAt(player.pos.x, player.pos.z)?.id ?? null),
     indoor: world.indoor,
   });
+  farCull.update(dt, camera.position);
   post.render();
   if (photo.wantShot) photo.capture();
   input.endFrame();
@@ -877,6 +881,8 @@ requestAnimationFrame(() =>
   caseTick: caseUpdate,
   throwRattle,
   safeRooms,
+  renderer,
+  farCull,
   get reactive() {
     return reactive;
   },

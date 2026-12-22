@@ -549,6 +549,7 @@ export class Person implements Humanoid {
   customEyes = false;
 
   constructor(o: Outfit) {
+    this.root.userData.noCull = true; // parts of one body never vanish separately
     this.outfit = o;
     live.add(this);
     this.body.position.y = 0.95;

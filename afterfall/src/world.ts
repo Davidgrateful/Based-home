@@ -16,7 +16,7 @@ import { Fire, updateFires } from "./fire";
 import { buildLitter } from "./litter";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import barkUrl from "ez-tree-assets/bark/oak_color_1k.jpg";
-import { Q_HIGH } from "./quality";
+import { Q_HIGH, Q_LOW } from "./quality";
 
 /** A few small glowing mushrooms: pale stems, caps that give off light. */
 function mushroomCluster() {
@@ -30,7 +30,7 @@ function mushroomCluster() {
   for (const [x, z, k] of spots) {
     const stem = new THREE.CylinderGeometry(0.008 * k, 0.012 * k, 0.09 * k, 6);
     stem.translate(x, 0.045 * k, z);
-    const cap = new THREE.SphereGeometry(0.03 * k, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+    const cap = new THREE.SphereGeometry(0.03 * k, 7, 3, 0, Math.PI * 2, 0, Math.PI / 2); // a few cm across: more segments only cost
     cap.scale(1, 0.55, 1);
     cap.translate(x, 0.09 * k, z);
     for (const [g, c] of [
@@ -348,6 +348,7 @@ export interface Pylon {
 export class World {
   scene: THREE.Scene;
   colliders: Circle[] = [];
+  private camFwd = new THREE.Vector3();
   cameraBlockers: THREE.Object3D[] = [];
   shards: Shard[] = [];
   pylons: Pylon[] = [];
@@ -1862,7 +1863,7 @@ export class World {
     this.pond = buildPond(this.scene, heightAt, SKY_LOW);
 
     // glowing ground flora
-    const F = 420;
+    const F = Q_LOW ? 260 : 420;
     const flora = new THREE.InstancedMesh(mushroomCluster(), new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }), F);
     for (let i = 0; i < F; i++) {
       const x = (rand() - 0.5) * 2 * WORLD_RADIUS;
@@ -2709,7 +2710,7 @@ export class World {
     this.tears = this.tears.filter((x) => x.life > 0);
 
     if (this.fallingPlane.visible) this.aircraft.update(dt, t);
-    if (camera) this.forest.update(dt, t, camera.position);
+    if (camera) this.forest.update(dt, t, camera.position, camera.getWorldDirection(this.camFwd));
     this.near.update(t, focus);
     // falling plane fire/smoke trail
     if (this.fallingPlane.visible && this.planeTrail) {

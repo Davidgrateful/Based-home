@@ -150,6 +150,7 @@ function core(s: BodySpec): Core {
   const mats = [skin, top, pants];
 
   const root = new THREE.Group();
+  root.userData.noCull = true; // a body: never culled piece by piece
   const body = new THREE.Group();
   body.position.y = 0.95;
   root.add(body);
@@ -700,6 +701,7 @@ export function buildThing(): Humanoid {
   const plate = mat(0x1b1d1c, { roughness: 0.45, metalness: 0.2 });
   const eyes = new THREE.MeshStandardMaterial({ color: 0x0b0d0b, emissive: 0xc8ffd8, emissiveIntensity: 2, roughness: 0.3 });
   const root = new THREE.Group();
+  root.userData.noCull = true; // a body: never culled piece by piece
   const body = new THREE.Group();
   body.position.y = 0.72;
   root.add(body);
