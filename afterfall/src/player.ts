@@ -23,6 +23,9 @@ export class Input {
   constructor(el: HTMLElement) {
     this.el = el;
     addEventListener("keydown", (e) => {
+      // typing into a field (your name, a message) isn't playing
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
       if (["Space", "Tab", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault();

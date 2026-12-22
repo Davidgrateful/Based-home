@@ -212,7 +212,7 @@ export function caseUpdate(dt: number) {
 export const caseOpen = () => open;
 
 export function toggleCase(on = !open) {
-  if (state.mode === "title" || (on && (state.dead || (state.paused && !open)))) return;
+  if (state.mode === "title" || (on && (state.dead || (state.paused && !open) || document.body.classList.contains("photo")))) return;
   if (on === open) return;
   open = on;
   combining = null;
@@ -256,6 +256,8 @@ export function initCase() {
     }
   });
   addEventListener("keydown", (e) => {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA") return; // typing a name or a message
     if (e.code === "KeyI" && !e.repeat) return toggleCase();
     if (!open) return;
     const list = items();
