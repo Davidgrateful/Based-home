@@ -563,3 +563,13 @@ body.echoing #game { animation: echo-slip 1.6s ease-out; }
 /* perfect dodge: the world goes cold and quiet for a beat */
 body.focus #game { filter: saturate(0.35) contrast(1.08); transition: filter 0.08s; }
 #game { transition: filter 0.4s; }
+
+/* photo mode: just the picture */
+body.photo #hud, body.photo #numbers, body.photo #lockon, body.photo #t-btns, body.photo #t-pause, body.photo #toast, body.photo #subtitle, body.photo #captions, body.photo #prompt { visibility: hidden !important; }
+#photo-ui { display: none; position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 30; gap: 14px; align-items: baseline;
+  padding: 8px 14px; background: rgba(8, 8, 8, 0.55); border: 1px solid rgba(232, 222, 205, 0.18); color: #e8decd; font: 12px/1.4 var(--sans, system-ui), sans-serif; letter-spacing: 0.04em; white-space: nowrap; }
+body.photo #photo-ui { display: flex; }
+#photo-ui b { text-transform: uppercase; letter-spacing: 0.18em; font-weight: 600; }
+#photo-ui em { font-style: normal; opacity: 0.55; }
+#photo-ui.snap { box-shadow: 0 0 0 100vmax rgba(255, 255, 255, 0.18); }
+@media (max-width: 720px) { #photo-ui em { display: none; } }

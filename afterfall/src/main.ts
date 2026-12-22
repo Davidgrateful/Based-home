@@ -18,6 +18,7 @@ import {
   fx,
   hud,
   hurtFlash,
+  canvas,
   input,
   LOW,
   player,
@@ -44,6 +45,7 @@ import { footingAt, type Underfoot } from "./footing";
 import type { Enemy } from "./enemies";
 import { heightAt } from "./world";
 import { Music } from "./music";
+import { PhotoMode } from "./photo";
 import { SEE_PLAYER } from "./flora";
 import { Weather } from "./weather";
 import * as S from "./script";
@@ -77,7 +79,10 @@ player.onVault = () => {
   sfx.step("wood", 3);
 };
 player.onSkid = (k) => sfx.skid(inPlane() ? "metal" : foot.kind, k, wetness());
-voice.onSpeaking = (on) => sfx.duck(on);
+voice.onSpeaking = (on) => {
+  sfx.duck(on);
+  player.talkCam = on;
+};
 voice.onLine = (id, radio) => {
   if (radio) sfx.beep();
   castLine(id);
@@ -154,6 +159,20 @@ const music = new Music(sfx);
 sfx.hrtf = !LOW;
 const earFwd = new THREE.Vector3();
 const lockedOn = () => lock !== null;
+const photo = new PhotoMode(canvas);
+function togglePhoto() {
+  if (photo.active) photo.exit(camera);
+  else if (state.mode !== "title" && !cine.active && !state.dead) {
+    photo.enter(camera, player.pos);
+    state.paused = false;
+    $("pause").classList.remove("show");
+  }
+}
+$("btn-photo").addEventListener("click", (e) => {
+  e.stopPropagation();
+  togglePhoto();
+  if (!TOUCH) input.lock();
+});
 // ------------------------------------------------------------------ lock-on
 let lock: Enemy | null = null;
 const lockEl = document.createElement("div");
@@ -187,6 +206,7 @@ function lockUpdate(dt: number) {
   if (active && input.tap("Tab")) lock = lock ? null : pickLock();
   if (lock && (!active || !lock.alive || Math.hypot(lock.pos.x - player.pos.x, lock.pos.z - player.pos.z) > 22)) lock = null;
   player.lockYaw = lock ? Math.atan2(lock.pos.x - player.pos.x, lock.pos.z - player.pos.z) : null;
+  player.camFocus = lock ? lock.pos : null;
   if (lock) {
     lockV.set(lock.pos.x, lock.pos.y + 1.3 * lock.scale, lock.pos.z).project(camera);
     lockEl.style.transform = `translate(${((lockV.x + 1) / 2) * innerWidth}px, ${((1 - lockV.y) / 2) * innerHeight}px)`;
@@ -425,6 +445,7 @@ initTouch(() => {
   $("pause").classList.add("show");
 });
 document.addEventListener("pointerlockchange", () => {
+  if (photo.active && !input.locked && !TOUCH) photo.exit(camera);
   if (tradingPost.open) return; // the post pauses the world itself; leaving it resumes
   const overlay = $("shop").classList.contains("show") || $("end").classList.contains("show");
   const playing = state.mode !== "title" && !cine.active && !overlay;
@@ -661,7 +682,10 @@ function tick(now?: number) {
   const simulate = state.mode !== "title" && !cine.active && (running || (net.active && state.mode === "night"));
   if (running) state.elapsed += dt;
 
-  if (state.mode === "title" && !cine.active) {
+  if (input.tap("KeyP") && (photo.active || !state.paused)) togglePhoto();
+  if (photo.active) {
+    photo.update(Math.min(timer.getDelta(), 0.1), input, camera, bounds.groundAt);
+  } else if (state.mode === "title" && !cine.active) {
     menuCamera(dt, t);
   } else if (cine.active) {
     cine.update(dt, camera);
@@ -769,6 +793,7 @@ function tick(now?: number) {
     indoor: world.indoor,
   });
   post.render();
+  if (photo.wantShot) photo.capture();
   input.endFrame();
 }
 

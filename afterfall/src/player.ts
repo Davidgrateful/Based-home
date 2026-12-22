@@ -159,6 +159,13 @@ export class Player {
   groundMul = 1;
   /** yaw toward a locked-on target (set from outside), or null */
   lockYaw: number | null = null;
+  /** a point the camera should keep in frame with you (the locked target), or null */
+  camFocus: THREE.Vector3 | null = null;
+  /** someone's talking: the camera leans in slowly, the lens narrows */
+  talkCam = false;
+  private talkK = 0;
+  private focusK = 0;
+  private focusAt = new THREE.Vector3();
   /** how deep you're wading (m) */
   wade = 0;
   private slopeMul = 1;
@@ -478,7 +485,11 @@ export class Player {
     this.tension += ((this.danger ? 1 : 0) - this.tension) * Math.min(1, dt * (this.danger ? 1.6 : 0.5));
     const sprintK = Math.min(1, Math.max(0, this.spd - 5.4) / 3.2);
     this.sprintCam += (sprintK - this.sprintCam) * Math.min(1, dt * 2.5);
-    const want = (this.touchCam ? 5.6 : 6.1) - this.tension * 1.5 + this.sprintCam * 0.6;
+    this.talkK += ((this.talkCam && this.spd < 2 ? 1 : 0) - this.talkK) * Math.min(1, dt * (this.talkCam ? 0.35 : 1.2));
+    this.focusK += ((this.camFocus ? 1 : 0) - this.focusK) * Math.min(1, dt * 3);
+    if (this.camFocus) this.focusAt.copy(this.camFocus);
+    // locked on: in tighter over the shoulder; talking: a slow push-in
+    const want = (this.touchCam ? 5.6 : 6.1) - this.tension * 1.5 + this.sprintCam * 0.6 - this.focusK * 1.1 - this.talkK * 1.2;
     this.camDist += ((this.firstPerson ? 0 : want) - this.camDist) * Math.min(1, dt * 2.2);
     const reach = Math.min(1, this.camDist / 5.2);
     // the pivot follows the head with a little lag; vertically more, so a jump
@@ -507,7 +518,7 @@ export class Player {
       Math.cos(this.yaw) * Math.cos(this.pitch),
     );
     const camRight = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
-    const side = reach * 0.62;
+    const side = reach * (0.62 + this.focusK * 0.28);
     let dist = this.camDist;
     if (this.cameraBlockers.length && dist > 0.5) {
       // what's between the head and where the camera wants to be
@@ -541,9 +552,12 @@ export class Player {
       camera.position.z += (Math.sin(t * 31.7 + 2.1) + Math.sin(t * 27.3) * 0.6) * tr * 0.35;
     }
     if (this.firstPerson && moving) camera.position.y += Math.sin(this.walk * 2) * 0.03;
-    camera.lookAt(head.clone().addScaledVector(dir, 10).addScaledVector(camRight, side));
+    const look = head.clone().addScaledVector(dir, 10).addScaledVector(camRight, side);
+    // keep the target in the frame with you: aim partway toward it, at its chest
+    if (this.focusK > 0.01) look.lerp(this.focusAt.clone().setY(this.focusAt.y + 1.1), 0.35 * this.focusK);
+    camera.lookAt(look);
     // the lens: a little wider at a full sprint and through a roll
-    const fov = 68 + this.sprintCam * 6 + (this.dashT > 0 ? 3 : 0) + (this.touchCam ? 4 : 0);
+    const fov = 68 + this.sprintCam * 6 + (this.dashT > 0 ? 3 : 0) + (this.touchCam ? 4 : 0) - this.talkK * 6 - this.focusK * 2;
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov += (fov - camera.fov) * Math.min(1, dt * 4);
       camera.updateProjectionMatrix();
