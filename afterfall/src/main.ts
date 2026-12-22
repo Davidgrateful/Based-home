@@ -46,6 +46,8 @@ import type { Enemy } from "./enemies";
 import { heightAt } from "./world";
 import { Music } from "./music";
 import { PhotoMode } from "./photo";
+import { safeRooms } from "./saferooms";
+import { caseOpen, caseUpdate, crafted, initCase, throwRattle } from "./inventory";
 import { Reactive } from "./reactive";
 import { PUSH } from "./wind";
 import { CAMP, floorFx, OLD_CAMP, STATION, TRADE } from "./world";
@@ -309,7 +311,8 @@ enemies.onMurmur = (e) => {
 function renderMenu() {
   const ch = typeof save.flags.chapter === "string" && !save.storyDone ? save.flags.chapter : "";
   $("btn-continue").hidden = !CHAPTER_NAMES[ch];
-  $("continue-sub").textContent = CHAPTER_NAMES[ch] ?? "";
+  const at = safeRooms.where(ch);
+  $("continue-sub").textContent = (CHAPTER_NAMES[ch] ?? "") + (at ? ` · ${at}` : "");
   queueMicrotask(menuDesc);
   $("stat-best").textContent = save.bestNight ? `Night ${save.bestNight}` : "None";
   $("stat-loops").textContent = String(save.loops);
@@ -479,6 +482,8 @@ function resume() {
   $("pause").classList.remove("show");
 }
 initMap();
+initCase();
+safeRooms.build(world);
 setMemoryCamera(camera);
 initTouch(() => {
   state.paused = true;
@@ -486,6 +491,7 @@ initTouch(() => {
 });
 document.addEventListener("pointerlockchange", () => {
   if (photo.active && !input.locked && !TOUCH) photo.exit(camera);
+  if (caseOpen()) return; // the case unlocks the mouse itself
   if (tradingPost.open) return; // the post pauses the world itself; leaving it resumes
   const overlay = $("shop").classList.contains("show") || $("end").classList.contains("show");
   const playing = state.mode !== "title" && !cine.active && !overlay;
@@ -794,7 +800,10 @@ function tick(now?: number) {
       const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
       if (d < 10 && (e.state !== "chase" || !e.stalk || e.committed)) fight = Math.max(fight, d < 5 ? 1 : 0.75);
     }
+    safeRooms.update();
+    music.safe = safeRooms.safe;
     music.update(dt, tension, fight, cine.active || !state.exited);
+    if (running) caseUpdate(dt);
     reactUpdate(dt, t, fight > 0.7);
   } else music.update(dt, 0, 0, true);
   // the ears go where the camera is; rooms ring, the forest doesn't
@@ -847,6 +856,15 @@ renderToken();
 renderShop();
 token.loadInfo();
 tick();
+// the world is built and the first frame is up: lift the loading screen
+requestAnimationFrame(() =>
+  requestAnimationFrame(() => {
+    const boot = document.getElementById("boot");
+    clearInterval((window as unknown as { __bootTips?: number }).__bootTips);
+    boot?.classList.add("gone");
+    setTimeout(() => boot?.remove(), 900);
+  }),
+);
 
 // debug / testing hook
 (window as unknown as Record<string, unknown>).__afterfall = {
@@ -855,6 +873,10 @@ tick();
   },
   state,
   player,
+  crafted,
+  caseTick: caseUpdate,
+  throwRattle,
+  safeRooms,
   get reactive() {
     return reactive;
   },

@@ -360,7 +360,11 @@ export class EnemyManager {
     this.onDeath?.(e);
   }
 
+  /** A thrown noise: where, and how many seconds it keeps rattling. */
+  lure: { pos: THREE.Vector3; t: number } | null = null;
+
   update(dt: number, t: number, me: PlayerLike, camera: THREE.Camera) {
+    if (this.lure) this.lure.t -= dt;
     const fire = this.fire && this.fire.alive ? this.fire : null;
     this.holdT = Math.max(0, this.holdT - dt);
     const targets = [me, ...this.others].filter((p) => !p.down);
@@ -416,7 +420,11 @@ export class EnemyManager {
         const dMePlayer = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
         goFire = e.kind !== "thing" && ((e.targetFire && dMePlayer > 4) || (dPlayerFire > 22 && dMeFire < dMePlayer && e.kind !== "warden"));
       }
-      const tgt = goFire && fire ? fire.pos : player.pos;
+      // a noise somewhere else (a thrown rattle) pulls them off you for a while
+      const lured =
+        !goFire && this.lure && this.lure.t > 0 && e.kind !== "warden" && e.kind !== "shaman" &&
+        Math.hypot(e.pos.x - this.lure.pos.x, e.pos.z - this.lure.pos.z) < 26 && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) > 3.5;
+      const tgt = lured && this.lure ? this.lure.pos : goFire && fire ? fire.pos : player.pos;
       const dx = tgt.x - e.pos.x;
       const dz = tgt.z - e.pos.z;
       const dist = Math.hypot(dx, dz) - (goFire ? 0.8 : 0);

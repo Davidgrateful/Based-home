@@ -19,6 +19,9 @@ export class Music {
   private level = { calm: 0, danger: 0, combat: 0 };
   private wasCombat = false;
   private calmFor = 0;
+  /** Set from outside: 1 while you're somewhere safe (a save room). A music box plays. */
+  safe = 0;
+  private safeK = 0;
   /** 0..1 how loud the score sits in the mix */
   volume = 1;
 
@@ -93,7 +96,8 @@ export class Music {
     if (!this.bus || !this.pad || !this.high) return;
     const now = ctx.currentTime;
     const L = this.level;
-    const want = quiet ? { calm: 0, danger: 0, combat: 0 } : { calm: 1 - Math.max(danger, combat) * 0.6, danger, combat };
+    this.safeK += ((quiet || combat > 0.3 ? 0 : this.safe) - this.safeK) * Math.min(1, dt * 0.5);
+    const want = quiet ? { calm: 0, danger: 0, combat: 0 } : { calm: (1 - Math.max(danger, combat) * 0.6) * (1 - this.safeK * 0.7), danger, combat };
     L.calm += (want.calm - L.calm) * Math.min(1, dt * 0.4);
     L.danger += (want.danger - L.danger) * Math.min(1, dt * (want.danger > L.danger ? 0.8 : 0.3));
     L.combat += (want.combat - L.combat) * Math.min(1, dt * (want.combat > L.combat ? 2.5 : 0.35));
@@ -120,6 +124,7 @@ export class Music {
     if (this.nextBeat < now) this.nextBeat = now + 0.05;
     while (this.nextBeat < now + 0.2) {
       this.hitBeat(this.nextBeat, this.beat, L.combat * this.volume, L.danger * this.volume);
+      if (this.safeK > 0.05 && this.beat % 4 === 0) this.musicBox(this.nextBeat, this.safeK * this.volume);
       this.nextBeat += spb / 2; // eighths
       this.beat = (this.beat + 1) % 16;
     }
@@ -194,6 +199,31 @@ export class Music {
       o.connect(f);
       o.start(t);
       o.stop(t + dur + 0.1);
+    }
+  }
+
+  /** The save room: a slow, worn little tune, like a music box left wound. */
+  private boxStep = 0;
+  private musicBox(t: number, k: number) {
+    // D minor, wandering, resting on the fifth; a rest every eighth note of the phrase
+    const TUNE = [4, 7, 11, 9, 7, 4, 2, 0, 4, 7, 12, 11, 9, 7, 9, -1];
+    const n = TUNE[this.boxStep++ % TUNE.length];
+    if (n < 0) return;
+    const ctx = this.sfx.ctx!;
+    const f = D2 * 4 * Math.pow(2, n / 12);
+    for (const [mul, g, type] of [[1, 1, "sine"], [2.01, 0.25, "sine"], [3.98, 0.08, "triangle"]] as const) {
+      const o = ctx.createOscillator();
+      const v = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f * mul, t);
+      // a slightly worn spring: the pitch sags a hair as it rings
+      o.frequency.linearRampToValueAtTime(f * mul * 0.997, t + 2);
+      v.gain.setValueAtTime(0, t);
+      v.gain.linearRampToValueAtTime(0.05 * g * k, t + 0.005);
+      v.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
+      o.connect(v).connect(this.bus!);
+      o.start(t);
+      o.stop(t + 2.3);
     }
   }
 

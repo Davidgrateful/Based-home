@@ -14,6 +14,43 @@
     <link rel="stylesheet" href="./fonts/fonts.css" />
   </head>
   <body>
+    <!-- shown by the HTML itself, before any script runs; main.ts lifts it once the first frame is drawn -->
+    <div id="boot" aria-live="polite">
+      <style>
+        #boot { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 24px 16px; background: #0b0b0c; color: #e9e6df; font: 14px/1.5 "Barlow", "Helvetica Neue", Arial, sans-serif; transition: opacity 0.8s; }
+        #boot.gone { opacity: 0; pointer-events: none; }
+        #boot .b-in { display: grid; gap: 18px; justify-items: center; max-width: 34ch; text-align: center; }
+        #boot .b-mark { font: 600 13px "Barlow Condensed", "Arial Narrow", sans-serif; letter-spacing: 0.5em; text-transform: uppercase; color: #9b968c; }
+        #boot .b-bar { width: min(240px, 60vw); height: 1px; background: rgba(233, 230, 223, 0.14); overflow: hidden; }
+        #boot .b-bar i { display: block; height: 100%; width: 40%; background: #d9643a; animation: b-run 1.6s ease-in-out infinite; }
+        @keyframes b-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+        #boot .b-tip { min-height: 3em; color: #b8b2a6; transition: opacity 0.4s; }
+        #boot .b-tip b { display: block; font-weight: 600; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #77726a; margin-bottom: 4px; }
+      </style>
+      <div class="b-in">
+        <div class="b-mark">Afterfall</div>
+        <div class="b-bar"><i></i></div>
+        <p class="b-tip" id="boot-tip"></p>
+      </div>
+      <script>
+        (function () {
+          var tips = [
+            "Roll through a blow at the last moment and the world slows. Hit back while it does.",
+            "Running is loud. Pine needles and metal are louder. Some of them hunt by ear.",
+            "Notebooks on crates mark the safe places. Write in one before you go further.",
+            "Food and water together make a ration you can eat anywhere. Open the case with I.",
+            "A rattle, wired from scrap and a battery, will pull them off you for a while.",
+            "Lock on with Tab or the middle mouse button. Watch for the bracket to burn.",
+            "Low logs and stumps can be vaulted at a run.",
+            "Crows don't like being run at. Neither does anything else out there.",
+          ];
+          var i = Math.floor(Math.random() * tips.length), el = document.getElementById("boot-tip");
+          function show() { el.innerHTML = "<b>While you wait</b>" + tips[i++ % tips.length]; }
+          show();
+          window.__bootTips = setInterval(function () { el.style.opacity = 0; setTimeout(function () { show(); el.style.opacity = 1; }, 400); }, 5200);
+        })();
+      </script>
+    </div>
     <canvas id="game"></canvas>
 
     <div id="blur"></div>
@@ -243,6 +280,7 @@
           <div><dt>Jump / Sprint</dt><dd>Space / Shift</dd></div>
           <div><dt>Medkit / Interact</dt><dd>Q / E</dd></div>
           <div><dt>Lock on</dt><dd>Tab or middle mouse</dd></div>
+          <div><dt>Case / Map</dt><dd>I / M</dd></div>
           <div><dt>Photo mode</dt><dd>P</dd></div>
         </dl>
         <div class="actions">
