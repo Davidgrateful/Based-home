@@ -115,6 +115,18 @@ export class Enemy {
    *  (classic). */
   mind: Mind = "observe";
   mindT = 4;
+  /** a plain chaser's tactics: second blow queued, a faked windup, a charge, limping off hurt */
+  combo = 0;
+  feint = false;
+  charge = 0;
+  hurtRun = 0;
+  hurtOnce = false;
+  /** when it's not its turn to attack, it circles at this side */
+  circleT = 0;
+  /** whether it's this one's turn to go in (set each frame) */
+  turn = true;
+  /** after its attack it gives up the turn for a moment and backs out */
+  rest = 0;
   classic = false;
   tested = false;
   hiddenT = 0;
@@ -226,6 +238,8 @@ export class EnemyManager {
   private lastP = new THREE.Vector3();
   private pSpeed = 0;
   onMurmur?: (e: Enemy) => void;
+  /** how much noise you're making (0 still … 1 sprinting through dry needles); set by the game */
+  playerNoise = 0;
   /** A native has noticed someone (first growl, first sighting line). */
   onNotice?: (e: Enemy) => void;
   onHitPlayer?: () => void;
@@ -360,6 +374,25 @@ export class EnemyManager {
       this.crumbT = 3;
       this.crumbs.push({ x: me.pos.x, z: me.pos.z, t: this.clock });
       if (this.crumbs.length > 12) this.crumbs.shift();
+    }
+    // attack turns: the nearest few plain chasers may go in, the rest wait at the edge
+    let busyNow = 0;
+    const chasers = this.list.filter((o) => o.alive && !o.stalk && o.kind !== "warden" && o.kind !== "shaman" && o.state !== "spawn");
+    chasers.sort((a, b) => Math.hypot(a.pos.x - me.pos.x, a.pos.z - me.pos.z) - Math.hypot(b.pos.x - me.pos.x, b.pos.z - me.pos.z));
+    const turns = Math.min(this.maxAttackers, 2);
+    // whoever is mid-attack keeps the turn until it has recovered; free turns go to the nearest
+    let held = 0;
+    for (const o of chasers) o.rest = Math.max(0, o.rest - dt);
+    for (const o of chasers) {
+      o.turn = o.state === "windup" || o.state === "strike" || o.state === "recover" || o.charge > 0 || o.hurtRun > 0;
+      if (o.turn && o.hurtRun <= 0) held++;
+    }
+    for (const o of chasers) {
+      if (held >= turns) break;
+      if (!o.turn && o.rest <= 0) {
+        o.turn = true;
+        held++;
+      }
     }
     for (const e of this.list) {
       const m = e.model;
@@ -508,7 +541,7 @@ export class EnemyManager {
               }
               break;
             }
-            turn(6);
+            if (e.kind === "shaman" || e.kind === "warden") turn(6);
             if (e.kind === "shaman" && !goFire) {
               // kite at mid range, cast when ready
               move = dist > 13 ? e.speed : dist < 8 ? -e.speed * 0.8 : 0;
@@ -520,6 +553,13 @@ export class EnemyManager {
               break;
             }
             move = e.speed;
+            if (e.kind !== "warden") {
+              const tac = this.tactics(e, dt, dist, want, busyNow);
+              want = tac.want;
+              move = tac.move;
+              turn(tac.rate);
+              if (!tac.mayStrike) break;
+            }
             if (dist < (e.kind === "shaman" ? 2 : e.range)) {
               if (e.kind === "warden" && e.slamCount++ % 3 === 2) {
                 e.state = "slamUp";
@@ -527,6 +567,9 @@ export class EnemyManager {
               } else {
                 e.state = "windup";
                 e.timer = e.windup;
+                // some windups are a lie: it pulls back to bait the roll
+                e.feint = e.kind === "hollow" && !goFire && Math.random() < 0.16;
+                e.charge = 0;
                 this.onWindup?.(e);
               }
             } else if (e.kind === "warden" && dist > 14 && Math.random() < dt * 0.4) {
@@ -536,6 +579,14 @@ export class EnemyManager {
             break;
           case "windup":
             turn(e.kind === "shaman" ? 8 : 3);
+            if (e.feint && e.timer < e.windup * 0.35) {
+              // the feint: it checks, steps back, and watches what you do
+              e.feint = false;
+              e.state = "recover";
+              e.timer = 0.45;
+              e.knock.set(-Math.sin(e.yaw), 0, -Math.cos(e.yaw)).multiplyScalar(4);
+              break;
+            }
             if (e.timer <= 0) {
               e.state = "strike";
               e.timer = 0.15;
@@ -543,12 +594,21 @@ export class EnemyManager {
                 this.castBolt(e, player);
                 e.castCd = 2.6 + Math.random() * 1.2;
               } else strikeTarget();
-              // natives lunge through the bite
+              // natives lunge through the bite; runners throw themselves into it
               if (e.kind === "thing") e.knock.set(Math.sin(e.yaw), 0, Math.cos(e.yaw)).multiplyScalar(9);
+              if (e.kind === "runner") e.knock.set(Math.sin(e.yaw), 0, Math.cos(e.yaw)).multiplyScalar(7);
             }
             break;
           case "strike":
-            if (e.timer <= 0) {
+            if (e.timer <= 0 && e.combo > 0) {
+              // the second blow: quicker, angrier
+              e.combo--;
+              e.state = "windup";
+              e.timer = e.windup * 0.55;
+              this.onWindup?.(e);
+            } else if (e.timer <= 0) {
+              // sometimes it follows straight through with another
+              if (e.kind === "hollow" && !e.stalk && Math.random() < 0.3) e.combo = 1;
               e.state = "recover";
               e.timer = e.kind === "warden" ? 0.9 : e.kind === "runner" ? 0.5 : 0.8;
             }
@@ -581,6 +641,7 @@ export class EnemyManager {
             move = e.speed * 0.15;
             if (e.timer <= 0) {
               e.state = "chase";
+              if (!e.stalk && e.kind !== "warden" && e.kind !== "shaman") e.rest = 1.2 + Math.random() * 1.4;
               if (e.stalk) {
                 // it struck (or was struck): back off and start working up to it again
                 if (!e.classic) e.mind = "stalk";
@@ -726,6 +787,49 @@ export class EnemyManager {
    *  your light, tests you with a rush that stops short, and only comes in
    *  properly when it's worked itself up to it. Sometimes, when it's been out
    *  of sight a while, it's standing where you were a minute ago. */
+  /**
+   * A plain chaser's fight: come in on a curve so a group arrives from the sides, wait
+   * its turn at the edge when others are already swinging, limp off once when badly hurt,
+   * and (brutes) charge from range.
+   */
+  private tactics(e: Enemy, dt: number, dist: number, toward: number, busy: number) {
+    // badly hurt: it backs off once, then comes again
+    if (!e.hurtOnce && e.hp > 0 && e.hp / e.maxHp < 0.34 && e.kind !== "brute") {
+      e.hurtOnce = true;
+      e.hurtRun = 1.4 + Math.random();
+    }
+    if (e.hurtRun > 0) {
+      e.hurtRun -= dt;
+      return { want: toward + Math.PI + e.strafe * 0.4, move: e.speed * 0.55, rate: 5, mayStrike: false };
+    }
+    // the brute's charge: lines up, then comes straight at you, hard to turn
+    if (e.kind === "brute") {
+      if (e.charge > 0) {
+        e.charge -= dt;
+        return { want: toward, move: e.speed * 2.6, rate: 0.8, mayStrike: dist < e.range + 0.6 };
+      }
+      if (dist > 6 && dist < 13 && e.turn && Math.random() < dt * 0.5) {
+        e.charge = 1.1;
+        this.onWindup?.(e);
+      }
+    }
+    // not its turn: circle at the edge, sidestepping, sometimes darting in to test you
+    void busy;
+    if (!e.turn && dist < 6 && e.state === "chase") {
+      e.circleT -= dt;
+      if (e.circleT <= 0) {
+        e.circleT = 1.2 + Math.random() * 1.6;
+        if (Math.random() < 0.35) e.strafe *= -1;
+      }
+      const keep = 3.4 + (e.kind === "brute" ? 1 : 0);
+      const radial = dist < keep - 0.4 ? -0.6 : dist > keep + 0.6 ? 0.6 : 0;
+      return { want: toward + e.strafe * (Math.PI / 2 - radial), move: e.speed * 0.45, rate: 5, mayStrike: false };
+    }
+    // closing: half of them curve in from the side instead of walking straight at you
+    const flank = e.id % 2 === 0 ? e.strafe * Math.min(1, Math.max(0, (dist - 2.5) / 7)) * 0.65 : 0;
+    return { want: toward + flank, move: e.speed, rate: 6, mayStrike: true };
+  }
+
   private mindStep(e: Enemy, dt: number, player: PlayerLike, dist: number, toward: number) {
     const go = (m: Mind, t: number) => {
       e.mind = m;
@@ -749,6 +853,10 @@ export class EnemyManager {
       this.onMurmur?.(e);
     }
     e.mindT -= dt;
+
+    // it hears you: loud steps pull it out of hiding toward where you are
+    const earshot = 8 + this.playerNoise * 22;
+    if (this.playerNoise > 0.45 && dist < earshot && (e.mind === "hide" || e.mind === "observe" || e.mind === "search") && Math.random() < dt * this.playerNoise * 1.2) go("follow", 4 + Math.random() * 3);
 
     // hurt or startled: it backs away first and thinks later
     if (e.flee > 0) {

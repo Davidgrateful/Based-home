@@ -594,6 +594,10 @@ function bodyFeel(dt: number) {
   const thick = Math.max(b.leafy, b.branch * 0.7);
   mul *= 1 - thick * 0.22;
   player.groundMul = mul;
+  // how loud you are, for anything listening in the trees
+  const LOUD: Record<string, number> = { needles: 1, rock: 0.9, wood: 0.95, metal: 1, water: 0.85, shallow: 0.8, dirt: 0.6, grass: 0.5, ash: 0.35 };
+  const noise = player.airborne ? 0 : Math.min(1, (player.spd / 8.6) ** 1.5 * (LOUD[foot.kind] ?? 0.6) + thick * 0.25 * Math.min(1, player.spd / 3));
+  enemies.playerNoise += (noise - enemies.playerNoise) * Math.min(1, dt * 3);
   const moving = player.spd > 0.6;
   brushCd -= dt;
   snapCd -= dt;
