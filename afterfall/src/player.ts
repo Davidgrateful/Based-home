@@ -23,6 +23,9 @@ export class Input {
   constructor(el: HTMLElement) {
     this.el = el;
     addEventListener("keydown", (e) => {
+      // typing into a field (your name, a message) isn't playing
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
       if (["Space", "Tab", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault();
@@ -33,6 +36,10 @@ export class Input {
       if (!this.locked) return;
       if (e.button === 0) this.attack = true;
       if (e.button === 2) this.dash = true;
+      if (e.button === 1) {
+        e.preventDefault();
+        this.pressed.add("Tab"); // middle click: lock on
+      }
     });
     addEventListener("contextmenu", (e) => e.preventDefault());
     document.addEventListener("pointerlockchange", () => {
@@ -69,6 +76,7 @@ export class Input {
 
 export interface Bounds {
   groundAt(x: number, z: number): number;
+  lowAhead?(p: THREE.Vector3, dirX: number, dirZ: number): { h?: number } | null;
   constrain(p: THREE.Vector3, r: number): void;
 }
 
@@ -129,7 +137,7 @@ export class Player {
   /** current ground speed along the heading (m/s) */
   spd = 0;
   private lastSpd = 0;
-  private moveAngle = 0;
+  moveAngle = 0;
   private winded = 0;
   private lean = 0;
   private bodyPitch = 0;
@@ -145,10 +153,22 @@ export class Player {
   private idleLook = 0;
   onLand?: (impact: number) => void;
   onJump?: () => void;
+  onVault?: () => void;
+  private vaultT = 0;
+  private grade = 0;
   /** a skid on a hard reversal or stop at speed (k 0..1) */
   onSkid?: (k: number) => void;
   /** speed multiplier from what's underfoot: water, brush (set from outside each frame) */
   groundMul = 1;
+  /** yaw toward a locked-on target (set from outside), or null */
+  lockYaw: number | null = null;
+  /** a point the camera should keep in frame with you (the locked target), or null */
+  camFocus: THREE.Vector3 | null = null;
+  /** someone's talking: the camera leans in slowly, the lens narrows */
+  talkCam = false;
+  private talkK = 0;
+  private focusK = 0;
+  private focusAt = new THREE.Vector3();
   /** how deep you're wading (m) */
   wade = 0;
   private slopeMul = 1;
@@ -221,6 +241,8 @@ export class Player {
     const turnKeys = (input.down("ArrowLeft") ? 1 : 0) - (input.down("ArrowRight") ? 1 : 0);
     const pitchKeys = (input.down("ArrowDown") ? 1 : 0) - (input.down("ArrowUp") ? 1 : 0);
     this.yaw -= input.mdx * 0.0024 - turnKeys * dt * 2.4;
+    // locked on: the camera keeps the target framed (you can still nudge it)
+    if (this.lockYaw !== null && !this.firstPerson) this.yaw = lerpAngle(this.yaw, this.lockYaw, Math.min(1, dt * 5));
     this.pitch = THREE.MathUtils.clamp(this.pitch + input.mdy * 0.0022 + pitchKeys * dt * 1.5, -0.7, 1.1);
 
     this.invuln = Math.max(0, this.invuln - dt);
@@ -250,6 +272,8 @@ export class Player {
     const ax = this.pos.x + Math.sin(this.moveAngle) * 0.8;
     const az = this.pos.z + Math.cos(this.moveAngle) * 0.8;
     const grade = this.airborne ? 0 : (bounds.groundAt(ax, az) - bounds.groundAt(this.pos.x, this.pos.z)) / 0.8;
+    this.grade += (grade - this.grade) * Math.min(1, dt * 5);
+    this.vaultT = Math.max(0, this.vaultT - dt);
     this.slopeMul += ((grade > 0 ? 1 - Math.min(0.35, grade * 0.9) : 1 + Math.min(0.08, -grade * 0.3)) - this.slopeMul) * Math.min(1, dt * 6);
     this.skidCd = Math.max(0, this.skidCd - dt);
     const sprint = moving && (input.down("ShiftLeft") || input.down("ShiftRight") || stick > 0.93) && this.stamina > 1 && !this.firstPerson;
@@ -269,7 +293,8 @@ export class Player {
     const prevFacing = this.facing;
     let target = moving ? top : 0;
     if (moving && !this.firstPerson && this.attackT <= 0) {
-      const want = Math.atan2(wish.x, wish.z);
+      // locked on and not sprinting: square up to it and step around it
+      const want = this.lockYaw !== null && !canSprint ? this.lockYaw : Math.atan2(wish.x, wish.z);
       const diff = angleDiff(this.facing, want);
       const sp = this.spd / 8.6;
       // a hard reversal at speed: brake and pivot rather than moonwalk
@@ -296,7 +321,9 @@ export class Player {
       this.skidCd = 0.7;
     }
     // which way the body actually travels
-    const dirAngle = this.firstPerson || this.attackT > 0 ? (moving ? Math.atan2(wish.x, wish.z) : this.moveAngle) : this.facing;
+    if (!moving && this.lockYaw !== null && !this.firstPerson && this.attackT <= 0) this.facing = lerpAngle(this.facing, this.lockYaw, Math.min(1, dt * 10));
+    const strafing = this.lockYaw !== null && !canSprint;
+    const dirAngle = this.firstPerson || this.attackT > 0 || strafing ? (moving ? Math.atan2(wish.x, wish.z) : this.moveAngle) : this.facing;
     if (moving || this.firstPerson) this.moveAngle = dirAngle;
     const travel = new THREE.Vector3(Math.sin(this.moveAngle), 0, Math.cos(this.moveAngle));
     const accelNow = (this.spd - this.lastSpd) / Math.max(dt, 1e-4);
@@ -334,7 +361,18 @@ export class Player {
 
     // jump + gravity
     const ground = bounds.groundAt(this.pos.x, this.pos.z);
-    if (!this.frozen && !this.firstPerson && input.tap("Space") && !this.airborne) {
+    // a log or stump in the way at a run: vault it (or press jump at it at any pace)
+    const low = !this.airborne && !this.frozen && !this.firstPerson && this.dashT === 0 && (this.spd > 5.6 || input.tap("Space")) && moving
+      ? bounds.lowAhead?.(this.pos, Math.sin(this.moveAngle), Math.cos(this.moveAngle))
+      : null;
+    if (low) {
+      this.vy = 4.6 + (low.h ?? 0.5) * 2.2;
+      this.airborne = true;
+      this.vaultT = 0.5;
+      this.spd = Math.max(this.spd, 4.5);
+      if (this.model instanceof Person) void this.model.play("jumpStart", 3.2);
+      this.onVault?.();
+    } else if (!this.frozen && !this.firstPerson && input.tap("Space") && !this.airborne) {
       this.vy = 7.5 * (1 - Math.min(0.55, this.wade * 0.7)); // water to the thigh holds you down
       this.airborne = true;
       this.onJump?.();
@@ -372,7 +410,7 @@ export class Player {
       this.comboWindow = this.attackCd + 0.45;
       this.swingDone = false;
       // touch: swing toward the nearest enemy instead of the camera
-      const assisted = input.touch ? this.aimAssist?.(this.pos) : null;
+      const assisted = this.lockYaw ?? (input.touch ? this.aimAssist?.(this.pos) : null);
       this.swingYaw = assisted ?? this.yaw;
       this.facing = this.swingYaw;
       if (this.model instanceof Person) void this.model.play("attack", heavy ? 1.9 : 2.8);
@@ -406,14 +444,16 @@ export class Player {
     const turnRate = angleDiff(prevFacing, this.facing) / Math.max(dt, 1e-4);
     const leanTo = THREE.MathUtils.clamp(-turnRate * this.spd * 0.016, -0.2, 0.2);
     this.lean += (leanTo - this.lean) * Math.min(1, dt * 7);
-    const pitchTo = THREE.MathUtils.clamp(accelNow * 0.012, -0.09, 0.07) + (this.spd / 8.6) * 0.05;
+    // lean into a climb, sit back going down; pitch forward over a vault
+    const pitchTo = THREE.MathUtils.clamp(accelNow * 0.012, -0.09, 0.07) + (this.spd / 8.6) * 0.05 + THREE.MathUtils.clamp(this.grade * 0.22, -0.08, 0.14) + (this.vaultT > 0 ? 0.3 * Math.sin((this.vaultT / 0.5) * Math.PI) : 0);
     this.bodyPitch += (pitchTo - this.bodyPitch) * Math.min(1, dt * 5);
     const sw = Math.sin(this.walk) * Math.min(1, stride / 4) * 0.8;
     if (m instanceof Person) {
       // real clips, blended by speed; the lean and the landing are added on top
       m.locomote(dt, this.airborne || this.frozen ? 0 : stride, { combat: this.hasAxe, airborne: this.airborne && this.pos.y - ground > 0.25 });
       m.body.rotation.set(this.firstPerson ? 0 : this.bodyPitch, 0, this.firstPerson ? 0 : this.lean);
-      m.body.position.y = 0.95 - this.landDip * 0.09;
+      // on a slope the downhill foot reaches further: settle the hips a little
+      m.body.position.y = 0.95 - this.landDip * 0.09 - Math.min(0.07, Math.abs(this.grade) * 0.09);
     } else {
     m.legL.rotation.x = this.airborne ? -0.5 : sw;
     m.legR.rotation.x = this.airborne ? 0.3 : -sw;
@@ -448,7 +488,11 @@ export class Player {
     this.tension += ((this.danger ? 1 : 0) - this.tension) * Math.min(1, dt * (this.danger ? 1.6 : 0.5));
     const sprintK = Math.min(1, Math.max(0, this.spd - 5.4) / 3.2);
     this.sprintCam += (sprintK - this.sprintCam) * Math.min(1, dt * 2.5);
-    const want = (this.touchCam ? 5.6 : 6.1) - this.tension * 1.5 + this.sprintCam * 0.6;
+    this.talkK += ((this.talkCam && this.spd < 2 ? 1 : 0) - this.talkK) * Math.min(1, dt * (this.talkCam ? 0.35 : 1.2));
+    this.focusK += ((this.camFocus ? 1 : 0) - this.focusK) * Math.min(1, dt * 3);
+    if (this.camFocus) this.focusAt.copy(this.camFocus);
+    // locked on: in tighter over the shoulder; talking: a slow push-in
+    const want = (this.touchCam ? 5.6 : 6.1) - this.tension * 1.5 + this.sprintCam * 0.6 - this.focusK * 1.1 - this.talkK * 1.2;
     this.camDist += ((this.firstPerson ? 0 : want) - this.camDist) * Math.min(1, dt * 2.2);
     const reach = Math.min(1, this.camDist / 5.2);
     // the pivot follows the head with a little lag; vertically more, so a jump
@@ -477,7 +521,7 @@ export class Player {
       Math.cos(this.yaw) * Math.cos(this.pitch),
     );
     const camRight = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
-    const side = reach * 0.62;
+    const side = reach * (0.62 + this.focusK * 0.28);
     let dist = this.camDist;
     if (this.cameraBlockers.length && dist > 0.5) {
       // what's between the head and where the camera wants to be
@@ -511,9 +555,12 @@ export class Player {
       camera.position.z += (Math.sin(t * 31.7 + 2.1) + Math.sin(t * 27.3) * 0.6) * tr * 0.35;
     }
     if (this.firstPerson && moving) camera.position.y += Math.sin(this.walk * 2) * 0.03;
-    camera.lookAt(head.clone().addScaledVector(dir, 10).addScaledVector(camRight, side));
+    const look = head.clone().addScaledVector(dir, 10).addScaledVector(camRight, side);
+    // keep the target in the frame with you: aim partway toward it, at its chest
+    if (this.focusK > 0.01) look.lerp(this.focusAt.clone().setY(this.focusAt.y + 1.1), 0.35 * this.focusK);
+    camera.lookAt(look);
     // the lens: a little wider at a full sprint and through a roll
-    const fov = 68 + this.sprintCam * 6 + (this.dashT > 0 ? 3 : 0) + (this.touchCam ? 4 : 0);
+    const fov = 68 + this.sprintCam * 6 + (this.dashT > 0 ? 3 : 0) + (this.touchCam ? 4 : 0) - this.talkK * 6 - this.focusK * 2;
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov += (fov - camera.fov) * Math.min(1, dt * 4);
       camera.updateProjectionMatrix();

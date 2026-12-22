@@ -18,7 +18,9 @@ import {
   fx,
   hud,
   hurtFlash,
+  canvas,
   input,
+  LOW,
   player,
   post,
   say,
@@ -30,6 +32,7 @@ import {
   voice,
   world,
   adaptResolution,
+  renderer,
 } from "./ctx";
 import { echoProgress } from "./echo";
 import { night, nightDebug, nightOnDeath, nightTarget, nightUpdate, renderShop, startLongNight } from "./night";
@@ -40,6 +43,16 @@ import { LINKS } from "./token";
 import { initMap, mapUpdate } from "./map";
 import { regionAt, regionsUpdate } from "./regions";
 import { footingAt, type Underfoot } from "./footing";
+import type { Enemy } from "./enemies";
+import { heightAt } from "./world";
+import { Music } from "./music";
+import { PhotoMode } from "./photo";
+import { safeRooms } from "./saferooms";
+import { FarCull } from "./perf";
+import { caseOpen, caseUpdate, crafted, initCase, throwRattle } from "./inventory";
+import { Reactive } from "./reactive";
+import { PUSH } from "./wind";
+import { CAMP, floorFx, OLD_CAMP, STATION, TRADE } from "./world";
 import { SEE_PLAYER } from "./flora";
 import { Weather } from "./weather";
 import * as S from "./script";
@@ -63,12 +76,21 @@ const wetness = () => (world.indoor ? 0 : Math.min(1, world.rain * 1.4));
 let stepN = 0;
 player.onStep = (speed) => {
   sfx.step(inPlane() ? "metal" : foot.kind, speed, wetness(), foot.depth);
+  if (!inPlane()) reactive.step(player.pos.x, player.pos.z, player.moveAngle, foot.kind, wetness());
   // kit knocking about at a run, every other stride
   if (speed > 6.5 && ++stepN % 2 === 0 && !inPlane()) sfx.gear(0.6 + (speed - 6.5) * 0.15, 0.03);
 };
 player.onJump = () => sfx.jump(player.wade > 0.2);
+// a hand on the bark, boots over: the push and the scuff
+player.onVault = () => {
+  sfx.jump(true);
+  sfx.step("wood", 3);
+};
 player.onSkid = (k) => sfx.skid(inPlane() ? "metal" : foot.kind, k, wetness());
-voice.onSpeaking = (on) => sfx.duck(on);
+voice.onSpeaking = (on) => {
+  sfx.duck(on);
+  player.talkCam = on;
+};
 voice.onLine = (id, radio) => {
   if (radio) sfx.beep();
   castLine(id);
@@ -87,8 +109,19 @@ player.onHurt = () => {
   hurtFlash();
 };
 const reach = TOUCH ? 0.4 : 0; // thumbs are less precise than a mouse
-player.onSwingHit = (facing, dmg, heavy) =>
-  net.isClient ? coopSwing(facing, dmg, heavy) : enemies.hit(player.pos, facing, (heavy ? 3.2 : 2.7) + reach, heavy ? 1.5 : 1.2, dmg, heavy);
+// a swing right after a perfect dodge is a counter: it lands like the heavy and hurts more
+let counterT = 0;
+player.onSwingHit = (facing, dmg, heavy) => {
+  if (counterT > 0) {
+    dmg *= 1.75;
+    heavy = true;
+    counterT = 0;
+  }
+  return net.isClient ? coopSwing(facing, dmg, heavy) : enemies.hit(player.pos, facing, (heavy ? 3.2 : 2.7) + reach, heavy ? 1.5 : 1.2, dmg, heavy);
+};
+fx.ground = heightAt;
+/** Hollow bleed something dark and thin; the animals bleed red. */
+const bleed = (e: Enemy) => (e.kind === "thing" ? 0x3a0705 : e.kind === "shaman" ? 0x0d1416 : 0x140808);
 // touch: swings turn toward the nearest Hollow within reach
 player.aimAssist = (from) => {
   let best = null as number | null;
@@ -105,15 +138,130 @@ player.aimAssist = (from) => {
 };
 enemies.onHit = (e, _dmg, heavy) => {
   const at = e.pos.clone().add(new THREE.Vector3(0, 1.4 * e.scale, 0));
-  fx.sparks(at, heavy ? 18 : 9, heavy ? 7 : 5);
-  sfx.hit(heavy);
+  fx.sparks(at, heavy ? 8 : 4, heavy ? 6 : 4);
+  const dir = new THREE.Vector3(e.pos.x - player.pos.x, 0, e.pos.z - player.pos.z).normalize();
+  fx.spatter(at.clone().addScaledVector(dir, 0.2), dir, heavy ? 16 : 8, bleed(e));
+  if (heavy || Math.random() < 0.35) fx.splat(e.pos.x + dir.x * 0.6, e.pos.z + dir.z * 0.6, heavy ? 0.9 : 0.55, bleed(e));
+  sfx.from(at, () => sfx.hit(heavy));
   if (!state.remoteSwing) {
-    state.hitStop = heavy ? 0.08 : 0.045;
+    // the heavier the blow, the longer the world holds on it
+    state.hitStop = heavy ? 0.085 + Math.min(0.03, _dmg / 1500) : 0.045;
     player.shake = Math.max(player.shake, heavy ? 0.16 : 0.07); // the axe lands: you feel it
   }
 };
+let dodgeCd = 0;
+enemies.onDodged = () => {
+  if (dodgeCd > 0) return;
+  dodgeCd = 1.2;
+  counterT = 1.6;
+  sfx.perfectDodge();
+  document.body.classList.add("focus");
+  if (state.slowMo === 1) state.slowMo = 0.35;
+  setTimeout(() => {
+    document.body.classList.remove("focus");
+    if (state.slowMo === 0.35) state.slowMo = 1;
+  }, 420);
+};
+// ------------------------------------------------------------------ score + ears
+const music = new Music(sfx);
+sfx.hrtf = !LOW;
+const earFwd = new THREE.Vector3();
+const lockedOn = () => lock !== null;
+const photo = new PhotoMode(canvas);
+const farCull = new FarCull(world.scene, LOW);
+// ------------------------------------------------------------------ the world noticing
+const reactive = new Reactive(world.scene, heightAt, sfx, {
+  mud: world.litter?.mud,
+  tins: [
+    { x: CAMP.x + 3, z: CAMP.z - 2, n: 3 },
+    { x: OLD_CAMP.x - 2, z: OLD_CAMP.z + 3, n: 4 },
+    { x: STATION.x + 5, z: STATION.z - 4, n: 4 },
+    { x: TRADE.x - 3, z: TRADE.z + 2, n: 3 },
+  ],
+});
+const reactLast = new THREE.Vector3();
+const reactMovers: { pos: THREE.Vector3; vx: number; vz: number }[] = [];
+function reactUpdate(dt: number, t: number, fight: boolean) {
+  const out = state.exited && state.mode !== "title";
+  const vx = dt > 0 ? (player.pos.x - reactLast.x) / dt : 0;
+  const vz = dt > 0 ? (player.pos.z - reactLast.z) / dt : 0;
+  reactLast.copy(player.pos);
+  // plants part around your legs as you walk through
+  PUSH.value.set(player.pos.x, player.pos.y, player.pos.z, out && !player.airborne ? Math.min(1, 0.25 + player.spd / 4) : 0);
+  reactMovers.length = 0;
+  if (out && !player.airborne) reactMovers.push({ pos: player.pos, vx, vz });
+  for (const e of enemies.list) if (e.alive && e.model.root.visible) reactMovers.push({ pos: e.pos, vx: Math.sin(e.yaw) * 3, vz: Math.cos(e.yaw) * 3 });
+  reactive.update(dt, t, {
+    me: player.pos,
+    speed: out ? player.spd : 0,
+    heading: player.moveAngle,
+    day: out && world.daylight > 0.45 && world.rain < 0.4,
+    rain: out ? world.rain : 0,
+    fight: out && fight,
+    open: (x, z) => {
+      const f = floorFx(x, z);
+      return f.dirt > 0.3 && regionAt(x, z)?.id !== "blackwood";
+    },
+    movers: reactMovers,
+  });
+}
+function togglePhoto() {
+  if (photo.active) photo.exit(camera);
+  else if (state.mode !== "title" && !cine.active && !state.dead) {
+    photo.enter(camera, player.pos);
+    state.paused = false;
+    $("pause").classList.remove("show");
+  }
+}
+$("btn-photo").addEventListener("click", (e) => {
+  e.stopPropagation();
+  togglePhoto();
+  if (!TOUCH) input.lock();
+});
+// ------------------------------------------------------------------ lock-on
+let lock: Enemy | null = null;
+const lockEl = document.createElement("div");
+lockEl.id = "lockon";
+document.body.appendChild(lockEl);
+const lockV = new THREE.Vector3();
+function pickLock(): Enemy | null {
+  let best: Enemy | null = null;
+  let score = Infinity;
+  for (const e of enemies.list) {
+    if (!e.alive || e.state === "spawn" || !e.model.root.visible) continue;
+    const dx = e.pos.x - player.pos.x;
+    const dz = e.pos.z - player.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 18) continue;
+    let da = Math.atan2(dx, dz) - player.yaw;
+    da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da)));
+    if (da > 1.3) continue; // has to be roughly where you're looking
+    const sc = d + da * 9;
+    if (sc < score) {
+      score = sc;
+      best = e;
+    }
+  }
+  return best;
+}
+function lockUpdate(dt: number) {
+  dodgeCd = Math.max(0, dodgeCd - dt);
+  counterT = Math.max(0, counterT - dt);
+  const active = state.mode !== "title" && !cine.active && !player.firstPerson;
+  if (active && input.tap("Tab")) lock = lock ? null : pickLock();
+  if (lock && (!active || !lock.alive || Math.hypot(lock.pos.x - player.pos.x, lock.pos.z - player.pos.z) > 22)) lock = null;
+  player.lockYaw = lock ? Math.atan2(lock.pos.x - player.pos.x, lock.pos.z - player.pos.z) : null;
+  player.camFocus = lock ? lock.pos : null;
+  if (lock) {
+    lockV.set(lock.pos.x, lock.pos.y + 1.3 * lock.scale, lock.pos.z).project(camera);
+    lockEl.style.transform = `translate(${((lockV.x + 1) / 2) * innerWidth}px, ${((1 - lockV.y) / 2) * innerHeight}px)`;
+    lockEl.classList.toggle("hot", lock.state === "windup");
+  }
+  lockEl.classList.toggle("on", !!lock && lockV.z < 1);
+}
+
 enemies.onSlam = (e) => {
-  sfx.slam();
+  sfx.from(e.pos, () => sfx.slam());
   player.shake = 0.5;
   fx.sparks(e.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), 30, 10);
 };
@@ -121,8 +269,15 @@ enemies.onSummon = () => {
   if (state.mode === "story") storyOnSummon();
 };
 enemies.onDeath = (e) => {
-  sfx.kill();
-  fx.sparks(e.pos.clone().add(new THREE.Vector3(0, 1, 0)), 20, 6);
+  sfx.from(e.pos, () => sfx.kill());
+  fx.sparks(e.pos.clone().add(new THREE.Vector3(0, 1, 0)), 8, 5);
+  fx.splat(e.pos.x, e.pos.z, 1.5 * e.scale, bleed(e));
+  if (lock === e) lock = null;
+  // the last one standing goes down: the moment hangs
+  if (e.kind !== "thing" && enemies.aliveCount === 0 && state.slowMo === 1) {
+    state.slowMo = 0.3;
+    setTimeout(() => (state.slowMo = 1), 700);
+  }
   survival.onEnemyDeath(e);
   if (state.mode === "story" && e.kind !== "thing") countKill();
   // the Hollow carry shards: some of them drop where they fall
@@ -132,12 +287,12 @@ enemies.onDeath = (e) => {
 };
 // the tell before a swing: a sharp breath in (dodge on it)
 enemies.onWindup = (e) => {
-  if (e.pos.distanceTo(player.pos) < 9) sfx.rasp();
+  if (e.pos.distanceTo(player.pos) < 12) sfx.from(e.pos, () => sfx.rasp());
 };
 // it copies you: your steps, a few paces behind, quieter
 enemies.onImitate = (e) => {
   const d = e.pos.distanceTo(player.pos);
-  if (d < 30) sfx.steps(2 + Math.floor(Math.random() * 2), 0.05 + 0.08 * (1 - d / 30));
+  if (d < 30) sfx.from(e.pos, () => sfx.steps(2 + Math.floor(Math.random() * 2), 0.08 + 0.06 * (1 - d / 30)));
 };
 enemies.cover = world.treeSpots;
 const weather = new Weather(world.scene);
@@ -152,14 +307,15 @@ document.body.classList.add("on-title");
 // a stalker under its breath: too low to make out, quieter the further off
 enemies.onMurmur = (e) => {
   const d = e.pos.distanceTo(player.pos);
-  if (d < 26) sfx.murmur(0.03 + 0.12 * (1 - d / 26));
+  if (d < 26) sfx.from(e.pos, () => sfx.murmur(0.06 + 0.1 * (1 - d / 26)));
 };
 
 // ------------------------------------------------------------------ main menu
 function renderMenu() {
   const ch = typeof save.flags.chapter === "string" && !save.storyDone ? save.flags.chapter : "";
   $("btn-continue").hidden = !CHAPTER_NAMES[ch];
-  $("continue-sub").textContent = CHAPTER_NAMES[ch] ?? "";
+  const at = safeRooms.where(ch);
+  $("continue-sub").textContent = (CHAPTER_NAMES[ch] ?? "") + (at ? ` · ${at}` : "");
   queueMicrotask(menuDesc);
   $("stat-best").textContent = save.bestNight ? `Night ${save.bestNight}` : "None";
   $("stat-loops").textContent = String(save.loops);
@@ -329,12 +485,16 @@ function resume() {
   $("pause").classList.remove("show");
 }
 initMap();
+initCase();
+safeRooms.build(world);
 setMemoryCamera(camera);
 initTouch(() => {
   state.paused = true;
   $("pause").classList.add("show");
 });
 document.addEventListener("pointerlockchange", () => {
+  if (photo.active && !input.locked && !TOUCH) photo.exit(camera);
+  if (caseOpen()) return; // the case unlocks the mouse itself
   if (tradingPost.open) return; // the post pauses the world itself; leaving it resumes
   const overlay = $("shop").classList.contains("show") || $("end").classList.contains("show");
   const playing = state.mode !== "title" && !cine.active && !overlay;
@@ -516,6 +676,10 @@ function bodyFeel(dt: number) {
   const thick = Math.max(b.leafy, b.branch * 0.7);
   mul *= 1 - thick * 0.22;
   player.groundMul = mul;
+  // how loud you are, for anything listening in the trees
+  const LOUD: Record<string, number> = { needles: 1, rock: 0.9, wood: 0.95, metal: 1, water: 0.85, shallow: 0.8, dirt: 0.6, grass: 0.5, ash: 0.35 };
+  const noise = player.airborne ? 0 : Math.min(1, (player.spd / 8.6) ** 1.5 * (LOUD[foot.kind] ?? 0.6) + thick * 0.25 * Math.min(1, player.spd / 3));
+  enemies.playerNoise += (noise - enemies.playerNoise) * Math.min(1, dt * 3);
   const moving = player.spd > 0.6;
   brushCd -= dt;
   snapCd -= dt;
@@ -567,7 +731,10 @@ function tick(now?: number) {
   const simulate = state.mode !== "title" && !cine.active && (running || (net.active && state.mode === "night"));
   if (running) state.elapsed += dt;
 
-  if (state.mode === "title" && !cine.active) {
+  if (input.tap("KeyP") && (photo.active || !state.paused)) togglePhoto();
+  if (photo.active) {
+    photo.update(Math.min(timer.getDelta(), 0.1), input, camera, bounds.groundAt);
+  } else if (state.mode === "title" && !cine.active) {
     menuCamera(dt, t);
   } else if (cine.active) {
     cine.update(dt, camera);
@@ -582,6 +749,7 @@ function tick(now?: number) {
     player.danger = enemies.list.some((e) => e.alive && e.kind !== "thing" && e.model.root.visible && e.pos.distanceTo(player.pos) < 14);
     if (!state.dead && !state.paused) {
       bodyFeel(dt);
+      lockUpdate(dt);
       player.update(dt, input, bounds, camera);
     }
     else if (state.dead) camera.position.y += (player.pos.y + 0.6 - camera.position.y) * dt;
@@ -628,7 +796,23 @@ function tick(now?: number) {
     const phase = survival.phase;
     const tension = Math.min(1, (near < 7 ? 1 : near < 14 ? 0.75 : near < 26 ? 0.45 : 0) + (phase === "deep" ? 0.15 : phase === "storm" ? 0.25 : 0));
     sfx.atmosphere(dt, { tension, pan, crash: Math.hypot(player.pos.x + 14, player.pos.z - 30), out: state.exited, night: true });
-  }
+    // the score: in a fight when something is close and coming for you
+    let fight = lockedOn() ? 0.8 : 0;
+    for (const e of enemies.list) {
+      if (!e.alive || e.kind === "thing" && !e.provoked) continue;
+      const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+      if (d < 10 && (e.state !== "chase" || !e.stalk || e.committed)) fight = Math.max(fight, d < 5 ? 1 : 0.75);
+    }
+    safeRooms.update();
+    music.safe = safeRooms.safe;
+    music.update(dt, tension, fight, cine.active || !state.exited);
+    if (running) caseUpdate(dt);
+    reactUpdate(dt, t, fight > 0.7);
+  } else music.update(dt, 0, 0, true);
+  // the ears go where the camera is; rooms ring, the forest doesn't
+  camera.getWorldDirection(earFwd);
+  sfx.listen(camera.position, earFwd);
+  sfx.room(state.mode !== "title" && !state.exited ? 0.85 : world.indoor ? 0.7 : 0);
   updatePeople(dt);
   farlands.update(dt, t, player);
   fx.update(dt, camera);
@@ -661,7 +845,9 @@ function tick(now?: number) {
     region: state.mode === "title" ? null : (regionAt(player.pos.x, player.pos.z)?.id ?? null),
     indoor: world.indoor,
   });
+  farCull.update(dt, camera.position);
   post.render();
+  if (photo.wantShot) photo.capture();
   input.endFrame();
 }
 
@@ -674,6 +860,15 @@ renderToken();
 renderShop();
 token.loadInfo();
 tick();
+// the world is built and the first frame is up: lift the loading screen
+requestAnimationFrame(() =>
+  requestAnimationFrame(() => {
+    const boot = document.getElementById("boot");
+    clearInterval((window as unknown as { __bootTips?: number }).__bootTips);
+    boot?.classList.add("gone");
+    setTimeout(() => boot?.remove(), 900);
+  }),
+);
 
 // debug / testing hook
 (window as unknown as Record<string, unknown>).__afterfall = {
@@ -682,9 +877,20 @@ tick();
   },
   state,
   player,
+  crafted,
+  caseTick: caseUpdate,
+  throwRattle,
+  safeRooms,
+  renderer,
+  farCull,
+  get reactive() {
+    return reactive;
+  },
   get underfoot() {
     return foot;
   },
+  bounds,
+  input,
   enemies,
   world,
   save,

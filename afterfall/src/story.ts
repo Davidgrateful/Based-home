@@ -1,5 +1,6 @@
 // CHAPTER ONE: THE DROP — the scripted campaign.
 
+import { safeRooms } from "./saferooms";
 import * as THREE from "three";
 import { key } from "./cinematic";
 import {
@@ -1112,7 +1113,7 @@ export function storyUpdate(dt: number) {
   }
 
   const echo = echoInteract();
-  const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : [])];
+  const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
   runInteractions(echo ? [...interacts, ...sv, ...evidenceInteracts(), echo] : [...interacts, ...sv, ...evidenceInteracts()]);
   survival.update(dt, story.stage);
   if (story.stage === "night1") remembers.update(dt);
@@ -1296,6 +1297,8 @@ export function resumeStory(ch: Stage) {
     player.pos.set(CAMP.x + 0.5, 0, CAMP.z + 3.2);
     player.yaw = 0;
   }
+  // wrote it down somewhere safe this chapter: wake there instead
+  if (state.exited) safeRooms.resume(ch);
 }
 
 export const CHAPTER_NAMES: Record<string, string> = {

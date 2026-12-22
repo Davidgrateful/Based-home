@@ -39,7 +39,22 @@ export function windGLSL(amount: number, lever: string) {
   float bend = ${amount.toFixed(4)} * (${lever});
   transformed.x += uDir.x * lean * bend + uDir.y * flutter * bend * 0.3;
   transformed.z += uDir.y * lean * bend - uDir.x * flutter * bend * 0.3;
-  transformed.y -= abs(lean) * bend * 0.18;`;
+  transformed.y -= abs(lean) * bend * 0.18;
+  // parted by whoever's walking through: away from them, harder the higher up the stem
+  {
+  #ifdef USE_INSTANCING
+    mat3 toW = mat3(instanceMatrix);
+  #else
+    mat3 toW = mat3(modelMatrix);
+  #endif
+    vec3 wp = iw + toW * position;
+    vec2 dd = wp.xz - uPush.xz;
+    float dl = length(dd) + 1e-4;
+    float pk = uPush.w * (1.0 - smoothstep(0.25, 1.35, dl)) * (1.0 - smoothstep(1.2, 2.2, abs(wp.y - uPush.y)));
+    vec3 pushW = vec3(dd / dl, 0.0) * pk * min(1.6, bend * 9.0) * 0.55;
+    pushW.y = -pk * min(1.0, bend * 9.0) * 0.12;
+    transformed += (transpose(toW) * pushW) / max(1e-3, dot(toW[0], toW[0]));
+  }`;
 }
 
 /** Hook the wind into a built-in material. */
@@ -47,8 +62,12 @@ export function windUniforms(s: { uniforms: Record<string, THREE.IUniform> }) {
   s.uniforms.uTime = wind.uTime;
   s.uniforms.uGust = wind.uGust;
   s.uniforms.uDir = wind.uDir;
+  s.uniforms.uPush = PUSH;
 }
-export const WIND_DECL = "uniform float uTime;\nuniform float uGust;\nuniform vec2 uDir;\n";
+export const WIND_DECL = "uniform float uTime;\nuniform float uGust;\nuniform vec2 uDir;\nuniform vec4 uPush;\n";
+
+/** Someone walking through: xyz where, w how hard (0 standing … 1 running). Plants part around it. */
+export const PUSH = { value: new THREE.Vector4(0, -999, 0, 0) };
 
 /**
  * Cloth tied at its four corners (tarps, flags, awnings): the corners hold,

@@ -3,7 +3,11 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   base: "./",
-  build: { chunkSizeWarningLimit: 1200 },
+  build: {
+    chunkSizeWarningLimit: 1200,
+    // three.js in its own file: it changes far less often than the game, so it stays cached between updates
+    rollupOptions: { output: { manualChunks: (id: string) => (id.includes("/node_modules/three/") ? "three" : undefined) } },
+  },
   resolve: {
     // ez-tree from source, so its bark/leaf textures ship as image files
     // instead of 4 MB of base64 inside the bundle

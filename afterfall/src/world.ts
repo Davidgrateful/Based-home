@@ -16,7 +16,7 @@ import { Fire, updateFires } from "./fire";
 import { buildLitter } from "./litter";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import barkUrl from "ez-tree-assets/bark/oak_color_1k.jpg";
-import { Q_HIGH } from "./quality";
+import { Q_HIGH, Q_LOW } from "./quality";
 
 /** A few small glowing mushrooms: pale stems, caps that give off light. */
 function mushroomCluster() {
@@ -30,7 +30,7 @@ function mushroomCluster() {
   for (const [x, z, k] of spots) {
     const stem = new THREE.CylinderGeometry(0.008 * k, 0.012 * k, 0.09 * k, 6);
     stem.translate(x, 0.045 * k, z);
-    const cap = new THREE.SphereGeometry(0.03 * k, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+    const cap = new THREE.SphereGeometry(0.03 * k, 7, 3, 0, Math.PI * 2, 0, Math.PI / 2); // a few cm across: more segments only cost
     cap.scale(1, 0.55, 1);
     cap.translate(x, 0.09 * k, z);
     for (const [g, c] of [
@@ -238,6 +238,8 @@ export interface Circle {
   x: number;
   z: number;
   r: number;
+  /** low things (logs, stumps): how tall; you can vault or jump over them */
+  h?: number;
 }
 
 function rng(seed: number) {
@@ -346,6 +348,7 @@ export interface Pylon {
 export class World {
   scene: THREE.Scene;
   colliders: Circle[] = [];
+  private camFwd = new THREE.Vector3();
   cameraBlockers: THREE.Object3D[] = [];
   shards: Shard[] = [];
   pylons: Pylon[] = [];
@@ -406,6 +409,7 @@ export class World {
   near!: NearField;
   /** the Old Camp's pond */
   pond?: ReturnType<typeof buildPond>;
+  litter?: ReturnType<typeof buildLitter>;
   /** The medevac jet itself (inside fallingPlane): lights, fans, window glow. */
   aircraft!: Aircraft;
   skyTear!: THREE.Mesh;
@@ -768,7 +772,7 @@ export class World {
     this.buildWatch();
     this.buildShed();
     this.buildMicroStories();
-    buildLitter(this.scene, heightAt, {
+    this.litter = buildLitter(this.scene, heightAt, {
       trees: this.treeSpots.filter((t) => t.kind === 0),
       avoid: [
         { x: 0, z: 0, r: 6 }, { x: CAMP.x, z: CAMP.z, r: 6 }, { x: -14, z: 31, r: 14 }, { x: OLD_CAMP.x, z: OLD_CAMP.z, r: 9 },
@@ -1845,12 +1849,12 @@ export class World {
       const y = heightAt(x, z);
       if (i++ % 2 === 0 && stumps.length < 46) {
         stumps.push({ x, y: y - 0.05, z, s: 0.9 + r2() * 0.8, rx: 0, ry: r2() * 6.28, rz: 0 });
-        this.colliders.push({ x, z, r: 0.45 });
+        this.colliders.push({ x, z, r: 0.45, h: 0.6 });
       } else if (logs.length < 30) {
         const yaw = r2() * 6.28;
         const len = 3 + r2() * 3;
         logs.push({ x, y: y - 0.08, z, s: len, rx: 0, ry: yaw, rz: (r2() - 0.5) * 0.08 });
-        for (const k of [-0.3, 0, 0.3]) this.colliders.push({ x: x + Math.cos(yaw) * len * k, z: z - Math.sin(yaw) * len * k, r: 0.35 });
+        for (const k of [-0.3, 0, 0.3]) this.colliders.push({ x: x + Math.cos(yaw) * len * k, z: z - Math.sin(yaw) * len * k, r: 0.35, h: 0.5 });
       }
     }
     const dryP = (l: Placed[]) => l.filter((p) => dry(p.x, p.z));
@@ -1859,7 +1863,7 @@ export class World {
     this.pond = buildPond(this.scene, heightAt, SKY_LOW);
 
     // glowing ground flora
-    const F = 420;
+    const F = Q_LOW ? 260 : 420;
     const flora = new THREE.InstancedMesh(mushroomCluster(), new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }), F);
     for (let i = 0; i < F; i++) {
       const x = (rand() - 0.5) * 2 * WORLD_RADIUS;
@@ -2706,7 +2710,7 @@ export class World {
     this.tears = this.tears.filter((x) => x.life > 0);
 
     if (this.fallingPlane.visible) this.aircraft.update(dt, t);
-    if (camera) this.forest.update(dt, t, camera.position);
+    if (camera) this.forest.update(dt, t, camera.position, camera.getWorldDirection(this.camFwd));
     this.near.update(t, focus);
     // falling plane fire/smoke trail
     if (this.fallingPlane.visible && this.planeTrail) {
