@@ -13,6 +13,12 @@ export class Sfx {
   private sirenGain?: GainNode;
   volume = 0.8;
 
+  /** where the next sounds come from in the world (see `from`), or null: in your head */
+  private spot: { x: number; y: number; z: number } | null = null;
+  /** HRTF on desktop; phones get the cheaper equal-power panner */
+  hrtf = true;
+  private verb?: GainNode;
+
   init() {
     if (this.ctx) return;
     const ctx = new AudioContext();
@@ -20,10 +26,77 @@ export class Sfx {
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
     this.master.connect(ctx.destination);
+    // a room: everything sends a little into a short reverb, more when you're inside
+    const conv = ctx.createConvolver();
+    const irLen = Math.floor(ctx.sampleRate * 1.4);
+    const ir = ctx.createBuffer(2, irLen, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      for (let i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 3.2);
+    }
+    conv.buffer = ir;
+    this.verb = ctx.createGain();
+    this.verb.gain.value = 0.05;
+    this.master.connect(this.verb).connect(conv).connect(ctx.destination);
     const len = ctx.sampleRate * 2;
     this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+
+  /** Play whatever `fn` makes from a point in the world (positional, falls off with distance). */
+  from(p: { x: number; y: number; z: number }, fn: () => void) {
+    this.spot = p;
+    try {
+      fn();
+    } finally {
+      this.spot = null;
+    }
+  }
+  /** Put the ears where the camera is, facing where it faces. */
+  listen(pos: { x: number; y: number; z: number }, fwd: { x: number; y: number; z: number }) {
+    const l = this.ctx?.listener;
+    if (!l) return;
+    if (l.positionX) {
+      const t = this.ctx!.currentTime;
+      l.positionX.setTargetAtTime(pos.x, t, 0.02);
+      l.positionY.setTargetAtTime(pos.y, t, 0.02);
+      l.positionZ.setTargetAtTime(pos.z, t, 0.02);
+      l.forwardX.setTargetAtTime(fwd.x, t, 0.02);
+      l.forwardY.setTargetAtTime(fwd.y, t, 0.02);
+      l.forwardZ.setTargetAtTime(fwd.z, t, 0.02);
+      l.upX.value = 0;
+      l.upY.value = 1;
+      l.upZ.value = 0;
+    } else {
+      l.setPosition(pos.x, pos.y, pos.z);
+      l.setOrientation(fwd.x, fwd.y, fwd.z, 0, 1, 0);
+    }
+  }
+  /** How much room there is around you: 0 open forest … 1 a metal cabin. */
+  room(k: number) {
+    if (!this.ctx || !this.verb) return;
+    this.verb.gain.setTargetAtTime(0.04 + k * 0.32, this.ctx.currentTime, 0.4);
+  }
+  /** The last node of a voice: positional when `from` is active, else straight to the mix. */
+  private out(node: AudioNode, pan = 0) {
+    const ctx = this.ctx!;
+    if (this.spot) {
+      const p = ctx.createPanner();
+      p.panningModel = this.hrtf ? "HRTF" : "equalpower";
+      p.distanceModel = "inverse";
+      p.refDistance = 2.5;
+      p.rolloffFactor = 1.1;
+      p.maxDistance = 80;
+      p.positionX.value = this.spot.x;
+      p.positionY.value = this.spot.y;
+      p.positionZ.value = this.spot.z;
+      node.connect(p).connect(this.master!);
+    } else if (pan) {
+      const sp = ctx.createStereoPanner();
+      sp.pan.value = Math.max(-1, Math.min(1, pan));
+      node.connect(sp).connect(this.master!);
+    } else node.connect(this.master!);
   }
 
   private muted = false;
@@ -54,11 +127,7 @@ export class Sfx {
     const g = ctx.createGain();
     g.gain.setValueAtTime(gain, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    if (pan) {
-      const p = ctx.createStereoPanner();
-      p.pan.value = Math.max(-1, Math.min(1, pan));
-      src.connect(f).connect(g).connect(p).connect(this.master);
-    } else src.connect(f).connect(g).connect(this.master);
+    this.out(src.connect(f).connect(g), pan);
     src.start(t, Math.random());
     src.stop(t + dur + 0.05);
   }
@@ -75,7 +144,7 @@ export class Sfx {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.master);
+    this.out(o.connect(g));
     o.start(t);
     o.stop(t + dur + 0.05);
   }

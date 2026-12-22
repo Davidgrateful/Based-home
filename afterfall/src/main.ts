@@ -19,6 +19,7 @@ import {
   hud,
   hurtFlash,
   input,
+  LOW,
   player,
   post,
   say,
@@ -42,6 +43,7 @@ import { regionAt, regionsUpdate } from "./regions";
 import { footingAt, type Underfoot } from "./footing";
 import type { Enemy } from "./enemies";
 import { heightAt } from "./world";
+import { Music } from "./music";
 import { SEE_PLAYER } from "./flora";
 import { Weather } from "./weather";
 import * as S from "./script";
@@ -127,7 +129,7 @@ enemies.onHit = (e, _dmg, heavy) => {
   const dir = new THREE.Vector3(e.pos.x - player.pos.x, 0, e.pos.z - player.pos.z).normalize();
   fx.spatter(at.clone().addScaledVector(dir, 0.2), dir, heavy ? 16 : 8, bleed(e));
   if (heavy || Math.random() < 0.35) fx.splat(e.pos.x + dir.x * 0.6, e.pos.z + dir.z * 0.6, heavy ? 0.9 : 0.55, bleed(e));
-  sfx.hit(heavy);
+  sfx.from(at, () => sfx.hit(heavy));
   if (!state.remoteSwing) {
     // the heavier the blow, the longer the world holds on it
     state.hitStop = heavy ? 0.085 + Math.min(0.03, _dmg / 1500) : 0.045;
@@ -147,6 +149,11 @@ enemies.onDodged = () => {
     if (state.slowMo === 0.35) state.slowMo = 1;
   }, 420);
 };
+// ------------------------------------------------------------------ score + ears
+const music = new Music(sfx);
+sfx.hrtf = !LOW;
+const earFwd = new THREE.Vector3();
+const lockedOn = () => lock !== null;
 // ------------------------------------------------------------------ lock-on
 let lock: Enemy | null = null;
 const lockEl = document.createElement("div");
@@ -189,7 +196,7 @@ function lockUpdate(dt: number) {
 }
 
 enemies.onSlam = (e) => {
-  sfx.slam();
+  sfx.from(e.pos, () => sfx.slam());
   player.shake = 0.5;
   fx.sparks(e.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), 30, 10);
 };
@@ -197,7 +204,7 @@ enemies.onSummon = () => {
   if (state.mode === "story") storyOnSummon();
 };
 enemies.onDeath = (e) => {
-  sfx.kill();
+  sfx.from(e.pos, () => sfx.kill());
   fx.sparks(e.pos.clone().add(new THREE.Vector3(0, 1, 0)), 8, 5);
   fx.splat(e.pos.x, e.pos.z, 1.5 * e.scale, bleed(e));
   if (lock === e) lock = null;
@@ -215,12 +222,12 @@ enemies.onDeath = (e) => {
 };
 // the tell before a swing: a sharp breath in (dodge on it)
 enemies.onWindup = (e) => {
-  if (e.pos.distanceTo(player.pos) < 9) sfx.rasp();
+  if (e.pos.distanceTo(player.pos) < 12) sfx.from(e.pos, () => sfx.rasp());
 };
 // it copies you: your steps, a few paces behind, quieter
 enemies.onImitate = (e) => {
   const d = e.pos.distanceTo(player.pos);
-  if (d < 30) sfx.steps(2 + Math.floor(Math.random() * 2), 0.05 + 0.08 * (1 - d / 30));
+  if (d < 30) sfx.from(e.pos, () => sfx.steps(2 + Math.floor(Math.random() * 2), 0.08 + 0.06 * (1 - d / 30)));
 };
 enemies.cover = world.treeSpots;
 const weather = new Weather(world.scene);
@@ -235,7 +242,7 @@ document.body.classList.add("on-title");
 // a stalker under its breath: too low to make out, quieter the further off
 enemies.onMurmur = (e) => {
   const d = e.pos.distanceTo(player.pos);
-  if (d < 26) sfx.murmur(0.03 + 0.12 * (1 - d / 26));
+  if (d < 26) sfx.from(e.pos, () => sfx.murmur(0.06 + 0.1 * (1 - d / 26)));
 };
 
 // ------------------------------------------------------------------ main menu
@@ -716,7 +723,19 @@ function tick(now?: number) {
     const phase = survival.phase;
     const tension = Math.min(1, (near < 7 ? 1 : near < 14 ? 0.75 : near < 26 ? 0.45 : 0) + (phase === "deep" ? 0.15 : phase === "storm" ? 0.25 : 0));
     sfx.atmosphere(dt, { tension, pan, crash: Math.hypot(player.pos.x + 14, player.pos.z - 30), out: state.exited, night: true });
-  }
+    // the score: in a fight when something is close and coming for you
+    let fight = lockedOn() ? 0.8 : 0;
+    for (const e of enemies.list) {
+      if (!e.alive || e.kind === "thing" && !e.provoked) continue;
+      const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+      if (d < 10 && (e.state !== "chase" || !e.stalk || e.committed)) fight = Math.max(fight, d < 5 ? 1 : 0.75);
+    }
+    music.update(dt, tension, fight, cine.active || !state.exited);
+  } else music.update(dt, 0, 0, true);
+  // the ears go where the camera is; rooms ring, the forest doesn't
+  camera.getWorldDirection(earFwd);
+  sfx.listen(camera.position, earFwd);
+  sfx.room(state.mode !== "title" && !state.exited ? 0.85 : world.indoor ? 0.7 : 0);
   updatePeople(dt);
   farlands.update(dt, t, player);
   fx.update(dt, camera);
