@@ -22,6 +22,8 @@ export interface PlayerLike {
   /** where they're looking (a stalker moves in when your back is turned) */
   yaw?: number;
   invuln: number;
+  /** >0 mid-roll: a strike that lands in it was dodged */
+  dashT?: number;
   airborne: boolean;
   down?: boolean;
   damage(n: number, from: THREE.Vector3): void;
@@ -75,6 +77,8 @@ export class Enemy {
   windup: number;
   flash = 0;
   knock = new THREE.Vector3();
+  /** the body snapping away from a blow: direction × lean (radians) */
+  flinch = new THREE.Vector3();
   walk = Math.random() * 10;
   slamCount = 0;
   summons = 0;
@@ -178,6 +182,17 @@ interface Bolt {
   dmg: number;
 }
 
+const _tiltAxis = new THREE.Vector3();
+const _tiltQ = new THREE.Quaternion();
+/** Lean the whole body away from the last blow (about a world axis, so facing doesn't matter). */
+function applyFlinch(root: THREE.Object3D, e: { yaw: number; flinch: THREE.Vector3 }) {
+  root.rotation.set(0, e.yaw, 0);
+  const a = e.flinch.length();
+  if (a < 0.002) return;
+  _tiltAxis.set(e.flinch.z, 0, -e.flinch.x).divideScalar(a);
+  root.quaternion.premultiply(_tiltQ.setFromAxisAngle(_tiltAxis, a));
+}
+
 export class EnemyManager {
   list: Enemy[] = [];
   kills = 0;
@@ -218,6 +233,8 @@ export class EnemyManager {
   onSlam?: (e: Enemy) => void;
   onSummon?: (e: Enemy) => void;
   onHit?: (e: Enemy, dmg: number, heavy: boolean) => void;
+  /** a strike or bolt that would have hit you went through a roll */
+  onDodged?: (e: Enemy | null) => void;
   onCast?: (e: Enemy, to: THREE.Vector3) => void;
   private bolts: Bolt[] = [];
   private scene: THREE.Scene;
@@ -303,6 +320,9 @@ export class EnemyManager {
       e.hp -= dmg;
       const k = e.kind === "warden" ? (heavy ? 3 : 1.5) : e.kind === "brute" ? (heavy ? 5 : 2) : heavy ? 13 : 7;
       e.knock.set(dx, 0, dz).normalize().multiplyScalar(k);
+      // the blow lands from your side: the body snaps away from it, the big ones barely
+      const lean = (e.kind === "warden" ? 0.08 : e.kind === "brute" ? 0.14 : heavy ? 0.42 : 0.26) * (0.85 + Math.random() * 0.3);
+      e.flinch.set(dx, 0, dz).normalize().multiplyScalar(lean);
       const staggers = e.kind !== "brute" && e.kind !== "warden";
       if (staggers && (e.state === "windup" || e.state === "chase")) {
         e.state = "recover";
@@ -422,7 +442,7 @@ export class EnemyManager {
             else if (player.invuln <= 0) {
               player.damage(e.dmg * mul, e.pos);
               if (player === me) this.onHitPlayer?.();
-            }
+            } else if (player === me && (player.dashT ?? 0) > 0) this.onDodged?.(e);
           }
         };
 
@@ -627,9 +647,11 @@ export class EnemyManager {
       const am = Math.abs(move);
       e.walk += dt * am * 2.2;
       const sw = Math.sin(e.walk) * Math.min(1, am / 3) * 0.7;
+      e.flinch.multiplyScalar(Math.exp(-dt * 7));
       if (m instanceof Person) {
         animatePerson(e, m, am);
         m.root.rotation.y = e.yaw;
+        applyFlinch(m.root, e);
         e.bar.visible = e.hp < e.maxHp && e.kind !== "warden";
         if (e.bar.visible) {
           e.bar.position.set(e.pos.x, e.pos.y + 2.25 * e.scale, e.pos.z);
@@ -682,6 +704,7 @@ export class EnemyManager {
         m.body.position.y = 0.72 + Math.abs(g) * 0.05;
       }
       m.head.rotation.y = Math.sin(t * 1.3 + e.walk) * 0.1;
+      applyFlinch(m.root, e);
 
       // health bar
       e.bar.visible = e.hp < e.maxHp && e.kind !== "warden";
@@ -1002,7 +1025,7 @@ export class EnemyManager {
         if (hitP.invuln <= 0 && !this.puppet) {
           hitP.damage(b.dmg, p);
           if (hitP === me) this.onHitPlayer?.();
-        }
+        } else if (hitP === me && (hitP.dashT ?? 0) > 0) this.onDodged?.(null);
         b.life = 0;
       } else if (fire && Math.hypot(p.x - fire.pos.x, p.z - fire.pos.z) < 1.3) {
         fire.damage(b.dmg * 0.5);

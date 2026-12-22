@@ -192,6 +192,13 @@ export class Sfx {
       this.tone(240 + r() * 60, 0.06, 0.01 * wet, "sine", 120, 0.08);
     }
   }
+  /** A strike that missed you by an inch: air tearing past, then a held, ringing quiet. */
+  perfectDodge() {
+    this.noise(0.22, 1800, 0.5, 0.16, "bandpass");
+    this.noise(0.35, 600, 0.7, 0.08, "lowpass", 0.05);
+    this.tone(1320, 0.5, 0.03, "sine", 1180, 0.04);
+    this.tone(660, 0.6, 0.025, "sine", 640, 0.04);
+  }
   /** Pushing off: cloth and a short breath out. */
   jump(heavy = false) {
     this.noise(0.16, 1100, 0.6, 0.06, "bandpass");

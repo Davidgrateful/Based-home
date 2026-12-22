@@ -40,6 +40,8 @@ import { LINKS } from "./token";
 import { initMap, mapUpdate } from "./map";
 import { regionAt, regionsUpdate } from "./regions";
 import { footingAt, type Underfoot } from "./footing";
+import type { Enemy } from "./enemies";
+import { heightAt } from "./world";
 import { SEE_PLAYER } from "./flora";
 import { Weather } from "./weather";
 import * as S from "./script";
@@ -87,8 +89,19 @@ player.onHurt = () => {
   hurtFlash();
 };
 const reach = TOUCH ? 0.4 : 0; // thumbs are less precise than a mouse
-player.onSwingHit = (facing, dmg, heavy) =>
-  net.isClient ? coopSwing(facing, dmg, heavy) : enemies.hit(player.pos, facing, (heavy ? 3.2 : 2.7) + reach, heavy ? 1.5 : 1.2, dmg, heavy);
+// a swing right after a perfect dodge is a counter: it lands like the heavy and hurts more
+let counterT = 0;
+player.onSwingHit = (facing, dmg, heavy) => {
+  if (counterT > 0) {
+    dmg *= 1.75;
+    heavy = true;
+    counterT = 0;
+  }
+  return net.isClient ? coopSwing(facing, dmg, heavy) : enemies.hit(player.pos, facing, (heavy ? 3.2 : 2.7) + reach, heavy ? 1.5 : 1.2, dmg, heavy);
+};
+fx.ground = heightAt;
+/** Hollow bleed something dark and thin; the animals bleed red. */
+const bleed = (e: Enemy) => (e.kind === "thing" ? 0x3a0705 : e.kind === "shaman" ? 0x0d1416 : 0x140808);
 // touch: swings turn toward the nearest Hollow within reach
 player.aimAssist = (from) => {
   let best = null as number | null;
@@ -105,13 +118,71 @@ player.aimAssist = (from) => {
 };
 enemies.onHit = (e, _dmg, heavy) => {
   const at = e.pos.clone().add(new THREE.Vector3(0, 1.4 * e.scale, 0));
-  fx.sparks(at, heavy ? 18 : 9, heavy ? 7 : 5);
+  fx.sparks(at, heavy ? 8 : 4, heavy ? 6 : 4);
+  const dir = new THREE.Vector3(e.pos.x - player.pos.x, 0, e.pos.z - player.pos.z).normalize();
+  fx.spatter(at.clone().addScaledVector(dir, 0.2), dir, heavy ? 16 : 8, bleed(e));
+  if (heavy || Math.random() < 0.35) fx.splat(e.pos.x + dir.x * 0.6, e.pos.z + dir.z * 0.6, heavy ? 0.9 : 0.55, bleed(e));
   sfx.hit(heavy);
   if (!state.remoteSwing) {
-    state.hitStop = heavy ? 0.08 : 0.045;
+    // the heavier the blow, the longer the world holds on it
+    state.hitStop = heavy ? 0.085 + Math.min(0.03, _dmg / 1500) : 0.045;
     player.shake = Math.max(player.shake, heavy ? 0.16 : 0.07); // the axe lands: you feel it
   }
 };
+let dodgeCd = 0;
+enemies.onDodged = () => {
+  if (dodgeCd > 0) return;
+  dodgeCd = 1.2;
+  counterT = 1.6;
+  sfx.perfectDodge();
+  document.body.classList.add("focus");
+  if (state.slowMo === 1) state.slowMo = 0.35;
+  setTimeout(() => {
+    document.body.classList.remove("focus");
+    if (state.slowMo === 0.35) state.slowMo = 1;
+  }, 420);
+};
+// ------------------------------------------------------------------ lock-on
+let lock: Enemy | null = null;
+const lockEl = document.createElement("div");
+lockEl.id = "lockon";
+document.body.appendChild(lockEl);
+const lockV = new THREE.Vector3();
+function pickLock(): Enemy | null {
+  let best: Enemy | null = null;
+  let score = Infinity;
+  for (const e of enemies.list) {
+    if (!e.alive || e.state === "spawn" || !e.model.root.visible) continue;
+    const dx = e.pos.x - player.pos.x;
+    const dz = e.pos.z - player.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 18) continue;
+    let da = Math.atan2(dx, dz) - player.yaw;
+    da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da)));
+    if (da > 1.3) continue; // has to be roughly where you're looking
+    const sc = d + da * 9;
+    if (sc < score) {
+      score = sc;
+      best = e;
+    }
+  }
+  return best;
+}
+function lockUpdate(dt: number) {
+  dodgeCd = Math.max(0, dodgeCd - dt);
+  counterT = Math.max(0, counterT - dt);
+  const active = state.mode !== "title" && !cine.active && !player.firstPerson;
+  if (active && input.tap("Tab")) lock = lock ? null : pickLock();
+  if (lock && (!active || !lock.alive || Math.hypot(lock.pos.x - player.pos.x, lock.pos.z - player.pos.z) > 22)) lock = null;
+  player.lockYaw = lock ? Math.atan2(lock.pos.x - player.pos.x, lock.pos.z - player.pos.z) : null;
+  if (lock) {
+    lockV.set(lock.pos.x, lock.pos.y + 1.3 * lock.scale, lock.pos.z).project(camera);
+    lockEl.style.transform = `translate(${((lockV.x + 1) / 2) * innerWidth}px, ${((1 - lockV.y) / 2) * innerHeight}px)`;
+    lockEl.classList.toggle("hot", lock.state === "windup");
+  }
+  lockEl.classList.toggle("on", !!lock && lockV.z < 1);
+}
+
 enemies.onSlam = (e) => {
   sfx.slam();
   player.shake = 0.5;
@@ -122,7 +193,14 @@ enemies.onSummon = () => {
 };
 enemies.onDeath = (e) => {
   sfx.kill();
-  fx.sparks(e.pos.clone().add(new THREE.Vector3(0, 1, 0)), 20, 6);
+  fx.sparks(e.pos.clone().add(new THREE.Vector3(0, 1, 0)), 8, 5);
+  fx.splat(e.pos.x, e.pos.z, 1.5 * e.scale, bleed(e));
+  if (lock === e) lock = null;
+  // the last one standing goes down: the moment hangs
+  if (e.kind !== "thing" && enemies.aliveCount === 0 && state.slowMo === 1) {
+    state.slowMo = 0.3;
+    setTimeout(() => (state.slowMo = 1), 700);
+  }
   survival.onEnemyDeath(e);
   if (state.mode === "story" && e.kind !== "thing") countKill();
   // the Hollow carry shards: some of them drop where they fall
@@ -582,6 +660,7 @@ function tick(now?: number) {
     player.danger = enemies.list.some((e) => e.alive && e.kind !== "thing" && e.model.root.visible && e.pos.distanceTo(player.pos) < 14);
     if (!state.dead && !state.paused) {
       bodyFeel(dt);
+      lockUpdate(dt);
       player.update(dt, input, bounds, camera);
     }
     else if (state.dead) camera.position.y += (player.pos.y + 0.6 - camera.position.y) * dt;

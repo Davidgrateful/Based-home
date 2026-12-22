@@ -33,6 +33,10 @@ export class Input {
       if (!this.locked) return;
       if (e.button === 0) this.attack = true;
       if (e.button === 2) this.dash = true;
+      if (e.button === 1) {
+        e.preventDefault();
+        this.pressed.add("Tab"); // middle click: lock on
+      }
     });
     addEventListener("contextmenu", (e) => e.preventDefault());
     document.addEventListener("pointerlockchange", () => {
@@ -149,6 +153,8 @@ export class Player {
   onSkid?: (k: number) => void;
   /** speed multiplier from what's underfoot: water, brush (set from outside each frame) */
   groundMul = 1;
+  /** yaw toward a locked-on target (set from outside), or null */
+  lockYaw: number | null = null;
   /** how deep you're wading (m) */
   wade = 0;
   private slopeMul = 1;
@@ -221,6 +227,8 @@ export class Player {
     const turnKeys = (input.down("ArrowLeft") ? 1 : 0) - (input.down("ArrowRight") ? 1 : 0);
     const pitchKeys = (input.down("ArrowDown") ? 1 : 0) - (input.down("ArrowUp") ? 1 : 0);
     this.yaw -= input.mdx * 0.0024 - turnKeys * dt * 2.4;
+    // locked on: the camera keeps the target framed (you can still nudge it)
+    if (this.lockYaw !== null && !this.firstPerson) this.yaw = lerpAngle(this.yaw, this.lockYaw, Math.min(1, dt * 5));
     this.pitch = THREE.MathUtils.clamp(this.pitch + input.mdy * 0.0022 + pitchKeys * dt * 1.5, -0.7, 1.1);
 
     this.invuln = Math.max(0, this.invuln - dt);
@@ -269,7 +277,8 @@ export class Player {
     const prevFacing = this.facing;
     let target = moving ? top : 0;
     if (moving && !this.firstPerson && this.attackT <= 0) {
-      const want = Math.atan2(wish.x, wish.z);
+      // locked on and not sprinting: square up to it and step around it
+      const want = this.lockYaw !== null && !canSprint ? this.lockYaw : Math.atan2(wish.x, wish.z);
       const diff = angleDiff(this.facing, want);
       const sp = this.spd / 8.6;
       // a hard reversal at speed: brake and pivot rather than moonwalk
@@ -296,7 +305,9 @@ export class Player {
       this.skidCd = 0.7;
     }
     // which way the body actually travels
-    const dirAngle = this.firstPerson || this.attackT > 0 ? (moving ? Math.atan2(wish.x, wish.z) : this.moveAngle) : this.facing;
+    if (!moving && this.lockYaw !== null && !this.firstPerson && this.attackT <= 0) this.facing = lerpAngle(this.facing, this.lockYaw, Math.min(1, dt * 10));
+    const strafing = this.lockYaw !== null && !canSprint;
+    const dirAngle = this.firstPerson || this.attackT > 0 || strafing ? (moving ? Math.atan2(wish.x, wish.z) : this.moveAngle) : this.facing;
     if (moving || this.firstPerson) this.moveAngle = dirAngle;
     const travel = new THREE.Vector3(Math.sin(this.moveAngle), 0, Math.cos(this.moveAngle));
     const accelNow = (this.spd - this.lastSpd) / Math.max(dt, 1e-4);
@@ -372,7 +383,7 @@ export class Player {
       this.comboWindow = this.attackCd + 0.45;
       this.swingDone = false;
       // touch: swing toward the nearest enemy instead of the camera
-      const assisted = input.touch ? this.aimAssist?.(this.pos) : null;
+      const assisted = this.lockYaw ?? (input.touch ? this.aimAssist?.(this.pos) : null);
       this.swingYaw = assisted ?? this.yaw;
       this.facing = this.swingYaw;
       if (this.model instanceof Person) void this.model.play("attack", heavy ? 1.9 : 2.8);

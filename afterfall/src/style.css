@@ -283,6 +283,7 @@ body.touch canvas#game { touch-action: none; }
 #t-btns [data-act="use"] { right: 92px; bottom: 76px; width: 56px; height: 56px; }
 #t-btns [data-act="use"].ready { border-color: var(--accent); color: var(--ink); background: rgba(217, 100, 58, 0.25); }
 #t-btns [data-act="heal"] { right: 168px; bottom: 74px; width: 46px; height: 46px; font-size: 10px; }
+#t-btns [data-act="lock"] { right: 16px; bottom: 172px; width: 46px; height: 46px; }
 #t-btns [data-act="talk"] { right: 166px; bottom: 6px; width: 52px; height: 52px; font-size: 10px; }
 #t-btns [data-act="talk"].live { border-color: var(--accent); background: rgba(217, 100, 58, 0.3); }
 #t-pause { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); height: 32px; padding: 0 12px; border: 1px solid rgba(233, 230, 223, 0.3); border-radius: 2px; font: 600 11px var(--ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); background: rgba(13, 14, 16, 0.4); }
@@ -552,3 +553,13 @@ body.echoing #game { animation: echo-slip 1.6s ease-out; }
   40% { filter: saturate(0.3) contrast(1.2) hue-rotate(160deg); transform: translateX(2px); }
   100% { filter: none; transform: none; }
 }
+
+/* lock-on: a thin bracket on the target */
+#lockon { position: fixed; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; pointer-events: none; z-index: 6; opacity: 0; transition: opacity 0.15s; }
+#lockon.on { opacity: 1; }
+#lockon::before, #lockon::after { content: ""; position: absolute; inset: 0; border: 1.5px solid rgba(232, 222, 205, 0.85); clip-path: polygon(0 0, 30% 0, 30% 8%, 8% 8%, 8% 30%, 0 30%, 0 70%, 8% 70%, 8% 92%, 30% 92%, 30% 100%, 0 100%); }
+#lockon::after { transform: scaleX(-1); }
+#lockon.hot::before, #lockon.hot::after { border-color: rgba(217, 100, 58, 0.95); }
+/* perfect dodge: the world goes cold and quiet for a beat */
+body.focus #game { filter: saturate(0.35) contrast(1.08); transition: filter 0.08s; }
+#game { transition: filter 0.4s; }
