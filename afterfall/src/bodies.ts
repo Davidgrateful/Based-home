@@ -266,8 +266,8 @@ export function dress(p: Person, role: Role | undefined, cloth: number): THREE.M
       // a living tank: plate over a dark suit, a medic's red cross on the chest
       p.pose = heave;
       p.boneScale = { spine_03: 1.12, Head: 0.92, upperarm_l: 1.24, upperarm_r: 1.24, lowerarm_l: 1.08, lowerarm_r: 1.08, hand_l: 1.3, hand_r: 1.3, thigh_l: 1.08, thigh_r: 1.08 };
-      const steel = M(0x6a6c6c, { metalness: 0.7, roughness: 0.45 });
-      const dark = M(0x3a3a3a, { metalness: 0.6, roughness: 0.55 });
+      const steel = M(0x8a8c8a, { metalness: 0.5, roughness: 0.6 });
+      const dark = M(0x4a4a48, { metalness: 0.45, roughness: 0.65 });
       const red = M(0xa01418, { roughness: 0.6 });
       const white = M(0xd8d4cc, { roughness: 0.6 });
       const chest = plate(p.torso, 0.4, 0.34, 0.05, steel, 0, 0.38, 0.16);
@@ -281,8 +281,8 @@ export function dress(p: Person, role: Role | undefined, cloth: number): THREE.M
       // pauldrons: big and layered
       for (const x of [-1, 1])
         for (let i = 0; i < 3; i++) {
-          const s = put(p.torso, new THREE.SphereGeometry(0.17 - i * 0.02, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), i % 2 ? dark : steel, x * (0.26 + i * 0.03), 0.54 - i * 0.07, 0);
-          s.scale.set(1.15, 0.55, 1.1);
+          const s = put(p.torso, new THREE.SphereGeometry(0.12 - i * 0.015, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), i % 2 ? dark : steel, x * (0.22 + i * 0.025), 0.53 - i * 0.06, 0);
+          s.scale.set(1.1, 0.55, 1.05);
           s.rotation.z = x * (0.35 + i * 0.2);
         }
       // bracers, knee guards, greaves
@@ -512,23 +512,23 @@ export function buildObserver() {
 /** The Warden's blade: a long, heavy cleaver, chipped, its grip bound. */
 export function buildWardenBlade() {
   const g = new THREE.Group();
-  const steel = M(0x5a5c5e, { metalness: 0.85, roughness: 0.4 });
-  const edge = M(0x9a9c9e, { metalness: 0.9, roughness: 0.25 });
+  const steel = M(0x8a8c8e, { metalness: 0.55, roughness: 0.45 });
+  const edge = M(0xc8cacc, { metalness: 0.6, roughness: 0.25 });
   const wrap = M(0x3a2018, { roughness: 0.9 });
   put(g, new THREE.CylinderGeometry(0.024, 0.028, 0.3, 10), wrap, 0, -0.02, 0);
   put(g, new THREE.BoxGeometry(0.14, 0.03, 0.05), steel, 0, 0.14, 0);
   const shape = new THREE.Shape();
   shape.moveTo(-0.04, 0);
-  shape.lineTo(-0.05, 0.9);
-  shape.lineTo(0.06, 1.05);
-  shape.lineTo(0.11, 0.95);
-  shape.lineTo(0.1, 0.5);
-  shape.lineTo(0.12, 0.42);
-  shape.lineTo(0.08, 0.36);
-  shape.lineTo(0.05, 0);
+  shape.lineTo(-0.035, 0.78);
+  shape.lineTo(0.04, 0.9);
+  shape.lineTo(0.08, 0.82);
+  shape.lineTo(0.075, 0.45);
+  shape.lineTo(0.09, 0.38);
+  shape.lineTo(0.06, 0.32);
+  shape.lineTo(0.04, 0);
   const blade = put(g, new THREE.ExtrudeGeometry(shape, { depth: 0.014, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.004, bevelSegments: 1 }), steel, 0, 0.15, -0.007);
   blade.rotation.y = Math.PI / 2;
-  const e = put(g, new THREE.BoxGeometry(0.006, 0.95, 0.008), edge, 0, 0.62, 0.085);
+  const e = put(g, new THREE.BoxGeometry(0.006, 0.8, 0.008), edge, 0, 0.56, 0.065);
   e.rotation.x = 0.03;
   g.rotation.x = Math.PI / 2;
   g.position.z = 0.04;

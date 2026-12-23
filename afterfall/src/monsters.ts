@@ -78,7 +78,7 @@ export function mutate(p: Person, stage: Stage) {
   // dead skin: the warmth gone out of it (the Brute and Shaman glow instead)
   if (stage === "hollow") p.pallor(0x3a3e3a, 0.4, 0x9a9e98);
   // the Runner's skin has gone raw: red, sinew showing
-  if (stage === "runner") p.pallor(0x3a0c0a, 0.35, 0xc8806e);
+  if (stage === "runner") p.pallor(0x2a1210, 0.3, 0x9a7068);
   switch (stage) {
     case "hollow":
       fingers(p.wristL, 0.12);
