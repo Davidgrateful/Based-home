@@ -72,7 +72,7 @@ const inMenu = () => !playing || !!document.querySelector(".screen.show, #choice
 /** Visible, enabled buttons in whatever menu is up, in reading order. */
 function menuButtons(): HTMLElement[] {
   const root = document.querySelector<HTMLElement>("#choice.show, #case.show, .screen.show") ?? document.body;
-  return [...root.querySelectorAll<HTMLElement>("button, [data-i], a.btn")].filter((b) => {
+  return [...root.querySelectorAll<HTMLElement>("button, [data-i], a.btn, input[type=range]")].filter((b) => {
     if ((b as HTMLButtonElement).disabled || b.hidden) return false;
     const r = b.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && getComputedStyle(b).visibility !== "hidden";
@@ -105,6 +105,15 @@ function moveFocus(dx: number, dy: number) {
     }
   }
   best?.focus();
+}
+
+/** Left/right on a focused slider moves the slider instead of the focus. */
+function nudge(dir: number) {
+  const r = document.activeElement as HTMLInputElement | null;
+  if (!r || r.tagName !== "INPUT" || r.type !== "range") return false;
+  dir > 0 ? r.stepUp() : r.stepDown();
+  r.dispatchEvent(new Event("input", { bubbles: true }));
+  return true;
 }
 
 export function initControls(i: Input) {
@@ -164,6 +173,7 @@ export function pollControls(dt: number, inGame: boolean) {
       }
       else if (b === 12) moveFocus(0, -1);
       else if (b === 13) moveFocus(0, 1);
+      else if ((b === 14 || b === 15) && nudge(b === 15 ? 1 : -1)) continue;
       else if (b === 14) moveFocus(-1, 0);
       else if (b === 15) moveFocus(1, 0);
       continue;
@@ -191,7 +201,9 @@ export function pollControls(dt: number, inGame: boolean) {
     // the left stick walks the menu too
     if (navCd <= 0 && (Math.abs(lx) > 0.6 || Math.abs(ly) > 0.6)) {
       navCd = 0.22;
-      Math.abs(lx) > Math.abs(ly) ? moveFocus(Math.sign(lx), 0) : moveFocus(0, Math.sign(ly));
+      if (Math.abs(lx) > Math.abs(ly)) {
+        if (!nudge(Math.sign(lx))) moveFocus(Math.sign(lx), 0);
+      } else moveFocus(0, Math.sign(ly));
     }
     if (wroteStick) input.moveX = input.moveY = 0;
     wroteStick = false;

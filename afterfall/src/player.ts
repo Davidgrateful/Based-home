@@ -17,6 +17,9 @@ export class Input {
   moveX = 0;
   moveY = 0;
   touch = false;
+  /** Mouse sensitivity multiplier and invert-Y (settings). */
+  sens = 1;
+  invertY = false;
   private settleUntil = 0;
   private el: HTMLElement;
 
@@ -50,8 +53,8 @@ export class Input {
       if (!this.locked) return;
       // Browsers can report one huge bogus delta right after locking the pointer.
       if (performance.now() < this.settleUntil || Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
-      this.mdx += e.movementX;
-      this.mdy += e.movementY;
+      this.mdx += e.movementX * this.sens;
+      this.mdy += e.movementY * this.sens * (this.invertY ? -1 : 1);
     });
   }
 
@@ -145,6 +148,8 @@ export class Player {
   landDip = 0;
   /** Phones: a slightly wider lens, closer camera, auto-follow behind. */
   touchCam = false;
+  /** The lens at rest (settings: field of view). */
+  baseFov = 68;
   private pivot = new THREE.Vector3();
   private pivotInit = false;
   private camClear = CAM_FREE;
@@ -560,7 +565,7 @@ export class Player {
     if (this.focusK > 0.01) look.lerp(this.focusAt.clone().setY(this.focusAt.y + 1.1), 0.35 * this.focusK);
     camera.lookAt(look);
     // the lens: a little wider at a full sprint and through a roll
-    const fov = 68 + this.sprintCam * 6 + (this.dashT > 0 ? 3 : 0) + (this.touchCam ? 4 : 0) - this.talkK * 6 - this.focusK * 2;
+    const fov = this.baseFov + this.sprintCam * 6 + (this.dashT > 0 ? 3 : 0) + (this.touchCam ? 4 : 0) - this.talkK * 6 - this.focusK * 2;
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov += (fov - camera.fov) * Math.min(1, dt * 4);
       camera.updateProjectionMatrix();

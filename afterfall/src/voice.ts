@@ -99,6 +99,15 @@ export class Voice {
   altVoice = false;
   private playing: AudioBufferSourceNode | null = null;
   private out: GainNode | null = null;
+  private vol = 1;
+  /** Voices loudness, 0..1 (settings). */
+  get volume() {
+    return this.vol;
+  }
+  set volume(v: number) {
+    this.vol = v;
+    if (this.out) this.out.gain.value = v;
+  }
   muted = false;
   /** 0..1: how badly the radio is breaking up (Chapter One's night). Radio
    *  lines lose words in the subtitles and drop out in the audio. */
@@ -279,7 +288,7 @@ export class Voice {
           if (!buf) return this.speakTts(line, s, pitch, rate, finish);
           if (!this.out) {
             this.out = ctx.createGain();
-            this.out.gain.value = 1;
+            this.out.gain.value = this.vol;
             this.out.connect(ctx.destination);
           }
           const src = ctx.createBufferSource();
@@ -343,6 +352,7 @@ export class Voice {
       if (v) u.voice = v;
       u.pitch = pitch;
       u.rate = rate;
+      u.volume = this.vol;
       u.onend = finish;
       u.onerror = finish;
       speechSynthesis.speak(u);

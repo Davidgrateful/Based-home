@@ -262,6 +262,9 @@ export class EnemyManager {
 
   spawn(kind: EnemyKind, at: THREE.Vector3, o: SpawnOpts = {}) {
     const e = new Enemy(kind, at, o);
+    // the difficulty setting: tougher or softer bodies, harder or lighter blows
+    e.maxHp = e.hp = e.hp * this.difficulty.hp;
+    e.dmg *= this.difficulty.dmg;
     e.id = this.nextId++;
     const ground = heightAt(at.x, at.z);
     e.pos.y = o.rise === false ? ground : ground - 2 * e.scale;
@@ -362,6 +365,8 @@ export class EnemyManager {
 
   /** A thrown noise: where, and how many seconds it keeps rattling. */
   lure: { pos: THREE.Vector3; t: number } | null = null;
+  /** Set from the settings: multiplies every new enemy's health and damage. */
+  difficulty = { hp: 1, dmg: 1 };
 
   update(dt: number, t: number, me: PlayerLike, camera: THREE.Camera) {
     if (this.lure) this.lure.t -= dt;

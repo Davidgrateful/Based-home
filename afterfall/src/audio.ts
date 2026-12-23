@@ -18,6 +18,18 @@ export class Sfx {
   /** HRTF on desktop; phones get the cheaper equal-power panner */
   hrtf = true;
   private verb?: GainNode;
+  private fx?: GainNode;
+  private fxVol = 1;
+  /** Effects loudness, 0..1, under the master (settings). */
+  setEffects(v: number) {
+    this.fxVol = v;
+    if (this.fx) this.fx.gain.value = v;
+  }
+  /** Master loudness, 0..1 (settings). */
+  setMaster(v: number) {
+    this.volume = v;
+    this.setMuted(this.muted);
+  }
 
   init() {
     if (this.ctx) return;
@@ -26,6 +38,10 @@ export class Sfx {
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
     this.master.connect(ctx.destination);
+    // the world's sounds go through their own level, so the music can be set apart
+    this.fx = ctx.createGain();
+    this.fx.gain.value = this.fxVol;
+    this.fx.connect(this.master);
     // a room: everything sends a little into a short reverb, more when you're inside
     const conv = ctx.createConvolver();
     const irLen = Math.floor(ctx.sampleRate * 1.4);
@@ -91,12 +107,12 @@ export class Sfx {
       p.positionX.value = this.spot.x;
       p.positionY.value = this.spot.y;
       p.positionZ.value = this.spot.z;
-      node.connect(p).connect(this.master!);
+      node.connect(p).connect(this.fx ?? this.master!);
     } else if (pan) {
       const sp = ctx.createStereoPanner();
       sp.pan.value = Math.max(-1, Math.min(1, pan));
-      node.connect(sp).connect(this.master!);
-    } else node.connect(this.master!);
+      node.connect(sp).connect(this.fx ?? this.master!);
+    } else node.connect(this.fx ?? this.master!);
   }
 
   private muted = false;

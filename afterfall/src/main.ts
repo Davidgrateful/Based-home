@@ -49,6 +49,7 @@ import { Music } from "./music";
 import { PhotoMode } from "./photo";
 import { safeRooms } from "./saferooms";
 import { initControls, pollControls, rumble, setOnStart } from "./controls";
+import { initSettings, openSettings, settingsOpen } from "./settings";
 import { FarCull } from "./perf";
 import { caseOpen, caseUpdate, crafted, initCase, throwRattle } from "./inventory";
 import { Reactive } from "./reactive";
@@ -494,9 +495,18 @@ function resume() {
 initMap();
 initCase();
 initControls(input);
+initSettings({ sfx, music, voice, input, player, enemies });
+$("btn-settings").addEventListener("click", () => openSettings(() => $("btn-settings").focus()));
+$("btn-psettings").addEventListener("click", (e) => {
+  e.stopPropagation();
+  $("pause").classList.remove("show");
+  openSettings(() => {
+    if (state.paused) $("pause").classList.add("show");
+  });
+});
 // Start on a pad: pause and resume (there's no pointer lock to lose)
 setOnStart(() => {
-  if (state.mode === "title" || cine.active) return;
+  if (state.mode === "title" || cine.active || settingsOpen()) return;
   if (state.paused && $("pause").classList.contains("show")) resume();
   else if (!state.paused) {
     state.paused = true;

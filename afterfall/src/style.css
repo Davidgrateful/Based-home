@@ -222,11 +222,13 @@ body:has(#subtitle.show) #marker { opacity: 0.3; }
 #prompt { position: absolute; left: 50%; bottom: 25%; transform: translateX(-50%); font: 500 15px var(--ui); opacity: 0; transition: opacity 0.2s; white-space: nowrap; }
 #prompt.show { opacity: 1; }
 #prompt.did { animation: prompt-did 0.32s ease-out; }
+#prompt { transition: opacity 0.2s, bottom 0.25s; }
+body:has(#subtitle.show) #prompt { bottom: calc(10% + 7.5em); } /* sit above whoever is talking */
 @keyframes prompt-did { 0% { opacity: 0.35; transform: translateX(-50%) scale(0.94); } 100% { opacity: 1; transform: translateX(-50%) scale(1); } }
 .crosshair { position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: rgba(233, 230, 223, 0.7); }
 
 /* subtitles: plain text, speaker in colour */
-#subtitle { position: fixed; left: 50%; bottom: 10%; transform: translateX(-50%); width: clamp(320px, calc(100vw - 680px), 780px); text-align: center; z-index: 40; opacity: 0; transition: opacity 0.25s; pointer-events: none; font: 500 20px/1.45 var(--ui); text-shadow: 0 1px 2px #000, 0 0 12px rgba(0, 0, 0, 0.9); }
+#subtitle { position: fixed; left: 50%; bottom: 10%; transform: translateX(-50%); width: clamp(320px, calc(100vw - 680px), 780px); text-align: center; z-index: 40; opacity: 0; transition: opacity 0.25s; pointer-events: none; font: 500 calc(20px * var(--sub-scale, 1))/1.45 var(--ui); text-shadow: 0 1px 2px #000, 0 0 12px rgba(0, 0, 0, 0.9); }
 #subtitle.show { opacity: 1; }
 #subtitle.swap #sub-text, #subtitle.swap #sub-who { animation: sub-in 0.22s ease-out; }
 @keyframes sub-in { from { opacity: 0; } to { opacity: 1; } }
@@ -606,3 +608,31 @@ body:not(.playing) #t-case, body.photo #t-case { display: none; }
 /* a controller: show where the d-pad is in a menu */
 body.pad button:focus-visible, body.pad button:focus, body.pad [data-i]:focus { outline: 2px solid #d9643a; outline-offset: 3px; }
 body.pad #case .cs-slot:focus { border-color: #c9b98f; box-shadow: 0 0 0 1px #c9b98f; }
+
+/* settings */
+#settings { z-index: 60; }
+#settings .scrim { background: linear-gradient(90deg, rgba(10, 11, 13, 0.96) 0, rgba(10, 11, 13, 0.86) 45%, rgba(10, 11, 13, 0.3) 85%); }
+.st-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.st-tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--dim); font: 500 13px var(--ui); letter-spacing: 0.12em; text-transform: uppercase; padding: 10px 14px; cursor: pointer; }
+.st-tab.on { color: var(--ink); border-bottom-color: #d9643a; }
+.st-body { display: flex; flex-direction: column; gap: 2px; min-height: 260px; }
+.st-row { display: grid; grid-template-columns: 150px 1fr 48px; align-items: center; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.st-choice { grid-template-columns: 150px 1fr; }
+.st-l { color: var(--ink-2); }
+.st-val { color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+.st-row input[type="range"] { width: 100%; accent-color: #d9643a; }
+.st-seg { display: flex; gap: 4px; flex-wrap: wrap; }
+.st-opt { background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); color: var(--ink-2); font: 500 13px var(--ui); padding: 7px 14px; cursor: pointer; }
+.st-opt.on { border-color: #d9643a; color: var(--ink); background: rgba(217, 100, 58, 0.14); }
+.st-note { margin: 4px 0 8px; color: var(--dim); font-size: 13px; }
+.st-group { display: flex; flex-direction: column; }
+.st-binds { display: flex; flex-direction: column; margin-top: 8px; }
+.st-binds .st-row { grid-template-columns: 150px auto; justify-content: start; padding: 6px 0; }
+.st-key { min-width: 110px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); color: var(--ink); font: 600 13px var(--ui); padding: 6px 12px; cursor: pointer; text-align: center; }
+.st-key.wait { border-color: #d9643a; color: #d9643a; }
+.st-binds > .btn { align-self: flex-start; margin-top: 12px; }
+@media (max-width: 560px) { .st-row { grid-template-columns: 110px 1fr 40px; } .st-choice, .st-binds .st-row { grid-template-columns: 110px 1fr; } }
+/* settings over the title: the menu steps back so the two don't read through each other */
+body:has(#settings.show) #title .col, body:has(#settings.show) #title .foot { visibility: hidden; }
+#settings .col { overflow: hidden; }
+#settings .st-body { max-height: min(58vh, 520px); overflow-y: auto; padding-right: 6px; }

@@ -8,5 +8,14 @@
 const p = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
 const COARSE = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
 export const Q_TOUCH = p.has("touch") || COARSE;
-export const Q_LOW = p.has("low") || (Q_TOUCH && !p.has("high"));
+/** The choice in Settings (a URL flag still wins). */
+const SAVED = (() => {
+  try {
+    return (JSON.parse(localStorage.getItem("afterfall.settings") ?? "{}").gfx as string) ?? "auto";
+  } catch {
+    return "auto";
+  }
+})();
+const WANT_HIGH = p.has("high") || (!p.has("low") && SAVED === "high");
+export const Q_LOW = p.has("low") || (!WANT_HIGH && (SAVED === "low" || Q_TOUCH));
 export const Q_HIGH = !Q_LOW && !p.has("med");
