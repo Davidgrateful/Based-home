@@ -19,10 +19,10 @@ const enemy = (k: EnemyKind) => () => {
 };
 const person = (f: () => Humanoid, h = 1.9) => () => ({ root: f().root, h });
 const CELLS: Cell[] = [
-  { name: "Hollow", note: "early change: growths under the gown · split jaw · bone fingers", make: enemy("hollow") },
-  { name: "Runner", note: "spine and ribs out of the skin · claws for hands · hunched", make: enemy("runner") },
-  { name: "Brute", note: "a mass swallowing the shoulder · the arm grown into a club", make: enemy("brute") },
-  { name: "Shaman", note: "crystal tearing out through the flesh · robes · hood", make: enemy("shaman") },
+  { name: "Hollow", note: "gaunt · slumped · torn shirt and trousers · wristband · long fingers", make: enemy("hollow") },
+  { name: "Runner", note: "on all fours · spine through the skin · wraps · long arms", make: enemy("runner") },
+  { name: "Brute", note: "huge · cracks of fire in the skin · hooded shawl · bare fists", make: enemy("brute") },
+  { name: "Shaman", note: "branch crown · rift veins that flare to cast · torn robes", make: enemy("shaman") },
   { name: "Thing", note: "one body: ribbed, arched, eyeless · split jaw of needles · blade forelimbs", make: enemy("thing") },
   { name: "Warden", note: "carved-count mask · layered armour · IV-stand staff", make: enemy("warden") },
   { name: "Changed", note: "mended clothes · satchel · charm · crystal arm", make: person(() => buildChanged({ cloth: 0x5a6a58, skin: 0x9a7a62, pants: 0x3a3630, hair: 0x2a1a10, sex: "f" })) },

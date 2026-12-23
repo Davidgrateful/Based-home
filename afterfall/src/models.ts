@@ -517,19 +517,21 @@ function buildHollowPerson(o: HumanoidOpts): Humanoid {
     sex,
     skin: 2,
     tint: grey,
-    hair: o.role === "shaman" ? "" : ["", "long", sex === "m" ? "buzzed" : "buzzedfemale", "simpleparted"][Math.floor(Math.random() * 4)],
+    hair: o.role === "shaman" || o.role === "runner" || o.role === "brute" ? "" : ["", "long", sex === "m" ? "buzzed" : "buzzedfemale", "simpleparted"][Math.floor(Math.random() * 4)],
     hairColor: 0x1a1612,
     top,
     sleeves: shape.sleeves ?? Math.random() < 0.6,
-    pants: o.pants,
+    pants: shape.pants ?? o.pants,
     shoes: shape.shoes ?? 0x1c1915,
     boots: shape.boots ?? Math.random() < 0.5,
     belt: big || Math.random() < 0.4 ? 0x2a2018 : undefined,
-    jacket: big ? darker(o.cloth, 0.75) : undefined,
+    jacket: o.role === "warden" || (!o.role && big) ? darker(o.cloth, 0.75) : undefined,
     width: shape.width ?? (big ? 1.12 : 0.94 + Math.random() * 0.08),
+    height: shape.height,
   });
   const m = boneMask(o.mask!, o.eye ?? 0xff3a1a);
   if (o.role === "warden") wardenMarks(m.mask);
+  if (o.role === "brute") m.mask.scale.multiplyScalar(1.18);
   p.head.add(m.mask);
   p.eyes = m.eyes;
   p.customEyes = true;

@@ -73,38 +73,22 @@ export type Stage = "hollow" | "runner" | "brute" | "shaman";
 
 /** Turn a dressed Hollow-kind body into its stage of the change. */
 export function mutate(p: Person, stage: Stage) {
-  // dead skin: grey-green, the warmth gone out of it
-  p.pallor(0x343a34, 0.7, stage === "brute" ? 0x8a908a : 0x9aa49a);
-  const skin = fleshMat(0x8a6a62);
-  const raw = fleshMat(0x7a3434, 0.3);
+  // dead skin: the warmth gone out of it (the Brute and Shaman glow instead)
+  if (stage === "hollow" || stage === "runner") p.pallor(0x2a2e2a, 0.35, 0x8a8e88);
   switch (stage) {
     case "hollow":
-      cluster(p.torso, 0.17, 0.5, -0.02, 0.1, 4, 1, skin);
-      cluster(p.torso, 0.07, 0.6, 0.05, 0.05, 3, 4, raw);
-      cluster(p.torso, -0.1, 0.25, 0.12, 0.05, 2, 3, skin);
-      jaw(p, 0.05, 0.045);
-      fingers(p.wristL, 0.16);
+      fingers(p.wristL, 0.12);
+      fingers(p.weapon, 0.12);
       return;
     case "runner":
-      spine(p, 0.12, 0.56, 8);
-      ribs(p, -1);
-      jaw(p, 0.08, 0.05);
-      fingers(p.wristL, 0.4, 4);
-      fingers(p.weapon, 0.42, 4);
+      spine(p, 0.12, 0.56, 9);
+      fingers(p.wristL, 0.2, 4);
+      fingers(p.weapon, 0.2, 4);
       return;
-    case "brute": {
-      // the mass on the left shoulder, still growing
-      cluster(p.torso, -0.22, 0.5, -0.04, 0.16, 6, 2, skin);
-      cluster(p.torso, -0.12, 0.62, -0.1, 0.09, 3, 5, raw);
-      cluster(p.torso, -0.08, 0.3, -0.16, 0.08, 3, 3, skin);
-      jaw(p, 0.06, 0.055);
+    case "brute":
       return;
-    }
     case "shaman":
-      // torn flesh round each crystal (dress() put the crystal on the back)
-      for (const [x, y, z] of [[0.2, 0.5, -0.03], [-0.12, 0.48, -0.13], [0.0, 0.4, -0.15], [0.06, 0.29, -0.15]] as const) cluster(p.torso, x, y, z, 0.04, 2, Math.round(x * 50 + 9), raw);
-      jaw(p, 0.1, 0.04);
-      fingers(p.wristL, 0.2);
+      fingers(p.wristL, 0.18, 4);
       return;
   }
 }

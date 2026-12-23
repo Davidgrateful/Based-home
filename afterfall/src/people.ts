@@ -549,6 +549,57 @@ export class Person implements Humanoid {
   customEyes = false;
   /** A forward hunch through the spine (0 upright), on top of any clip. */
   stoop = 0;
+  /** A held posture layered over every clip (the Runner's crawl, the Brute's
+   *  stance): called each frame after the mixer; use bend() and lower(). */
+  pose: ((p: Person) => void) | null = null;
+  /** Bone scales set once the body exists (long arms, heavy fists). */
+  boneScale: Record<string, number> = {};
+  /** The skin's glow follows this material's emissiveIntensity (an attack tell). */
+  glowFrom: { m: THREE.MeshStandardMaterial; base: number; gain: number } | null = null;
+  private limbs: { bone: string; g: THREE.Group }[] = [];
+  /** A frame that rides on a bone: origin at the joint, axes as the root's
+   *  were in the T-pose (legs run down -y, the left arm out along +x). */
+  limb(bone: string) {
+    const g = new THREE.Group();
+    this.limbs.push({ bone, g });
+    return g;
+  }
+  /** Light painted into the skin (cracks, veins): `map` is the glow pattern. */
+  skinFx(map: THREE.Texture, k: number, tint?: number) {
+    this.whenReady(() => {
+      const s = this.skinMat;
+      if (!s) return;
+      s.emissive.setHex(0xffffff);
+      s.emissiveMap = map;
+      s.emissiveIntensity = k;
+      if (tint !== undefined) s.color.setHex(tint);
+      s.needsUpdate = true;
+    });
+  }
+  private static bq = new THREE.Quaternion();
+  private static bq2 = new THREE.Quaternion();
+  private static bv = new THREE.Vector3();
+  private static bv2 = new THREE.Vector3();
+  /** Turn a bone about one of the body's own axes (x: its left, y: up,
+   *  z: forward), whatever the clip has done to it. +x bends a spine forward,
+   *  swings a hanging limb back. */
+  bend(name: string, ax: "x" | "y" | "z", a: number) {
+    const b = this.bones[name];
+    if (!b?.parent || !a) return;
+    const axis = Person.bv.set(ax === "x" ? 1 : 0, ax === "y" ? 1 : 0, ax === "z" ? 1 : 0).applyQuaternion(this.body.getWorldQuaternion(Person.bq));
+    axis.applyQuaternion(b.parent.getWorldQuaternion(Person.bq2).invert());
+    b.quaternion.premultiply(Person.bq.setFromAxisAngle(axis, a));
+  }
+  /** Drop the hips by `dy` metres along the body's up. */
+  lower(dy: number) {
+    const b = this.bones.pelvis;
+    if (!b?.parent) return;
+    const w = b.getWorldPosition(Person.bv);
+    const up = Person.bv2.set(0, 1, 0).applyQuaternion(this.body.getWorldQuaternion(Person.bq));
+    w.addScaledVector(up, -dy * this.body.getWorldScale(Person.bv2.clone()).y);
+    b.parent.worldToLocal(w);
+    b.position.copy(w);
+  }
   private readyCbs: (() => void)[] = [];
   /** Drain the colour out of the skin (the Mimic, the Observer): the skin
    *  texture is kept for its detail, washed toward `color`. */
@@ -633,6 +684,8 @@ export class Person implements Humanoid {
     if (B.hand_l) attach(this.wristL, B.hand_l, local(B.hand_l).add(new THREE.Vector3(-0.025, 0, 0)), zTurn(Math.PI / 2));
     // right palm: a little past the wrist toward the fingers (-x)
     if (B.hand_r) attach(this.weapon, B.hand_r, local(B.hand_r).add(new THREE.Vector3(-0.075, -0.015, 0)), zTurn(-Math.PI / 2));
+    for (const l of this.limbs) if (B[l.bone]) attach(l.g, B[l.bone], local(B[l.bone]));
+    for (const [n, s] of Object.entries(this.boneScale)) B[n]?.scale.setScalar(s);
     this.dress();
     this.mixer = new THREE.AnimationMixer(model);
     for (const [k, clip] of Object.entries(CLIP)) {
@@ -673,8 +726,8 @@ export class Person implements Humanoid {
       body.parent!.add(mesh);
       this.mats.push(mat);
     };
-    wear("top", o.top);
-    if (o.sleeves !== false) wear("sleeves", o.top);
+    if (o.top >= 0) wear("top", o.top); // -1: bare-chested
+    if (o.top >= 0 && o.sleeves !== false) wear("sleeves", o.top);
     wear("pants", o.pants, 0.92);
     wear(o.boots ? "boots" : "shoes", o.shoes ?? 0x1d1b19, 0.6);
     if (o.belt !== undefined) wear("belt", o.belt, 0.5);
@@ -905,12 +958,15 @@ export class Person implements Humanoid {
 
   update(dt: number) {
     this.mixer?.update(dt);
-    if (this.stoop && this.mixer) {
-      const B = this.bones;
-      B.spine_02?.rotateZ(this.stoop * 0.5);
-      B.spine_03?.rotateZ(this.stoop * 0.5);
-      B.neck_01?.rotateZ(-this.stoop * 0.7);
+    if (this.mixer && this.root.visible) {
+      if (this.pose) this.pose(this);
+      if (this.stoop) {
+        this.bend("spine_02", "x", this.stoop * 0.5);
+        this.bend("spine_03", "x", this.stoop * 0.5);
+        this.bend("neck_01", "x", -this.stoop * 0.7);
+      }
     }
+    if (this.glowFrom && this.skinMat) this.skinMat.emissiveIntensity = this.glowFrom.base + this.glowFrom.m.emissiveIntensity * this.glowFrom.gain;
     const k = Math.min(1, dt * 5);
     this.yawNow += (this.lookYaw - this.yawNow) * k;
     this.pitchNow += (this.lookPitch - this.pitchNow) * k;
