@@ -1,6 +1,7 @@
 // CHAPTER ONE: THE DROP — the scripted campaign.
 
 import { stealth } from "./stealth";
+import { arsenal } from "./weapons";
 import { safeRooms } from "./saferooms";
 import * as THREE from "three";
 import { key } from "./cinematic";
@@ -1115,7 +1116,7 @@ export function storyUpdate(dt: number) {
 
   const echo = echoInteract();
   const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
-  const quiet = stealth.interacts();
+  const quiet = [...stealth.interacts(), ...arsenal.interacts()];
   runInteractions(echo ? [...quiet, ...interacts, ...sv, ...evidenceInteracts(), echo] : [...quiet, ...interacts, ...sv, ...evidenceInteracts()]);
   survival.update(dt, story.stage);
   if (story.stage === "night1") remembers.update(dt);

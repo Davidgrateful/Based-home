@@ -22,6 +22,7 @@ import * as S from "./script";
 import { CAMP, heightAt, MICRO, OLD_CAMP, STATION } from "./world";
 import { save } from "./save";
 import { crafted } from "./inventory";
+import { arsenal } from "./weapons";
 
 export type Res = "food" | "water" | "fuel" | "scrap" | "batteries";
 type Give = Partial<Record<Res | "med" | "shards", number>>;
@@ -338,6 +339,7 @@ class Survival {
   reset() {
     for (const k of Object.keys(supplies) as Res[]) supplies[k] = 0;
     crafted.ration = crafted.rattle = 0;
+    arsenal.reset();
     for (const s of this.spots) {
       s.taken = false;
       if (s.prop) s.prop.visible = true;

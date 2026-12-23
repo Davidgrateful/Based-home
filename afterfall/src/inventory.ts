@@ -6,13 +6,18 @@
 //   Water + Fuel      → Medkit     boil the water, wash a dressing
 //   Scrap + Batteries → Rattle     wired tin and a buzzer: throw it, and what's
 //                                  hunting you goes to listen to it instead
+//   Scrap + Fuel      → 2 shells   for the flare gun
+//
+// Below the grid, the holster: every weapon you've found. Pick one to hold it,
+// or spend a scrap mending it.
 import * as THREE from "three";
 import { $, enemies, input, player, sfx, state, toast, TOUCH, world } from "./ctx";
 import { carryCap, supplies, type Res } from "./survival";
 import { net } from "./net";
 import { heightAt } from "./world";
+import { arsenal, DEFS, WEAPON_ORDER, type WeaponId } from "./weapons";
 
-type Kind = Res | "med" | "ration" | "rattle";
+type Kind = Res | "med" | "ration" | "rattle" | "flares" | "arrows";
 
 /** What you've made. Lives as long as your supplies do (until you go down). */
 export const crafted = { ration: 0, rattle: 0 };
@@ -25,6 +30,8 @@ const INFO: Record<Kind, { name: string; desc: string; icon: string }> = {
   batteries: { name: "Batteries", desc: "Keeps the radio alive, mostly. Wire one to a tin and it buzzes for as long as it lasts.", icon: "M10 9h12v17H10z M14 6h4v3h-4z M16 13v8 M13 17h6" },
   med: { name: "Medkit", desc: "A field dressing and what's left of a tube of antiseptic.", icon: "M7 10h18v14H7z M13 7h6v3h-6z M16 13v8 M12 17h8" },
   ration: { name: "Ration", desc: "Food and water together, warm if you were lucky. Eaten anywhere, it puts real strength back.", icon: "M7 14h18l-2 10H9z M10 14q6-7 12 0 M12 10l1-3 M16 10V6 M20 10l-1-3" },
+  flares: { name: "Flare shells", desc: "Fat orange shells for the flare gun. Scrap for the case, fuel for the charge.", icon: "M11 8h10v18H11z M11 13h10 M14 4h4v4h-4z M16 17v5" },
+  arrows: { name: "Arrows", desc: "Straight shafts, fletched. If one doesn't break, you can pull it out of whatever it hit.", icon: "M6 26 24 8 M18 7h7v7 M6 26l2-6 M6 26l6-2" },
   rattle: { name: "Rattle", desc: "A tin full of bolts with a buzzer wired in. Thrown, it rattles for a while, and what's hunting you goes to find it.", icon: "M11 9h10v16H11z M11 13h10 M11 21h10 M14 16l1 2 2-3 1 2 M21 6l3-2 M21 9l4 0" },
 };
 
@@ -32,27 +39,32 @@ const RECIPES: { a: Kind; b: Kind; make: Kind; how: string }[] = [
   { a: "food", b: "water", make: "ration", how: "You heat it up and eat half." },
   { a: "water", b: "fuel", make: "med", how: "Boiled, and a dressing washed and wrung out." },
   { a: "scrap", b: "batteries", make: "rattle", how: "Wired, taped, shaken. It works." },
+  { a: "scrap", b: "fuel", make: "flares", how: "Two shells, packed tight. Keep them dry." },
 ];
 
 const count = (k: Kind): number =>
-  k === "med" ? player.medkits : k === "ration" || k === "rattle" ? crafted[k] : supplies[k as Res];
-const cap = (k: Kind) => (k === "med" ? 9 : k === "ration" || k === "rattle" ? 3 : carryCap());
+  k === "med" ? player.medkits : k === "ration" || k === "rattle" ? crafted[k] : k === "flares" || k === "arrows" ? arsenal.s[k] : supplies[k as Res];
+const cap = (k: Kind) => (k === "med" ? 9 : k === "ration" || k === "rattle" ? 3 : k === "flares" ? 9 : k === "arrows" ? 24 : carryCap());
 const take = (k: Kind) => {
-  if (k === "med") player.medkits--;
+  if (k === "flares" || k === "arrows") arsenal.addAmmo(k, -1);
+  else if (k === "med") player.medkits--;
   else if (k === "ration" || k === "rattle") crafted[k]--;
   else supplies[k as Res]--;
 };
 const give = (k: Kind) => {
-  if (k === "med") player.medkits++;
+  if (k === "flares") arsenal.addAmmo("flares", 2);
+  else if (k === "med") player.medkits++;
   else if (k === "ration" || k === "rattle") crafted[k]++;
   else supplies[k as Res]++;
 };
-const ORDER: Kind[] = ["med", "ration", "rattle", "food", "water", "fuel", "scrap", "batteries"];
+const ORDER: Kind[] = ["med", "ration", "rattle", "flares", "arrows", "food", "water", "fuel", "scrap", "batteries"];
 const slots = () => (carryCap() > 5 ? 12 : 8);
 
 let open = false;
 let sel = 0;
 let combining: Kind | null = null;
+/** A weapon picked in the holster (the right side shows it instead of an item). */
+let selW: WeaponId | null = null;
 let root: HTMLElement;
 let wasPaused = false;
 
@@ -79,6 +91,38 @@ function render() {
     const cls = ["cs-slot", i === sel ? "sel" : "", combining === k ? "hold" : "", combining && combining !== k && recipe(combining, k) ? "fits" : ""].join(" ");
     grid += `<button class="${cls}" data-i="${i}">${svg(INFO[k].icon)}<span>${count(k)}</span></button>`;
   }
+  const owned = WEAPON_ORDER.filter((w) => arsenal.owns(w));
+  const holster = owned
+    .map((w) => {
+      const d = DEFS[w];
+      const k = d.dur ? Math.max(0, arsenal.dur(w)) / d.dur : 1;
+      return `<button class="cs-w ${selW === w ? "sel" : ""} ${arsenal.cur === w ? "held" : ""}" data-w="${w}" aria-label="${d.name}">${svg(d.icon, 26)}${d.dur ? `<i style="width:${Math.round(k * 100)}%" class="${k < 0.25 ? "low" : ""}"></i>` : d.ammo ? `<span>${arsenal.s[d.ammo]}</span>` : ""}</button>`;
+    })
+    .join("");
+  if (selW) {
+    const d = DEFS[selW];
+    const k = d.dur ? Math.max(0, arsenal.dur(selW)) : 0;
+    const cond = d.dur ? (k <= 0 ? (d.breaks ? "Broken" : "Dull") : k / d.dur < 0.25 ? "Worn thin" : k / d.dur < 0.6 ? "Used" : "Good") : `${arsenal.s[d.ammo!]} ${d.ammo === "arrows" ? "arrows" : "shells"}`;
+    root.innerHTML = `
+    <div class="cs-col">
+      <p class="kicker">The case</p>
+      <div class="cs-grid" style="--cols:4">${Array.from({ length: n }, (_, i) => (list[i] ? `<button class="cs-slot" data-i="${i}">${svg(INFO[list[i]].icon)}<span>${count(list[i])}</span></button>` : `<div class="cs-slot empty"></div>`)).join("")}</div>
+      <p class="kicker cs-hol">Weapons</p>
+      <div class="cs-holster">${holster}</div>
+    </div>
+    <div class="cs-col cs-look">
+      <div class="cs-big">${svg(d.icon, 112)}</div>
+      <h3>${d.name} <span>${cond}</span></h3>
+      <p>${d.desc}</p>
+      <div class="cs-acts">
+        ${arsenal.cur === selW ? `<span class="cs-held">In your hand</span>` : `<button class="btn" data-act="equip">Hold it</button>`}
+        ${d.dur && k < d.dur ? `<button class="btn" data-act="repair">Mend (1 scrap, have ${supplies.scrap})</button>` : ""}
+      </div>
+      <p class="cs-hint">${TOUCH ? "" : "<kbd>1</kbd>–<kbd>5</kbd> or the mouse wheel switch in the field · <kbd>I</kbd> close"}</p>
+      <button class="cs-close" data-act="close" aria-label="Close">×</button>
+    </div>`;
+    return;
+  }
   const info = cur ? INFO[cur] : null;
   const usable = cur === "med" || cur === "ration" || cur === "rattle";
   const hint = combining
@@ -91,6 +135,7 @@ function render() {
       <p class="kicker">The case</p>
       <div class="cs-grid" style="--cols:4">${grid}</div>
       <p class="cs-used">${list.length} / ${n} slots</p>
+      ${owned.length > 1 ? `<p class="kicker cs-hol">Weapons</p><div class="cs-holster">${holster}</div>` : ""}
     </div>
     <div class="cs-col cs-look">
       ${
@@ -216,6 +261,7 @@ export function toggleCase(on = !open) {
   if (on === open) return;
   open = on;
   combining = null;
+  selW = null;
   root.classList.toggle("show", open);
   if (open) {
     wasPaused = state.paused;
@@ -235,9 +281,24 @@ export function initCase() {
   root.className = "screen";
   document.body.appendChild(root);
   root.addEventListener("click", (e) => {
-    const t = (e.target as HTMLElement).closest("[data-i],[data-act]") as HTMLElement | null;
+    const t = (e.target as HTMLElement).closest("[data-i],[data-act],[data-w]") as HTMLElement | null;
     if (!t) return;
     const list = items();
+    if (t.dataset.w) {
+      combining = null;
+      selW = selW === t.dataset.w ? null : (t.dataset.w as WeaponId);
+      sfx.click();
+      return render();
+    }
+    if (selW && t.dataset.act === "equip") {
+      arsenal.equip(selW);
+      return render();
+    }
+    if (selW && t.dataset.act === "repair") {
+      toast(arsenal.repair(selW, supplies), 1800);
+      return render();
+    }
+    if (t.dataset.i) selW = null;
     if (t.dataset.i) {
       const i = Number(t.dataset.i);
       const k = list[i];

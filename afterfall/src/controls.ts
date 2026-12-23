@@ -191,7 +191,8 @@ export function pollControls(dt: number, inGame: boolean) {
       key("Enter", on);
       continue;
     }
-    const code = BUTTON_KEY[b];
+    // in the field the d-pad's left and right step through weapons (in a choice it's a menu)
+    const code = b === 14 ? "BracketLeft" : b === 15 ? "BracketRight" : BUTTON_KEY[b];
     if (code) key(code, on);
     if (on && (b === 5 || b === 7)) input.attack = true;
     if (on && b === 1) input.dash = true;

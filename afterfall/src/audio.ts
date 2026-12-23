@@ -210,6 +210,10 @@ export class Sfx {
   }
   /** A hand over the mouth, a short heavy blow, a body let down. */
   takedown() { this.noise(0.12, 260, 0.9, 0.5, "lowpass"); this.tone(95, 0.18, 0.28, "sine", 55); this.noise(0.4, 140, 0.7, 0.25, "lowpass", 0.22); }
+  /** A bowstring let go: a dry snap and a short hum. */
+  bowTwang() { this.noise(0.05, 2400, 3, 0.18, "bandpass"); this.tone(140, 0.22, 0.09, "triangle", 120); }
+  /** A flare shell: a hard pop and a hiss going away. */
+  flareShot() { this.noise(0.1, 900, 0.7, 0.7, "lowpass"); this.tone(110, 0.14, 0.4, "square", 50); this.noise(0.9, 3200, 1.2, 0.16, "bandpass", 0.05); }
   /** It's seen you: a sharp rising breath. */
   alerted() { this.tone(240, 0.16, 0.12, "sawtooth", 520); this.noise(0.15, 1600, 2, 0.12, "bandpass"); }
   hurt() { this.tone(220, 0.25, 0.35, "sawtooth", 90); this.noise(0.2, 600, 1, 0.5, "lowpass"); }

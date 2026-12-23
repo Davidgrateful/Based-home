@@ -5,6 +5,25 @@ import * as THREE from "three";
 import { buildAxe, buildPlayerModel, DEFAULT_LOOK, type Humanoid, type Look } from "./models";
 import { Person } from "./people";
 
+/** How the thing in your hand handles. */
+export interface Gear {
+  /** seconds a light swing takes, and until the next */
+  swing: number;
+  cd: number;
+  heavySwing: number;
+  heavyCd: number;
+  /** hits in the chain: 3 ends in a heavy overhead */
+  combo: number;
+  /** every blow lands like a heavy (the pipe) */
+  allHeavy: boolean;
+  /** damage multiplier */
+  dmg: number;
+  reach: number;
+  arc: number;
+  ranged: boolean;
+}
+export const AXE_GEAR: Gear = { swing: 0.34, cd: 0.38, heavySwing: 0.5, heavyCd: 0.62, combo: 3, allHeavy: false, dmg: 1, reach: 2.7, arc: 1.2, ranged: false };
+
 export class Input {
   keys = new Set<string>();
   pressed = new Set<string>();
@@ -135,7 +154,8 @@ export class Player {
   camAvoid?: (p: THREE.Vector3) => boolean;
   swingYaw = 0;
   /** Returns the yaw toward a nearby enemy, or null. Used on touch screens. */
-  aimAssist?: (from: THREE.Vector3) => number | null;
+  /** The nearest enemy's bearing within range (and, if given, within `cone` radians of where you look). */
+  aimAssist?: (from: THREE.Vector3, range?: number, cone?: number) => number | null;
   private ray = new THREE.Raycaster();
   /** current ground speed along the heading (m/s) */
   spd = 0;
@@ -184,6 +204,12 @@ export class Player {
   private skidCd = 0;
   private swingDone = false;
   private axe?: THREE.Group;
+  /** What's in your hand, set by the weapons module. Defaults to the axe. */
+  gear: Gear = AXE_GEAR;
+  /** Builds the mesh for what's in your hand (else the axe). */
+  buildWeapon?: () => THREE.Group;
+  /** A ranged weapon fired: returns false if it couldn't (no ammo). */
+  onFire?: (yaw: number) => boolean;
 
   constructor(scene: THREE.Scene) {
     this.model = buildPlayerModel(DEFAULT_LOOK);
@@ -214,10 +240,15 @@ export class Player {
     this.refreshAxe();
   }
 
+  /** Put what you're holding in your hand. */
+  refreshWeapon() {
+    this.refreshAxe();
+  }
+
   private refreshAxe() {
     if (this.axe) this.model.weapon.remove(this.axe);
     if (!this.hasAxe) return;
-    this.axe = buildAxe(this.riftBound);
+    this.axe = this.buildWeapon?.() ?? buildAxe(this.riftBound);
     this.model.weapon.add(this.axe);
   }
 
@@ -414,28 +445,40 @@ export class Player {
     // input buffer: a press during the cooldown still lands when it ends
     if (input.attack || input.tap("KeyF")) this.attackBuffer = 0.3;
     else this.attackBuffer = Math.max(0, this.attackBuffer - dt);
-    if (!this.frozen && this.hasAxe && this.attackBuffer > 0 && this.attackCd <= 0) {
+    const g = this.gear;
+    if (!this.frozen && this.hasAxe && g.ranged && this.attackBuffer > 0 && this.attackCd <= 0) {
+      // a bow or a flare gun: turn to the shot and loose it
       this.attackBuffer = 0;
-      this.combo = this.comboWindow > 0 ? (this.combo + 1) % 3 : 0;
-      const heavy = this.combo === 2;
-      this.swingDur = heavy ? 0.5 : 0.34;
+      const assisted = this.lockYaw ?? this.aimAssist?.(this.pos, 34, 0.32) ?? null;
+      this.swingYaw = assisted ?? this.yaw;
+      this.facing = this.swingYaw;
+      if (this.onFire?.(this.swingYaw)) {
+        this.attackCd = g.cd;
+        if (this.model instanceof Person) void this.model.play("cast", 1.6);
+      } else this.attackCd = 0.4;
+    }
+    if (!this.frozen && this.hasAxe && !g.ranged && this.attackBuffer > 0 && this.attackCd <= 0) {
+      this.attackBuffer = 0;
+      this.combo = this.comboWindow > 0 ? (this.combo + 1) % g.combo : 0;
+      const heavy = g.allHeavy || (g.combo === 3 && this.combo === 2);
+      this.swingDur = heavy ? g.heavySwing : g.swing;
       this.attackT = this.swingDur;
-      this.attackCd = heavy ? 0.62 : 0.38;
+      this.attackCd = heavy ? g.heavyCd : g.cd;
       this.comboWindow = this.attackCd + 0.45;
       this.swingDone = false;
       // touch: swing toward the nearest enemy instead of the camera
       const assisted = this.lockYaw ?? (input.touch ? this.aimAssist?.(this.pos) : null);
       this.swingYaw = assisted ?? this.yaw;
       this.facing = this.swingYaw;
-      if (this.model instanceof Person) void this.model.play("attack", heavy ? 1.9 : 2.8);
+      if (this.model instanceof Person) void this.model.play("attack", (heavy ? 1.9 : 2.8) * (0.34 / g.swing) ** (heavy ? 0 : 0.6));
       this.onSwing?.(heavy);
     }
     if (this.attackT > 0) {
       this.attackT = Math.max(0, this.attackT - dt);
       if (!this.swingDone && this.attackT < this.swingDur * 0.5) {
         this.swingDone = true;
-        const heavy = this.combo === 2;
-        const hits = this.onSwingHit?.(this.facing, this.damagePerHit * (heavy ? 2 : 1), heavy) ?? 0;
+        const heavy = this.gear.allHeavy || (this.gear.combo === 3 && this.combo === 2);
+        const hits = this.onSwingHit?.(this.facing, this.damagePerHit * this.gear.dmg * (heavy && !this.gear.allHeavy ? 2 : 1), heavy) ?? 0;
         if (hits) this.shake = Math.max(this.shake, heavy ? 0.25 : 0.12);
       }
     }

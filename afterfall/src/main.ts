@@ -51,6 +51,7 @@ import { safeRooms } from "./saferooms";
 import { haptics, initControls, pollControls, rumble, setOnStart } from "./controls";
 import { initSettings, openSettings, settingsOpen } from "./settings";
 import { stealth } from "./stealth";
+import { arsenal } from "./weapons";
 import { FarCull } from "./perf";
 import { caseOpen, caseUpdate, crafted, initCase, throwRattle } from "./inventory";
 import { Reactive } from "./reactive";
@@ -124,18 +125,26 @@ player.onSwingHit = (facing, dmg, heavy) => {
     heavy = true;
     counterT = 0;
   }
-  return net.isClient ? coopSwing(facing, dmg, heavy) : enemies.hit(player.pos, facing, (heavy ? 3.2 : 2.7) + reach, heavy ? 1.5 : 1.2, dmg, heavy);
+  const g = player.gear;
+  const n = net.isClient ? coopSwing(facing, dmg, heavy) : enemies.hit(player.pos, facing, g.reach + (heavy && !g.allHeavy ? 0.5 : 0) + reach, heavy && !g.allHeavy ? g.arc + 0.3 : g.arc, dmg, heavy);
+  if (n) arsenal.wear(n);
+  return n;
 };
 fx.ground = heightAt;
 /** Hollow bleed something dark and thin; the animals bleed red. */
 const bleed = (e: Enemy) => (e.kind === "thing" ? 0x3a0705 : e.kind === "shaman" ? 0x0d1416 : 0x140808);
 // touch: swings turn toward the nearest Hollow within reach
-player.aimAssist = (from) => {
+player.aimAssist = (from, range = 4.5, cone) => {
   let best = null as number | null;
-  let bd = 4.5;
+  let bd = range;
   for (const e of enemies.list) {
-    if (!e.alive || e.state === "spawn") continue;
+    if (!e.alive || e.state === "spawn" || !e.model.root.visible) continue;
     const d = Math.hypot(e.pos.x - from.x, e.pos.z - from.z);
+    if (cone !== undefined) {
+      let a = Math.atan2(e.pos.x - from.x, e.pos.z - from.z) - player.yaw;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      if (Math.abs(a) > cone) continue;
+    }
     if (d < bd) {
       bd = d;
       best = Math.atan2(e.pos.x - from.x, e.pos.z - from.z);
@@ -484,6 +493,7 @@ $("btn-mute").addEventListener("click", () => {
 $("btn-reset").addEventListener("click", () => {
   if (confirm("Erase your survivor and all AFTERFALL progress on this browser?")) {
     resetSave();
+    arsenal.reset();
     applySaved();
     renderDesignation();
     renderMenu();
@@ -501,6 +511,7 @@ function resume() {
 initMap();
 initCase();
 initControls(input);
+arsenal.init();
 initSettings({ sfx, music, voice, input, player, enemies });
 $("btn-settings").addEventListener("click", () => openSettings(() => $("btn-settings").focus()));
 $("btn-psettings").addEventListener("click", (e) => {
@@ -845,7 +856,11 @@ function tick(now?: number) {
     }
     safeRooms.update();
     stealth.stage = state.mode === "story" ? story.stage : "";
-    if (running) stealth.update(dt);
+    if (running) {
+      stealth.update(dt);
+      arsenal.update(dt);
+      arsenal.keys();
+    }
     music.safe = safeRooms.safe;
     music.update(dt, tension, fight, cine.active || !state.exited);
     if (running) caseUpdate(dt);
@@ -924,6 +939,7 @@ requestAnimationFrame(() =>
   throwRattle,
   haptics,
   stealth,
+  arsenal,
   safeRooms,
   renderer,
   farCull,

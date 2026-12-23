@@ -370,6 +370,42 @@ export class EnemyManager {
     return n;
   }
 
+  /**
+   * Something from range: an arrow or a flare. An arrow that kills one that
+   * hadn't noticed you is silent; one that doesn't kill wakes it (and its mates).
+   */
+  shot(e: Enemy, dmg: number, from: THREE.Vector3, o: { silent?: boolean; heavy?: boolean } = {}) {
+    if (!e.alive) return;
+    e.flash = 0.15;
+    e.provoked = true;
+    const dx = e.pos.x - from.x;
+    const dz = e.pos.z - from.z;
+    e.hp -= dmg;
+    const k = e.kind === "warden" ? 1 : e.kind === "brute" ? 2 : o.heavy ? 8 : 4;
+    e.knock.set(dx, 0, dz).normalize().multiplyScalar(k);
+    e.flinch.set(dx, 0, dz).normalize().multiplyScalar(e.kind === "warden" ? 0.06 : 0.3);
+    if (e.kind !== "brute" && e.kind !== "warden" && (e.state === "windup" || e.state === "chase")) {
+      e.state = "recover";
+      e.timer = o.heavy ? 0.7 : 0.4;
+    }
+    this.onHit?.(e, dmg, !!o.heavy);
+    if (e.hp <= 0) {
+      if (o.silent && e.unaware) {
+        e.silent = true;
+        e.unaware = false;
+      }
+      this.kill(e);
+      return;
+    }
+    if (e.unaware) this.alert(e);
+    if (e.model instanceof Person && (e.state === "chase" || e.state === "recover")) void e.model.play("hitChest", 1.1);
+  }
+
+  /** Something loud enough that every unaware thing nearby looks up. */
+  noise(at: THREE.Vector3, r: number) {
+    for (const o of this.list) if (o.alive && o.unaware && Math.hypot(o.pos.x - at.x, o.pos.z - at.z) < r) o.suspicion = Math.max(o.suspicion, 0.9);
+  }
+
   /** It knows. It comes, and anything near it that's also unaware comes too. */
   alert(e: Enemy, spread = true) {
     if (!e.unaware) return;

@@ -11,6 +11,7 @@
 // streams it; everyone else mirrors it. Loot is per player.
 
 import { stealth } from "./stealth";
+import { arsenal } from "./weapons";
 import * as THREE from "three";
 import { evidenceInteracts } from "./history";
 import {
@@ -564,7 +565,7 @@ export function nightUpdate(dt: number) {
   }
 
   if (!state.dead) {
-    runInteractions([...stealth.interacts(), ...interacts(), ...evidenceInteracts()]);
+    runInteractions([...stealth.interacts(), ...arsenal.interacts(), ...interacts(), ...evidenceInteracts()]);
     pickupShards();
   }
 
