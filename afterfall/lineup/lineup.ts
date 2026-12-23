@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { Enemy, type EnemyKind } from "../src/enemies";
 import { buildChanged, buildPlayerModel, DEFAULT_LOOK, type Humanoid } from "../src/models";
 import { buildObserver, remnantOf } from "../src/bodies";
-import { buildShadowMimic, tickShadows } from "../src/monsters";
+import { buildMimic, buildUnspoken } from "../src/monsters";
 import { Person, peopleReady, updatePeople } from "../src/people";
 
 const COLS = 2;
@@ -23,12 +23,13 @@ const CELLS: Cell[] = [
   { name: "Runner", note: "on all fours · spine through the skin · wraps · long arms", make: enemy("runner") },
   { name: "Brute", note: "huge · cracks of fire in the skin · hooded shawl · bare fists", make: enemy("brute") },
   { name: "Shaman", note: "branch crown · rift veins that flare to cast · torn robes", make: enemy("shaman") },
-  { name: "Thing", note: "one body: ribbed, arched, eyeless · split jaw of needles · blade forelimbs", make: enemy("thing") },
+  { name: "Thing", note: "a hound the rift made: skinless · ribs through the flank · spines · red eyes", make: enemy("thing") },
   { name: "Warden", note: "carved-count mask · layered armour · IV-stand staff", make: enemy("warden") },
   { name: "Changed", note: "mended clothes · satchel · charm · crystal arm", make: person(() => buildChanged({ cloth: 0x5a6a58, skin: 0x9a7a62, pants: 0x3a3630, hair: 0x2a1a10, sex: "f" })) },
-  { name: "Mimic (new)", note: "a shadow three metres tall · arms past its knees · edges like smoke", make: () => ({ root: buildShadowMimic(), h: 3.0 }) },
+  { name: "Mimic (new)", note: "voice imitator · too tall · long white mask · claws past its knees", make: person(() => buildMimic(), 2.3) },
   { name: "Remnant (new)", note: "you, from an earlier cycle, in cyan glass", make: person(() => remnantOf(buildPlayerModel(DEFAULT_LOOK) as Person)) },
   { name: "Observer (new)", note: "tall · still · hooded · it never comes closer", make: person(() => buildObserver(), 2.2) },
+  { name: "Unspoken (new)", note: "noise triggered · a pale shroud · sleeves to the ground · no face", make: () => ({ root: buildUnspoken(), h: 2.4 }) },
 ];
 
 const only = new URLSearchParams(location.search).get("only")?.toLowerCase().split(",");
@@ -88,7 +89,6 @@ function frame() {
   const dt = Math.min(0.05, clock.getDelta());
   t += dt;
   updatePeople(dt);
-  tickShadows(t);
   scenes.forEach(({ s, cam }, i) => {
     const x = (i % COLS) * CW;
     const y = (rows - 1 - Math.floor(i / COLS)) * CH;

@@ -561,9 +561,13 @@ export class Person implements Humanoid {
    *  were in the T-pose (legs run down -y, the left arm out along +x). */
   limb(bone: string) {
     const g = new THREE.Group();
-    this.limbs.push({ bone, g });
+    // still in the rest pose until the first update, so a late call is fine
+    if (this.attachRest) this.attachRest(g, bone);
+    else this.limbs.push({ bone, g });
     return g;
   }
+  private attachRest: ((g: THREE.Group, bone: string) => void) | null = null;
+  private scaled = false;
   /** Light painted into the skin (cracks, veins): `map` is the glow pattern. */
   skinFx(map: THREE.Texture, k: number, tint?: number) {
     this.whenReady(() => {
@@ -684,8 +688,10 @@ export class Person implements Humanoid {
     if (B.hand_l) attach(this.wristL, B.hand_l, local(B.hand_l).add(new THREE.Vector3(-0.025, 0, 0)), zTurn(Math.PI / 2));
     // right palm: a little past the wrist toward the fingers (-x)
     if (B.hand_r) attach(this.weapon, B.hand_r, local(B.hand_r).add(new THREE.Vector3(-0.075, -0.015, 0)), zTurn(-Math.PI / 2));
-    for (const l of this.limbs) if (B[l.bone]) attach(l.g, B[l.bone], local(B[l.bone]));
-    for (const [n, s] of Object.entries(this.boneScale)) B[n]?.scale.setScalar(s);
+    this.attachRest = (g, n) => {
+      if (B[n]) attach(g, B[n], local(B[n]));
+    };
+    for (const l of this.limbs) this.attachRest(l.g, l.bone);
     this.dress();
     this.mixer = new THREE.AnimationMixer(model);
     for (const [k, clip] of Object.entries(CLIP)) {
@@ -958,6 +964,10 @@ export class Person implements Humanoid {
 
   update(dt: number) {
     this.mixer?.update(dt);
+    if (this.mixer && !this.scaled) {
+      this.scaled = true;
+      for (const [n, s] of Object.entries(this.boneScale)) this.bones[n]?.scale.setScalar(s);
+    }
     if (this.mixer && this.root.visible) {
       if (this.pose) this.pose(this);
       if (this.stoop) {

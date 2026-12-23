@@ -18,7 +18,8 @@
 //   Mimic   not a body at all: a shadow three metres tall that can wear a
 //           voice. Long arms, a head too small, edges coming apart like smoke.
 import * as THREE from "three";
-import type { Person } from "./people";
+import { Person } from "./people";
+const PersonCtor = Person;
 import type { Humanoid } from "./models";
 import { add, boneMat, claw, cluster, fleshMat, organ, teeth } from "./flesh";
 
@@ -38,10 +39,11 @@ function jaw(p: Person, drop: number, wide: number) {
 }
 
 function fingers(parent: THREE.Object3D, len: number, n = 3) {
+  // the hand frame's y runs back up the forearm, so the claws grow along -y
+  // from just past the palm, curling forward (+z)
   const b = boneMat(0xcfc3a8);
   for (let i = 0; i < n; i++) {
-    const c = add(parent, claw(len, 0.45, 0.014), b, (i - (n - 1) / 2) * 0.022, 0.09, 0.02);
-    c.rotation.x = Math.PI; // along the hand, curling forward
+    const c = add(parent, claw(len, 0.45, 0.014), b, (i - (n - 1) / 2) * 0.022, -0.05, 0.02);
     c.rotation.z = (i - (n - 1) / 2) * 0.12;
   }
 }
@@ -114,70 +116,89 @@ export function fleshClub() {
 }
 
 // ---------------------------------------------------------------- the Thing
+// A hound the rift made: skinless, deep-chested and wasp-waisted, the ribs
+// out through the flank, a ridge of spines, the jaw hanging open, two red
+// eyes. Fills the Humanoid contract: legL/legR are the forelegs, armL/armR
+// the hind legs, so the enemy code can trot it.
 export function buildThingFlesh(): Humanoid {
-  const hide = fleshMat(0x4c5048, 0.42);
-  const belly = fleshMat(0x9a8a7a, 0.5);
-  const raw = fleshMat(0x6e2c2c, 0.3);
-  const b = boneMat(0xcfc6ae);
-  const eyes = new THREE.MeshStandardMaterial({ color: 0x0b0d0b, emissive: 0xc8ffd8, emissiveIntensity: 2, roughness: 0.3 });
+  const raw = fleshMat(0x7a3e34, 0.34);
+  const hide = fleshMat(0x3e2824, 0.5);
+  const gum = fleshMat(0x5a1c1c, 0.28);
+  const b = boneMat(0xd2c6ac);
+  const eyes = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff2a14, emissiveIntensity: 2.6, roughness: 0.3 });
   const root = new THREE.Group();
   root.userData.noCull = true;
   const body = new THREE.Group();
   body.position.y = 0.72;
   root.add(body);
-  // one long body, tail to neck, arched high over the hips, ribbed along the chest
-  const rib = (t: number) => (t > 0.38 && t < 0.78 ? 1 + Math.max(0, Math.sin(t * 70)) * 0.07 : 1);
-  const prof = (t: number) => (0.02 + Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5) * 0.25 - Math.max(0, t - 0.8) * 0.55) * rib(t);
-  add(body, organ("thing:body", [[0, -0.05, -1.05], [0, 0.08, -0.65], [0, 0.3, -0.2], [0, 0.32, 0.12], [0, 0.18, 0.45], [0, 0.12, 0.68]], prof, { tub: 64, rad: 18, lump: 0.14, freq: 3.5, flat: 0.85 }), hide);
-  add(body, organ("thing:belly", [[0, -0.08, -0.6], [0, 0.04, -0.15], [0, 0.0, 0.3]], (t) => 0.06 + Math.sin(t * Math.PI) * 0.14, { tub: 24, rad: 12, lump: 0.2, flat: 0.7 }), belly);
-  // quills down the arch
-  for (let i = 0; i < 9; i++) {
-    const t = i / 8;
-    const z = -0.7 + t * 1.15;
-    const y = 0.22 + Math.sin(t * Math.PI) * 0.36;
-    const q = add(body, claw(0.12 + Math.sin(t * Math.PI) * 0.2, 0.5, 0.02), b, 0, y, z);
-    q.rotation.x = Math.PI - 0.9;
+  // the trunk, tail end to shoulders: narrow loins, then the deep chest
+  const prof = (t: number) => 0.05 + 0.1 * Math.min(1, t * 4) + Math.pow(Math.max(0, t - 0.35) / 0.65, 1.4) * 0.15 - Math.max(0, t - 0.9) * 1.2;
+  add(body, organ("hound:trunk", [[0, 0.08, -0.62], [0, 0.1, -0.3], [0, 0.04, 0.05], [0, 0.02, 0.32], [0, 0.1, 0.48]], prof, { tub: 48, rad: 16, lump: 0.18, freq: 4, flat: 1.25 }), raw);
+  // a darker hide still clinging in patches on the back
+  add(body, organ("hound:hide", [[0, 0.2, -0.55], [0, 0.24, -0.2], [0, 0.26, 0.15], [0, 0.3, 0.42]], (t) => 0.06 + t * 0.06, { tub: 24, rad: 10, lump: 0.45, freq: 6, flat: 0.5 }), hide);
+  // ribs out through both flanks
+  for (const x of [-1, 1])
+    for (let i = 0; i < 5; i++) {
+      const z = 0.04 + i * 0.075;
+      const r = add(body, organ(`hound:rib${i}`, [[0, 0.18, 0], [0.14, 0.08, 0.01], [0.17, -0.1, 0.02], [0.08, -0.24, 0.03]], () => 0.011, { tub: 12, rad: 5, lump: 0.08 }), b, 0, 0, z);
+      r.scale.x = x * (1 + Math.sin((i / 4) * Math.PI) * 0.15);
+    }
+  // spines down the ridge, raked back
+  for (let i = 0; i < 12; i++) {
+    const t = i / 11;
+    const z = 0.42 - t * 0.95;
+    const y = 0.28 + Math.sin(t * Math.PI) * 0.03 - t * 0.08;
+    const s = add(body, claw(0.1 + Math.sin(t * Math.PI) * 0.12, 0.4, 0.016), b, Math.sin(i * 2.1) * 0.03, y, z);
+    s.rotation.x = Math.PI - 1.25;
   }
-  // the head: long, eyeless, split along its length; the lower half hangs open
+  // tail: a thin whip of muscle
+  add(body, organ("hound:tail", [[0, 0.08, -0.6], [0, 0.02, -0.85], [0, -0.12, -1.05], [0, -0.3, -1.12]], (t) => 0.045 * (1 - t * 0.85), { tub: 16, rad: 8, lump: 0.2 }), raw);
+  // neck and head, low and forward
+  add(body, organ("hound:neck", [[0, 0.12, 0.42], [0, 0.1, 0.56], [0, 0.04, 0.66]], (t) => 0.13 - t * 0.03, { tub: 14, rad: 12, lump: 0.25 }), raw);
   const head = new THREE.Group();
-  head.position.set(0, 0.12, 0.62);
+  head.position.set(0, 0.03, 0.66);
   body.add(head);
-  add(head, organ("thing:skull", [[0, 0.04, 0], [0, 0.08, 0.2], [0, 0.06, 0.42], [0, 0.0, 0.56]], (t) => 0.13 * (1 - t * 0.7) + 0.01, { tub: 24, rad: 14, lump: 0.12, flat: 0.75 }), hide);
-  const lower = new THREE.Group();
-  lower.rotation.x = 0.38;
-  head.add(lower);
-  add(lower, organ("thing:jaw", [[0, -0.04, 0], [0, -0.07, 0.22], [0, -0.06, 0.48]], (t) => 0.09 * (1 - t * 0.7) + 0.01, { tub: 20, rad: 12, lump: 0.15, flat: 0.6 }), hide);
-  add(head, organ("thing:gums", [[0, -0.02, 0.05], [0, -0.04, 0.3], [0, -0.05, 0.5]], (t) => 0.07 * (1 - t * 0.6), { tub: 14, rad: 10, lump: 0.3, flat: 0.5 }), raw);
+  add(head, organ("hound:skull", [[0, 0.04, -0.04], [0, 0.06, 0.1], [0, 0.02, 0.26], [0, -0.01, 0.36]], (t) => 0.11 * (1 - t * 0.55), { tub: 20, rad: 14, lump: 0.14, flat: 0.85 }), raw);
+  const jaw = new THREE.Group();
+  jaw.position.set(0, -0.03, 0.02);
+  jaw.rotation.x = 0.5;
+  head.add(jaw);
+  add(jaw, organ("hound:jaw", [[0, -0.02, 0], [0, -0.04, 0.16], [0, -0.03, 0.32]], (t) => 0.07 * (1 - t * 0.5), { tub: 16, rad: 10, lump: 0.15, flat: 0.6 }), raw);
+  add(head, organ("hound:gums", [[0, -0.02, 0.04], [0, -0.03, 0.2], [0, -0.04, 0.33]], (t) => 0.06 * (1 - t * 0.45), { tub: 12, rad: 10, lump: 0.3, flat: 0.55 }), gum);
   for (const x of [-1, 1]) {
-    teeth(head, V(x * 0.075, -0.01, 0.08), V(x * 0.035, -0.03, 0.52), 11, 0.07, -1);
-    teeth(lower, V(x * 0.06, -0.03, 0.08), V(x * 0.03, -0.05, 0.46), 10, 0.06, 1);
+    teeth(head, V(x * 0.06, -0.03, 0.08), V(x * 0.03, -0.05, 0.34), 8, 0.06, -1);
+    teeth(jaw, V(x * 0.05, -0.02, 0.06), V(x * 0.025, -0.03, 0.3), 7, 0.05, 1);
+    // fangs
+    add(head, claw(0.09, 0.15, 0.012), b, x * 0.035, -0.04, 0.33);
+    // eyes, sunk in red
+    add(head, new THREE.SphereGeometry(0.018, 10, 8), eyes, x * 0.075, 0.08, 0.16);
+    // ears gone to swept-back spurs
+    const ear = add(head, claw(0.11, 0.4, 0.014), b, x * 0.07, 0.11, 0.02);
+    ear.rotation.set(Math.PI - 0.6, 0, -x * 0.4);
   }
-  // sensory pits along the skull where eyes would be: the only light on it
-  for (let i = 0; i < 4; i++) for (const x of [-1, 1]) add(head, new THREE.SphereGeometry(0.012, 8, 6), eyes, x * (0.1 - i * 0.015), 0.1 + i * 0.008, 0.08 + i * 0.1);
-  // horns: long stalks swept back off the skull, feeling the air
-  const horn = boneMat(0xa8a090);
-  for (const x of [-1, 1]) {
-    add(head, organ(`thing:horn${x}`, [[x * 0.06, 0.12, 0.12], [x * 0.14, 0.32, -0.05], [x * 0.2, 0.4, -0.35]], (t) => 0.03 * (1 - t) + 0.003, { tub: 14, rad: 7, lump: 0.08 }), horn);
-  }
-  // the throat sac: the light it hunts by
-  add(head, new THREE.SphereGeometry(0.07, 12, 10), eyes, 0, -0.1, 0.05).scale.set(1, 0.7, 1.3);
-  // limbs: forelimbs long, reaching, ending in hooked blades; hind legs folded
+  // legs: straight forelegs, digitigrade hind legs, clawed paws
+  const paw = (p: THREE.Group, x: number, y: number, z: number) => {
+    add(p, new THREE.SphereGeometry(0.045, 10, 8), raw, x, y + 0.02, z).scale.set(1, 0.6, 1.3);
+    for (let i = -1; i <= 1; i++) {
+      const c = add(p, claw(0.07, 0.5, 0.01), b, x + i * 0.025, y + 0.02, z + 0.05);
+      c.rotation.x = Math.PI / 2 + 0.3;
+    }
+  };
   const fore = (x: number) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(x * 0.2, 0.02, 0.4);
-    add(pivot, organ(`thing:fore${x}`, [[0, 0, 0], [x * 0.1, 0.2, 0.22], [x * 0.16, -0.3, 0.42], [x * 0.18, -0.68, 0.52]], (t) => 0.075 * (1 - t * 0.6) + (t > 0.3 && t < 0.45 ? 0.02 : 0), { tub: 26, rad: 10, lump: 0.2 }), hide);
-    const blade = add(pivot, claw(0.26, 0.7, 0.03), b, x * 0.18, -0.6, 0.52);
-    blade.rotation.x = 0.2;
-    body.add(pivot);
-    return pivot;
+    const p = new THREE.Group();
+    p.position.set(x * 0.16, -0.02, 0.36);
+    add(p, organ(`hound:fore${x}`, [[0, 0.06, 0], [x * 0.03, -0.22, 0.03], [x * 0.02, -0.46, 0.0], [x * 0.02, -0.66, 0.04]], (t) => 0.075 * (1 - t * 0.55), { tub: 20, rad: 10, lump: 0.22 }), raw);
+    paw(p, x * 0.02, -0.7, 0.05);
+    body.add(p);
+    return p;
   };
   const hind = (x: number) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(x * 0.2, 0.05, -0.45);
-    add(pivot, organ(`thing:hind${x}`, [[0, 0, 0], [x * 0.1, -0.28, 0.2], [x * 0.14, -0.5, -0.15], [x * 0.15, -0.73, -0.05]], (t) => 0.09 * (1 - t * 0.65), { tub: 24, rad: 10, lump: 0.2 }), hide);
-    add(pivot, claw(0.1, 0.5, 0.02), b, x * 0.15, -0.68, -0.04).rotation.x = Math.PI / 2;
-    body.add(pivot);
-    return pivot;
+    const p = new THREE.Group();
+    p.position.set(x * 0.13, 0.04, -0.48);
+    add(p, organ(`hound:hind${x}`, [[0, 0.05, 0], [x * 0.03, -0.26, 0.14], [x * 0.03, -0.46, -0.12], [x * 0.03, -0.7, -0.06]], (t) => 0.1 * (1 - t * 0.65), { tub: 22, rad: 10, lump: 0.22 }), raw);
+    paw(p, x * 0.03, -0.72, -0.04);
+    body.add(p);
+    return p;
   };
   const legL = fore(-1);
   const legR = fore(1);
@@ -186,73 +207,98 @@ export function buildThingFlesh(): Humanoid {
   const weapon = new THREE.Group();
   head.add(weapon);
   root.traverse((o) => ((o as THREE.Mesh).castShadow = true));
-  return { root, body, head, armL, armR, legL, legR, weapon, eyes, mats: [hide, belly] };
+  return { root, body, head, armL, armR, legL, legR, weapon, eyes, mats: [raw, hide] };
 }
 
 // ---------------------------------------------------------------- the Mimic
-const shadowMats: THREE.ShaderMaterial[] = [];
-function shadowMat() {
-  const m = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    uniforms: { uTime: { value: 0 } },
-    vertexShader: `
-      varying vec3 vN; varying vec3 vW; varying vec3 vV;
-      void main(){
-        vec4 w = modelMatrix * vec4(position, 1.0);
-        vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz);
-        gl_Position = projectionMatrix * viewMatrix * w;
-      }`,
-    fragmentShader: `
-      varying vec3 vN; varying vec3 vW; varying vec3 vV; uniform float uTime;
-      float h(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7))) * 43758.5453); }
-      float n(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
-        return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
-                   mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
-      void main(){
-        float fr = 1.0 - abs(dot(normalize(vN), vV));
-        vec3 q = vW * 3.0 + vec3(0.0, -uTime * 0.6, 0.0);
-        float smoke = n(q) * 0.6 + n(q * 2.3) * 0.4;
-        // solid black at the core, coming apart toward the silhouette, and upward
-        float edge = smoothstep(0.35, 0.95, fr + smoke * 0.55 - 0.2);
-        float a = (1.0 - edge) * 0.96;
-        if (a < 0.02) discard;
-        vec3 col = mix(vec3(0.0), vec3(0.05, 0.01, 0.03), fr);
-        gl_FragColor = vec4(col, a);
-      }`,
-  });
-  shadowMats.push(m);
-  return m;
-}
-/** Advance the smoke on every Mimic. */
-export function tickShadows(t: number) {
-  for (const m of shadowMats) m.uniforms.uTime.value = t;
+// The voice imitator: too tall, too thin, dark rags, a long white mask
+// with nothing behind the eyes, and arms that reach past its knees,
+// ending in claws.
+export function buildMimic(): Person {
+  const p = new PersonCtor({ sex: "m", skin: 0, tint: 0xd6d2ca, hair: "", hairColor: 0, top: 0x1c1c1e, sleeves: true, pants: 0x161618, shoes: 0x3a3836, boots: false, width: 0.72, height: 1.2 });
+  p.boneScale = { upperarm_l: 1.16, upperarm_r: 1.16, lowerarm_l: 1.4, lowerarm_r: 1.4, hand_l: 1.08, hand_r: 1.08, neck_01: 1.2 };
+  p.pose = (q) => {
+    q.bend("spine_02", "x", 0.2);
+    q.bend("spine_03", "x", 0.22);
+    q.bend("neck_01", "x", -0.15);
+    q.bend("Head", "z", 0.18);
+    for (const [s, k] of [["l", 1], ["r", -1]] as const) {
+      q.bend(`upperarm_${s}`, "z", k * 0.2);
+      q.bend(`upperarm_${s}`, "x", -0.15);
+      q.bend(`calf_${s}`, "x", 0.15);
+    }
+  };
+  p.pallor(0x8a8680, 0.4, 0xd6d2ca);
+  // the mask: long, pale, the eyes two holes
+  const white = new THREE.MeshStandardMaterial({ color: 0xe8e4dc, roughness: 0.45 });
+  add(p.head, new THREE.SphereGeometry(1, 24, 18), white, 0, -0.025, 0.06, [0.105, 0.17, 0.075]);
+  const hole = new THREE.MeshBasicMaterial({ color: 0x050505 });
+  for (const x of [-1, 1]) add(p.head, new THREE.SphereGeometry(1, 12, 10), hole, x * 0.04, 0.02, 0.128, [0.024, 0.036, 0.012]);
+  p.eyes = new THREE.MeshStandardMaterial();
+  p.customEyes = true;
+  // rags: long strips from the shoulders and the waist
+  const rag = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, side: THREE.DoubleSide, roughness: 1 });
+  add(p.hips, rags(0.18, 0.24, 0.72, 0.4, 3.1, 24), rag, 0, -0.3, 0);
+  add(p.torso, rags(0.13, 0.26, 0.34, 0.2, 1.4, 20), rag, 0, 0.5, -0.01);
+  // claws: long and pale
+  for (const w of [p.wristL, p.weapon]) fingers(w, 0.3, 4);
+  return p;
 }
 
-export function buildShadowMimic() {
+// ---------------------------------------------------------------- the Unspoken
+// Triggered by noise. A tall shape under a pale shroud, the hood bowed,
+// sleeves hanging to the ground and the hands only just showing; no face.
+export function buildUnspoken() {
   const g = new THREE.Group();
-  const m = shadowMat();
-  const T = (k: string, pts: [number, number, number][], r: (t: number) => number) => add(g, organ(`mimic:${k}`, pts, r, { tub: 30, rad: 12, lump: 0.25, freq: 2.5 }), m);
-  // a long body, stooped, three metres if it stood straight
-  T("body", [[0, 1.0, 0], [0, 1.6, 0.02], [0, 2.2, 0.12], [0, 2.6, 0.3]], (t) => 0.34 - t * 0.08 + Math.sin(t * Math.PI) * 0.12);
-  // what hangs off it: a ragged mass of dark from the shoulders to the knees
-  T("shroud", [[0, 2.5, 0.22], [0, 1.9, 0.05], [0, 1.2, -0.05], [0, 0.55, -0.02]], (t) => 0.3 + t * 0.32);
-  for (const x of [-1, 1]) T(`shoulder${x}`, [[0, 2.45, 0.2], [x * 0.26, 2.48, 0.2], [x * 0.4, 2.36, 0.22]], () => 0.13);
-  // a head too small, pushed forward on a long neck
-  T("neck", [[0, 2.55, 0.28], [0, 2.75, 0.45], [0, 2.82, 0.62]], () => 0.06);
-  T("head", [[0, 2.8, 0.58], [0, 2.86, 0.7], [0, 2.82, 0.82]], (t) => 0.02 + Math.sin(t * Math.PI) * 0.1);
-  // arms: far too long, hanging past the knees, fingers trailing
-  for (const x of [-1, 1]) {
-    T(`arm${x}`, [[x * 0.4, 2.36, 0.22], [x * 0.62, 1.8, 0.28], [x * 0.66, 1.1, 0.45], [x * 0.58, 0.45, 0.6]], (t) => 0.09 * (1 - t * 0.5));
-    for (let i = 0; i < 4; i++) T(`f${x}${i}`, [[x * 0.58, 0.45, 0.6], [x * (0.56 + i * 0.03), 0.22, 0.66 + i * 0.02], [x * (0.54 + i * 0.05), 0.02, 0.74 + i * 0.03]], (t) => 0.02 * (1 - t) + 0.002);
-    // legs: thin, the knees bent the wrong way
-    T(`leg${x}`, [[x * 0.12, 1.05, 0], [x * 0.16, 0.55, -0.2], [x * 0.14, 0.05, 0.05]], (t) => 0.08 * (1 - t * 0.6));
+  const cloth = new THREE.MeshStandardMaterial({ color: 0xc8c2b8, side: THREE.DoubleSide, roughness: 0.95 });
+  const shade = new THREE.MeshStandardMaterial({ color: 0x9a948a, side: THREE.DoubleSide, roughness: 1 });
+  const voidM = new THREE.MeshBasicMaterial({ color: 0x050506 });
+  // the shroud from the shoulders to the ground, torn into long strips
+  add(g, rags(0.14, 0.34, 2.0, 0.9, 2.7, 30), shade, 0, 1.0, 0, [1, 1, 0.72]);
+  // long strips hanging from the shoulders, each falling its own way
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const r = 0.17 + (i % 3) * 0.02;
+    const x0 = Math.cos(a) * r, z0 = Math.sin(a) * r * 0.75;
+    const out = 1.9 + ((i * 7) % 5) * 0.12;
+    const low = 0.02 + ((i * 5) % 4) * 0.12;
+    add(g, organ(`unsp:strip${i}`, [[x0, 2.02, z0], [x0 * 1.35, 1.4, z0 * 1.3], [x0 * out * 0.8, 0.7, z0 * out * 0.7], [x0 * out + Math.sin(i) * 0.05, low, z0 * out]], (t) => 0.05 - t * 0.02, { tub: 18, rad: 6, lump: 0.35, freq: 3, flat: 0.35 }), i % 4 ? cloth : shade);
   }
-  // the mouth: a faint slit, the only thing on the face
-  const mouth = add(g, new THREE.PlaneGeometry(0.12, 0.012), new THREE.MeshBasicMaterial({ color: 0x3a0a0c }), 0, 2.8, 0.83);
-  mouth.rotation.x = -0.2;
+  // shoulders and the bowed hood
+  add(g, organ("unsp:shoulders", [[-0.26, 2.02, 0], [0, 2.08, 0.02], [0.26, 2.02, 0]], () => 0.08, { tub: 12, rad: 10, lump: 0.15 }), cloth);
+  const hood = new THREE.Group();
+  hood.position.set(0, 2.16, 0.06);
+  hood.rotation.x = 0.4;
+  g.add(hood);
+  // a head under the cloth, and the cloth falling over it to the chest
+  add(hood, new THREE.SphereGeometry(0.12, 18, 14), voidM, 0, 0, 0, [1, 1.25, 1.1]);
+  add(hood, new THREE.SphereGeometry(0.135, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), cloth, 0, 0.0, 0, [1, 1.3, 1.15]);
+  add(hood, rags(0.13, 0.22, 0.55, 0.3, 7.3, 20), cloth, 0, -0.24, 0.01, [1, 1, 1.1]);
+  // sleeves to the ground, a pale hand at each cuff
+  const skin = new THREE.MeshStandardMaterial({ color: 0xd8d2c8, roughness: 0.6 });
+  for (const x of [-1, 1]) {
+    add(g, organ(`unsp:sleeve${x}`, [[x * 0.26, 2.0, 0], [x * 0.36, 1.5, 0.05], [x * 0.38, 0.9, 0.08], [x * 0.36, 0.35, 0.08]], (t) => 0.05 + t * 0.05, { tub: 22, rad: 12, lump: 0.3, freq: 2.5 }), cloth);
+    for (let i = 0; i < 4; i++)
+      add(g, organ(`unsp:f${x}${i}`, [[x * 0.36, 0.33, 0.08], [x * (0.34 + i * 0.02), 0.18, 0.1 + i * 0.01], [x * (0.33 + i * 0.03), 0.04, 0.12]], (t) => 0.012 * (1 - t * 0.8), { tub: 8, rad: 5, lump: 0.1 }), skin);
+  }
   g.userData.noCull = true;
-  g.scale.setScalar(1.12);
+  g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
   return g;
+}
+
+/** An open tube whose lower edge is torn into long hanging strips. */
+function rags(top: number, bottom: number, h: number, depth: number, seed: number, segs: number) {
+  const geo = new THREE.CylinderGeometry(top, bottom, h, segs, 6, true);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    const k = (y + h / 2) / h; // 0 at the hem
+    if (k < 0.5) {
+      const a = Math.atan2(pos.getZ(i), pos.getX(i));
+      const strip = Math.pow(Math.abs(Math.sin(a * segs * 0.5 + seed)), 3);
+      pos.setY(i, y + (1 - strip) * depth * (1 - k * 2) * (0.6 + 0.4 * Math.sin(a * 3 + seed)));
+    }
+  }
+  geo.computeVertexNormals();
+  return geo;
 }
