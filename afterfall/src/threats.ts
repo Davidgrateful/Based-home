@@ -29,6 +29,7 @@ import { camera, cine, enemies, player, scene, sfx, state, toast, voice } from "
 import { save, persist } from "./save";
 import { story } from "./story";
 import { night } from "./night";
+import { scares, watchPlayer, type Scare } from "./scares";
 import type { Line } from "./script";
 
 type Kind = "observer" | "mimic" | "remnant" | "unspoken";
@@ -415,7 +416,11 @@ export const threats = {
   },
   stop() {
     finish();
+    scares.stop();
   },
+  /** For testing: one of the small scares, now. */
+  scare: (k: Scare) => scares.start(k),
+  scares,
   /** For testing: what is out there right now. */
   _root: () => active?.root ?? null,
   _phase: () => (active as { phase?: string } | null)?.phase ?? null,
@@ -437,7 +442,10 @@ export const threats = {
         path.push([player.pos.x, player.pos.z, player.yaw, t]);
         while (path.length && t - path[0][3] > KEEP) path.shift();
       }
+      watchPlayer(dt);
     }
+    scares.update(running ? dt : 0);
+    if (scares.busy && (!running || cine.active || state.mode === "title")) scares.stop();
     if (active) {
       // a cutscene or a death ends whatever was happening
       if (!running || cine.active || state.mode === "title") {
@@ -448,7 +456,7 @@ export const threats = {
       if (!active.step(dt, active)) finish();
       return;
     }
-    if (!running || !state.exited || cine.active || voice.busy || player.danger) return;
+    if (!running || !state.exited || cine.active || voice.busy || player.danger || scares.busy) return;
     calm -= dt;
     const kinds = eligible();
     // the Unspoken isn't scheduled: noise brings it
@@ -464,6 +472,15 @@ export const threats = {
     watchT -= dt;
     if (watchT > 0) return;
     watchT = 2;
+    // the small scares answer how you've been playing; they come first when
+    // one fits, but a threat still gets its turn
+    const small = state.mode === "story" && story.stage !== "boss" ? scares.eligible() : [];
+    if (small.length && (Math.random() < 0.6 || !kinds.length)) {
+      if (scares.start(small[0])) {
+        calm = 50 + Math.random() * 40;
+        return;
+      }
+    }
     const pool = kinds.filter((k) => k !== "unspoken");
     if (!pool.length) return;
     const k = pool[Math.floor(Math.random() * pool.length)];

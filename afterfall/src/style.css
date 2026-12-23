@@ -696,3 +696,12 @@ body.photo #weapon, body:has(.screen.show:not(#title)) #weapon { opacity: 0; }
 #hush b { display: block; height: 100%; width: 0; background: #cfd6dc; transition: width 0.15s; }
 #hush.danger { border-color: rgba(200, 60, 50, 0.6); }
 #hush.danger b { background: #d0503e; }
+
+/* the director's sounds, as captions (for players who can't hear them) */
+#soundcue {
+  position: fixed; left: 50%; top: 22%; transform: translateX(-50%);
+  font: italic 500 calc(13px * var(--sub-scale, 1))/1.2 system-ui, sans-serif; letter-spacing: 0.04em;
+  color: rgba(226, 230, 232, 0.82); text-shadow: 0 1px 3px #000;
+  opacity: 0; transition: opacity 0.35s; pointer-events: none; z-index: 30;
+}
+#soundcue.show { opacity: 1; }
