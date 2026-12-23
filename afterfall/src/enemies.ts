@@ -9,7 +9,7 @@
 
 import * as THREE from "three";
 import { Person } from "./people";
-import { buildHandOrb, buildIVStaff } from "./bodies";
+import { buildHandOrb, buildWardenBlade } from "./bodies";
 import { buildHumanoid, buildSpear, buildThing, type Humanoid } from "./models";
 import { type Circle, glowTexture, heightAt } from "./world";
 
@@ -157,7 +157,7 @@ export class Enemy {
     const looks: Record<Exclude<EnemyKind, "thing">, Parameters<typeof buildHumanoid>[0]> = {
       hollow: { cloth: 0x7a8a88, skin: 0x8a6a52, pants: 0x3a3a36, mask: 0xe8e0cc, eye: 0xff3a1a, role: "hollow" },
       runner: { cloth: 0x6b6f78, skin: 0x9a7a62, pants: 0x3a3c44, mask: 0xf4efe2, eye: 0xffe040, role: "runner" },
-      brute: { cloth: 0x1f1a17, skin: 0x6a4a3a, pants: 0x151210, mask: 0xbfb49c, eye: 0xff3010, bones: true, role: "brute" },
+      brute: { cloth: 0x1f1a17, skin: 0x6a4a3a, pants: 0x151210, mask: 0xa8a49c, eye: 0xff3010, bones: true, role: "brute" },
       shaman: { cloth: 0x2a1640, skin: 0x7a6a70, pants: 0x1a1024, mask: 0xe6e0d4, eye: 0x5ee0ff, role: "shaman" },
       warden: { cloth: 0x2a0d14, skin: 0x5a4a44, pants: 0x1a1214, mask: 0xd9cfb8, eye: 0xff1030, bones: true, role: "warden" },
     };
@@ -166,7 +166,7 @@ export class Enemy {
     this.tell = look?.tell;
     if (kind === "thing") {
       /* no weapon: it is the weapon */
-    } else if (kind === "warden") this.model.weapon.add(buildIVStaff());
+    } else if (kind === "warden") this.model.weapon.add(buildWardenBlade());
     else if (kind === "brute" || kind === "runner" || kind === "hollow") {
       /* the hands are the weapon now */
     } else if (kind === "shaman") {

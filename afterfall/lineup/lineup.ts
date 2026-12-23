@@ -19,17 +19,17 @@ const enemy = (k: EnemyKind) => () => {
 };
 const person = (f: () => Humanoid, h = 1.9) => () => ({ root: f().root, h });
 const CELLS: Cell[] = [
-  { name: "Hollow", note: "gaunt · slumped · torn shirt and trousers · wristband · long fingers", make: enemy("hollow") },
-  { name: "Runner", note: "on all fours · spine through the skin · wraps · long arms", make: enemy("runner") },
-  { name: "Brute", note: "huge · cracks of fire in the skin · hooded shawl · bare fists", make: enemy("brute") },
-  { name: "Shaman", note: "branch crown · rift veins that flare to cast · torn robes", make: enemy("shaman") },
-  { name: "Thing", note: "a hound the rift made: skinless · ribs through the flank · spines · red eyes", make: enemy("thing") },
-  { name: "Warden", note: "carved-count mask · layered armour · IV-stand staff", make: enemy("warden") },
+  { name: "Hollow", note: "hospital gown · bandages · wristband · the empty mask", make: enemy("hollow") },
+  { name: "Runner", note: "lean · raw red skin · long arms · bent low to sprint", make: enemy("runner") },
+  { name: "Brute", note: "heavy plate · a medic's red cross · massive arms · area smash", make: enemy("brute") },
+  { name: "Shaman", note: "rift crown · cyan veins · long blue-grey robe · energy in the hand", make: enemy("shaman") },
+  { name: "Thing", note: "a native predator: hound form · spines · ember eyes · hunts in packs", make: enemy("thing") },
+  { name: "Warden", note: "dark plate · red tabard · the cleaver · Noah under the mask", make: enemy("warden") },
   { name: "Changed", note: "mended clothes · satchel · charm · crystal arm", make: person(() => buildChanged({ cloth: 0x5a6a58, skin: 0x9a7a62, pants: 0x3a3630, hair: 0x2a1a10, sex: "f" })) },
-  { name: "Mimic (new)", note: "voice imitator · too tall · long white mask · claws past its knees", make: person(() => buildMimic(), 2.3) },
+  { name: "Mimic (new)", note: "imitates voices · long black coat · white alien mask · dark claws", make: person(() => buildMimic(), 2.3) },
   { name: "Remnant (new)", note: "you, from an earlier cycle, in cyan glass", make: person(() => remnantOf(buildPlayerModel(DEFAULT_LOOK) as Person)) },
-  { name: "Observer (new)", note: "tall · still · hooded · it never comes closer", make: person(() => buildObserver(), 2.2) },
-  { name: "Unspoken (new)", note: "noise triggered · a pale shroud · sleeves to the ground · no face", make: () => ({ root: buildUnspoken(), h: 2.4 }) },
+  { name: "Observer (new)", note: "watches from afar · long coat · hood · slit-eyed mask", make: person(() => buildObserver(), 2.2) },
+  { name: "Unspoken (new)", note: "activated by noise · four long arms · starved white body · blank mask", make: person(() => buildUnspoken(), 2.4) },
 ];
 
 const only = new URLSearchParams(location.search).get("only")?.toLowerCase().split(",");

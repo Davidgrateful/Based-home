@@ -734,7 +734,7 @@ export class Person implements Humanoid {
     };
     if (o.top >= 0) wear("top", o.top); // -1: bare-chested
     if (o.top >= 0 && o.sleeves !== false) wear("sleeves", o.top);
-    wear("pants", o.pants, 0.92);
+    if (o.pants >= 0) wear("pants", o.pants, 0.92); // -1: bare legs
     wear(o.boots ? "boots" : "shoes", o.shoes ?? 0x1d1b19, 0.6);
     if (o.belt !== undefined) wear("belt", o.belt, 0.5);
     if (o.jacket !== undefined) wear("jacket", o.jacket, 0.8);

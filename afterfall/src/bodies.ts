@@ -29,8 +29,8 @@ function put(parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Materia
 }
 
 /** An open tube with a ragged lower edge: a gown, a robe, a coat tail. */
-function skirt(top: number, bottom: number, h: number, rag: number, seed: number, segs = 18) {
-  const g = new THREE.CylinderGeometry(top, bottom, h, segs, 3, true);
+function skirt(top: number, bottom: number, h: number, rag: number, seed: number, segs = 18, arc = Math.PI * 2) {
+  const g = new THREE.CylinderGeometry(top, bottom, h, segs, 3, true, 0, arc);
   const p = g.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i);
@@ -122,22 +122,20 @@ function slump(p: Person) {
     p.bend(`upperarm_${s}`, "z", k * 0.08);
   }
 }
-/** The Runner: down on all fours, spine bowed, head up and searching. */
-function crawl(p: Person) {
-  p.lower(0.42);
-  p.bend("spine_01", "x", 0.62);
-  p.bend("spine_02", "x", 0.66);
-  p.bend("spine_03", "x", 0.56);
-  p.bend("neck_01", "x", -0.95);
-  p.bend("Head", "x", -0.6);
+/** The Runner: bent low and forward, knees loaded, long arms hanging. */
+function hunt(p: Person) {
+  p.lower(0.16);
+  p.bend("spine_01", "x", 0.25);
+  p.bend("spine_02", "x", 0.3);
+  p.bend("spine_03", "x", 0.22);
+  p.bend("neck_01", "x", -0.42);
+  p.bend("Head", "x", -0.18);
   for (const [s, k] of [["l", 1], ["r", -1]] as const) {
-    p.bend(`thigh_${s}`, "x", -1.25);
-    p.bend(`thigh_${s}`, "z", k * 0.22);
-    p.bend(`calf_${s}`, "x", 1.65);
-    p.bend(`foot_${s}`, "x", -0.25);
-    p.bend(`upperarm_${s}`, "x", -2.05);
-    p.bend(`upperarm_${s}`, "z", k * 0.28);
-    p.bend(`lowerarm_${s}`, "x", 0.5);
+    p.bend(`thigh_${s}`, "x", -0.55);
+    p.bend(`thigh_${s}`, "z", k * 0.08);
+    p.bend(`calf_${s}`, "x", 0.85);
+    p.bend(`upperarm_${s}`, "x", -0.55);
+    p.bend(`upperarm_${s}`, "z", k * 0.14);
   }
 }
 /** The Brute: a wide, low stance, arms held out from the bulk. */
@@ -181,8 +179,7 @@ function strands(head: THREE.Object3D, n: number, len: number, color: number, ke
   }
 }
 /** Twisted branches growing up and out from behind the mask. */
-function twigCrown(head: THREE.Object3D) {
-  const bark = M(0x2a2420, { roughness: 1 });
+function twigCrown(head: THREE.Object3D, bark: THREE.Material = M(0x2a2420, { roughness: 1 })) {
   for (let i = 0; i < 9; i++) {
     const a = (i / 8 - 0.5) * 2.8;
     const bx = Math.sin(a) * 0.09, bz = -0.04 - Math.cos(a) * 0.03;
@@ -207,7 +204,7 @@ export function buildHandOrb() {
   return { group: g, orbMat };
 }
 
-const GOWNS = [0x5e6660, 0x6a6e66, 0x5a6266, 0x707268];
+const GOWNS = [0xc4c6c0, 0xb8bcb6, 0xc0bfb6, 0xb4b8b8];
 
 export type Role = "hollow" | "runner" | "brute" | "shaman" | "warden";
 
@@ -215,13 +212,13 @@ export type Role = "hollow" | "runner" | "brute" | "shaman" | "warden";
 export function roleShape(role: Role | undefined) {
   switch (role) {
     case "hollow":
-      return { top: GOWNS[Math.floor(Math.random() * GOWNS.length)], sleeves: false, width: 0.84 + Math.random() * 0.05, shoes: 0x4a3c34, boots: false };
+      return { top: GOWNS[Math.floor(Math.random() * GOWNS.length)], sleeves: false, width: 0.86 + Math.random() * 0.05, shoes: 0x6a5a52, boots: false, pants: 0x8a7a70 };
     case "runner":
-      return { top: -1, sleeves: false, width: 0.8, shoes: 0x4a3c34, boots: false, pants: 0x4a4038 };
+      return { top: -1, sleeves: false, width: 0.78, shoes: 0x7a4a40, boots: false, pants: -1 };
     case "brute":
-      return { width: 1.42, boots: false, shoes: 0x3a2e28, sleeves: false, top: 0x3a3430, pants: 0x2a221e };
+      return { width: 1.42, boots: true, shoes: 0x2a2622, sleeves: true, top: 0x2c2a28, pants: 0x5a5040 };
     case "shaman":
-      return { width: 0.82, sleeves: true, boots: false, height: 1.06, top: 0x2c2626 };
+      return { width: 0.82, sleeves: true, boots: false, height: 1.06, top: 0x26303a };
     case "warden":
       return { width: 1.14, boots: true, sleeves: true };
     default:
@@ -229,65 +226,78 @@ export function roleShape(role: Role | undefined) {
   }
 }
 
+/** A steel plate, bevelled by a second, slightly smaller box on top. */
+function plate(parent: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) {
+  const g = put(parent, new THREE.BoxGeometry(w, h, d), m, x, y, z);
+  put(g, new THREE.BoxGeometry(w * 0.86, h * 0.86, d * 0.5), m, 0, 0, d * 0.5);
+  return g;
+}
+
 /** Dress a Hollow-family body for its role. Returns the material that
  *  should flare on an attack tell (the Shaman's veins), if any. */
 export function dress(p: Person, role: Role | undefined, cloth: number): THREE.MeshStandardMaterial | undefined {
   const seed = Math.random() * 10;
-  const bandage = M(0x7c7262, { side: THREE.DoubleSide, roughness: 1 });
+  const bandage = M(0x9a9282, { side: THREE.DoubleSide, roughness: 1 });
   switch (role) {
     case "hollow": {
+      // the hospital gown, knee length, stained and torn at the hem;
+      // bandages where they were treated; the wristband
       wristband(p);
       p.pose = slump;
-      p.boneScale = { lowerarm_l: 1.1, lowerarm_r: 1.1 };
-      // the shirt torn to a ragged hem below the waist, stained
-      const shirt = M(new THREE.Color(cloth).multiplyScalar(0.85).getHex(), { side: THREE.DoubleSide, roughness: 1 });
-      put(p.hips, skirt(0.165, 0.2, 0.24, 0.14, seed, 16), shirt, 0, -0.02, 0);
-      // trouser legs shredded at the shin
-      const pants = M(0x3a3a34, { side: THREE.DoubleSide, roughness: 1 });
-      for (const s of ["l", "r"]) {
-        const c = p.limb(`calf_${s}`);
-        put(c, skirt(0.065, 0.075, 0.16, 0.1, seed + s.length, 12), pants, 0, -0.14, 0);
-      }
+      p.boneScale = { lowerarm_l: 1.08, lowerarm_r: 1.08 };
+      const gown = M(new THREE.Color(cloth).multiplyScalar(0.95).getHex(), { side: THREE.DoubleSide, roughness: 1 });
+      put(p.hips, skirt(0.17, 0.23, 0.52, 0.12, seed, 18), gown, 0, -0.2, 0);
+      // the ties down the back
+      for (let i = 0; i < 3; i++) put(p.torso, new THREE.BoxGeometry(0.05, 0.012, 0.02), bandage, 0, 0.42 - i * 0.12, -0.16);
+      wraps(p.limb(Math.random() < 0.5 ? "lowerarm_r" : "lowerarm_l"), 0.04, 0.03, 0.16, "x", bandage);
+      wraps(p.limb("calf_l"), 0.056, -0.2, -0.32, "y", bandage);
       return;
     }
     case "runner": {
-      wristband(p, 0xd8d4c4);
-      p.pose = crawl;
-      p.boneScale = { upperarm_l: 1.12, upperarm_r: 1.12, lowerarm_l: 1.2, lowerarm_r: 1.2, hand_l: 1.1, hand_r: 1.1 };
-      // what's left of the clothes: a red rag at the hips, bandage on the limbs
-      const rag = M(0x5a1e1c, { side: THREE.DoubleSide, roughness: 1 });
-      const loin = put(p.hips, skirt(0.17, 0.2, 0.26, 0.2, seed, 14), rag, 0, -0.08, 0);
-      loin.scale.z = 1.05;
-      for (const [s, k] of [["l", 1], ["r", -1]] as const) {
-        wraps(p.limb(`lowerarm_${s}`), 0.042, k * 0.05, k * 0.18, "x", bandage);
-        wraps(p.limb(`calf_${s}`), 0.058, -0.24, -0.36, "y", bandage);
-      }
-      strands(p.head, 9, 0.32, 0x1a1612, "rstrand");
+      // stripped and raw: lean, long-armed, a dark rag at the hips
+      p.pose = hunt;
+      p.boneScale = { upperarm_l: 1.1, upperarm_r: 1.1, lowerarm_l: 1.22, lowerarm_r: 1.22, hand_l: 1.1, hand_r: 1.1, thigh_l: 1.05, thigh_r: 1.05 };
+      const rag = M(0x4a1614, { side: THREE.DoubleSide, roughness: 1 });
+      put(p.hips, skirt(0.16, 0.19, 0.24, 0.18, seed, 14), rag, 0, -0.06, 0);
+      wraps(p.limb("lowerarm_l"), 0.04, 0.04, 0.12, "x", bandage);
       return;
     }
     case "brute": {
+      // a living tank: plate over a dark suit, a medic's red cross on the chest
       p.pose = heave;
       p.boneScale = { spine_03: 1.12, Head: 0.92, upperarm_l: 1.24, upperarm_r: 1.24, lowerarm_l: 1.08, lowerarm_r: 1.08, hand_l: 1.3, hand_r: 1.3, thigh_l: 1.08, thigh_r: 1.08 };
-      p.skinFx(cracks(), 1.1, 0xd0c0b2);
-      // a ragged shawl thrown over the shoulders, heavier on the left
-      const shawl = M(0x6a645c, { side: THREE.DoubleSide, roughness: 1 });
-      const sh = put(p.torso, skirt(0.12, 0.3, 0.3, 0.16, seed, 20), shawl, 0.03, 0.52, -0.01);
-      sh.rotation.z = -0.18;
-      sh.scale.z = 0.85;
-      // the hood of it pulled up over the skull, the mask showing
-      const hood = put(p.head, new THREE.SphereGeometry(0.16, 20, 12, Math.PI * 0.8, Math.PI * 1.4, 0, Math.PI * 0.66), shawl, 0, 0.0, -0.04);
-      hood.scale.set(1.0, 1.05, 1.1);
-      // a leather apron and straps
-      const leather = M(0x3a2a20, { side: THREE.DoubleSide, roughness: 0.8 });
-      const apron = put(p.torso, new THREE.PlaneGeometry(0.3, 0.42, 1, 4), leather, 0, 0.22, 0.17);
-      apron.rotation.x = -0.12;
-      put(p.torso, new THREE.BoxGeometry(0.04, 0.4, 0.36), leather, 0.1, 0.38, 0).rotation.z = 0.4;
-      // wraps on the forearms and shins, torn cuffs
+      const steel = M(0x6a6c6c, { metalness: 0.7, roughness: 0.45 });
+      const dark = M(0x3a3a3a, { metalness: 0.6, roughness: 0.55 });
+      const red = M(0xa01418, { roughness: 0.6 });
+      const white = M(0xd8d4cc, { roughness: 0.6 });
+      const chest = plate(p.torso, 0.4, 0.34, 0.05, steel, 0, 0.38, 0.16);
+      chest.rotation.x = -0.08;
+      put(chest, new THREE.BoxGeometry(0.16, 0.16, 0.01), white, 0, 0.02, 0.05);
+      put(chest, new THREE.BoxGeometry(0.11, 0.035, 0.012), red, 0, 0.02, 0.058);
+      put(chest, new THREE.BoxGeometry(0.035, 0.11, 0.012), red, 0, 0.02, 0.058);
+      plate(p.torso, 0.4, 0.36, 0.05, dark, 0, 0.36, -0.16).rotation.y = Math.PI;
+      // abdomen bands
+      for (let i = 0; i < 2; i++) put(p.torso, new THREE.BoxGeometry(0.36 - i * 0.02, 0.07, 0.34), dark, 0, 0.16 - i * 0.075, 0);
+      // pauldrons: big and layered
+      for (const x of [-1, 1])
+        for (let i = 0; i < 3; i++) {
+          const s = put(p.torso, new THREE.SphereGeometry(0.17 - i * 0.02, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), i % 2 ? dark : steel, x * (0.26 + i * 0.03), 0.54 - i * 0.07, 0);
+          s.scale.set(1.15, 0.55, 1.1);
+          s.rotation.z = x * (0.35 + i * 0.2);
+        }
+      // bracers, knee guards, greaves
       for (const [s, k] of [["l", 1], ["r", -1]] as const) {
-        wraps(p.limb(`lowerarm_${s}`), 0.06, k * 0.04, k * 0.2, "x", bandage);
-        wraps(p.limb(`calf_${s}`), 0.072, -0.22, -0.36, "y", bandage);
-        put(p.limb(`thigh_${s}`), skirt(0.09, 0.1, 0.12, 0.08, seed + k, 12), M(0x2a221e, { side: THREE.DoubleSide }), 0, -0.4, 0);
+        const fa = p.limb(`lowerarm_${s}`);
+        put(fa, new THREE.CylinderGeometry(0.07, 0.062, 0.17, 12), dark, k * 0.13, 0, 0).rotation.z = Math.PI / 2;
+        const calf = p.limb(`calf_${s}`);
+        plate(calf, 0.12, 0.12, 0.04, steel, 0, 0.0, 0.08);
+        put(calf, new THREE.CylinderGeometry(0.075, 0.068, 0.26, 12), dark, 0, -0.22, 0.0);
+        const th = p.limb(`thigh_${s}`);
+        plate(th, 0.14, 0.18, 0.035, dark, 0, -0.16, 0.09);
       }
+      // a belt of pouches
+      put(p.hips, new THREE.TorusGeometry(0.2, 0.03, 6, 22), dark, 0, 0.02, 0).rotation.x = Math.PI / 2;
+      for (const a of [-0.9, -0.3, 0.3, 0.9]) put(p.hips, new THREE.BoxGeometry(0.07, 0.08, 0.04), M(0x3a3226), Math.sin(a) * 0.2, -0.01, Math.cos(a) * 0.2);
       return;
     }
     case "shaman": {
@@ -295,22 +305,19 @@ export function dress(p: Person, role: Role | undefined, cloth: number): THREE.M
       p.boneScale = { lowerarm_l: 1.12, lowerarm_r: 1.12, hand_l: 1.2, hand_r: 1.2 };
       // the veins carry the rift light; they flare when it casts
       const tell = new THREE.MeshStandardMaterial({ emissiveIntensity: 0.2 });
-      p.skinFx(veins(), 0.9, 0x8a8a90);
+      p.skinFx(veins(), 0.9, 0x8a9098);
       p.glowFrom = { m: tell, base: 0.7, gain: 0.9 };
-      // robes in layers: grey over rust-red, the hems torn into long strips
-      const grey = M(0x3a3532, { side: THREE.DoubleSide, roughness: 1 });
-      const red = M(0x5a1a1c, { side: THREE.DoubleSide, roughness: 1 });
-      put(p.hips, skirt(0.19, 0.36, 0.86, 0.34, seed, 26), red, 0, -0.36, 0);
-      put(p.hips, skirt(0.2, 0.32, 0.6, 0.3, seed + 4, 22), grey, 0, -0.22, 0.0).rotation.y = 0.6;
-      put(p.torso, skirt(0.13, 0.27, 0.26, 0.14, seed + 2, 18), grey, 0, 0.52, -0.01);
-      // a sash, and a cloth bound across the chest
-      put(p.hips, new THREE.TorusGeometry(0.17, 0.022, 6, 22), red, 0, 0.04, 0).rotation.x = Math.PI / 2;
-      const band = put(p.torso, new THREE.TorusGeometry(0.19, 0.02, 6, 22), red, 0, 0.38, 0);
-      band.rotation.set(Math.PI / 2, 0.6, 0);
-      band.scale.set(1, 0.75, 1);
-      twigCrown(p.head);
-      strands(p.head, 7, 0.4, 0x141210, "sstrand");
-      wristband(p, 0xcfcac0);
+      // a long robe-coat in cold blue-grey, the hem torn into strips
+      const coat = M(0x2a3644, { side: THREE.DoubleSide, roughness: 1 });
+      const under = M(0x1a2028, { side: THREE.DoubleSide, roughness: 1 });
+      const glow = new THREE.MeshStandardMaterial({ color: 0x0a3040, emissive: 0x46e4ff, emissiveIntensity: 1.2, roughness: 0.4 });
+      put(p.hips, skirt(0.19, 0.36, 0.86, 0.3, seed, 26), under, 0, -0.36, 0);
+      put(p.hips, skirt(0.2, 0.34, 0.8, 0.28, seed + 4, 22), coat, 0, -0.34, 0.005).rotation.y = 0.6;
+      put(p.torso, skirt(0.13, 0.27, 0.26, 0.12, seed + 2, 18), coat, 0, 0.52, -0.01);
+      put(p.hips, new THREE.TorusGeometry(0.17, 0.02, 6, 22), under, 0, 0.04, 0).rotation.x = Math.PI / 2;
+      // rift energy running down the front of the robe
+      for (const x of [-1, 1]) put(p.torso, new THREE.BoxGeometry(0.012, 0.36, 0.01), glow, x * 0.06, 0.34, 0.165);
+      twigCrown(p.head, glow);
       return tell;
     }
     case "warden": {
@@ -344,6 +351,13 @@ export function dress(p: Person, role: Role | undefined, cloth: number): THREE.M
         const spike = put(p.head, new THREE.ConeGeometry(0.026, 0.2, 8), bone, Math.sin(a) * 0.1, 0.15, Math.cos(a) * 0.03 - 0.06);
         spike.rotation.z = -a * 0.6;
       }
+      // a red tabard, front and back, torn at the hem
+      const red = M(0x5e1216, { side: THREE.DoubleSide, roughness: 0.95 });
+      for (const z of [0.15, -0.15]) {
+        const t = put(p.hips, skirt(0.09, 0.12, 0.62, 0.16, seed + z, 10), red, 0, -0.28, z);
+        t.scale.z = 0.25;
+      }
+      for (const x of [-1, 1]) put(p.torso, new THREE.BoxGeometry(0.06, 0.012, 0.3), red, x * 0.28, 0.5, 0).rotation.z = x * 0.5;
       wristband(p, 0xd8d4c4);
       return;
     }
@@ -472,19 +486,52 @@ export function remnantOf(p: Person) {
 /** The Observer: a tall still figure in a dark hood and a long coat, the face
  *  pale. It never comes closer. */
 export function buildObserver() {
-  const p = new Person({ sex: "m", skin: 0, tint: 0xf2eee8, hair: "", hairColor: 0, top: 0x141416, sleeves: true, pants: 0x101012, shoes: 0x0c0c0d, boots: true, jacket: 0x0e0e10, width: 0.9, height: 1.16 });
-  const cloth = M(0x0d0d0f, { side: THREE.DoubleSide, roughness: 1 });
-  // a deep hood: the face sits back in it, the peak comes forward over the brow
-  const hood = put(p.head, new THREE.SphereGeometry(0.17, 22, 14, Math.PI * 0.62, Math.PI * 1.76, 0, Math.PI * 0.78), cloth, 0, 0.03, -0.01);
+  const p = new Person({ sex: "m", skin: 0, tint: 0xd8d4cc, hair: "", hairColor: 0, top: 0x1a1a1c, sleeves: true, pants: 0x141416, shoes: 0x1a1612, boots: true, jacket: 0x2a2622, width: 0.9, height: 1.14 });
+  // a long coat, dark over a worn brown, and a hood over a white mask
+  const coat = M(0x2a2622, { side: THREE.DoubleSide, roughness: 0.95 });
+  const brown = M(0x5a4a3a, { side: THREE.DoubleSide, roughness: 0.95 });
+  put(p.hips, skirt(0.2, 0.34, 0.9, 0.1, 2.2, 22), coat, 0, -0.4, 0);
+  const lap = put(p.hips, skirt(0.21, 0.35, 0.86, 0.12, 5.4, 22, Math.PI * 0.6), brown, 0, -0.38, 0);
+  lap.rotation.y = Math.PI / 2 + 0.2;
+  put(p.torso, skirt(0.13, 0.27, 0.3, 0.06, 4.1, 20), coat, 0, 0.52, -0.01).scale.z = 0.85;
+  const hood = put(p.head, new THREE.SphereGeometry(0.17, 22, 14, Math.PI * 0.62, Math.PI * 1.76, 0, Math.PI * 0.78), coat, 0, 0.03, -0.01);
   hood.scale.set(1.12, 1.25, 1.3);
-  const peak = put(p.head, new THREE.ConeGeometry(0.08, 0.14, 12, 1, true), cloth, 0, 0.17, 0.06);
-  peak.rotation.x = 0.9;
-  const drape = put(p.torso, skirt(0.12, 0.3, 0.32, 0.06, 4.1, 20), cloth, 0, 0.52, -0.01);
-  drape.scale.z = 0.8;
-  put(p.hips, skirt(0.2, 0.3, 0.86, 0.08, 2.2, 22), cloth, 0, -0.36, 0);
-  const dark = M(0x111010);
-  for (const x of [-1, 1]) put(p.head, new THREE.SphereGeometry(0.013, 10, 8), dark, x * 0.034, 0.012, 0.118).scale.set(1, 0.8, 0.4);
+  const white = M(0xe6e2da, { roughness: 0.45 });
+  put(p.head, new THREE.SphereGeometry(1, 22, 16), white, 0, -0.01, 0.055).scale.set(0.1, 0.135, 0.075);
+  const slit = new THREE.MeshBasicMaterial({ color: 0x050505 });
+  for (const x of [-1, 1]) {
+    const e = put(p.head, new THREE.BoxGeometry(0.04, 0.008, 0.01), slit, x * 0.036, 0.02, 0.125);
+    e.rotation.z = x * -0.25;
+  }
+  for (let i = 0; i < 3; i++) put(p.head, new THREE.BoxGeometry(0.004, 0.05, 0.01), slit, (i - 1) * 0.018, -0.07, 0.115);
   p.customEyes = true;
-  p.pallor(0xc4c0ba, 0.6);
+  p.eyes = new THREE.MeshStandardMaterial();
   return p;
+}
+
+/** The Warden's blade: a long, heavy cleaver, chipped, its grip bound. */
+export function buildWardenBlade() {
+  const g = new THREE.Group();
+  const steel = M(0x5a5c5e, { metalness: 0.85, roughness: 0.4 });
+  const edge = M(0x9a9c9e, { metalness: 0.9, roughness: 0.25 });
+  const wrap = M(0x3a2018, { roughness: 0.9 });
+  put(g, new THREE.CylinderGeometry(0.024, 0.028, 0.3, 10), wrap, 0, -0.02, 0);
+  put(g, new THREE.BoxGeometry(0.14, 0.03, 0.05), steel, 0, 0.14, 0);
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.04, 0);
+  shape.lineTo(-0.05, 0.9);
+  shape.lineTo(0.06, 1.05);
+  shape.lineTo(0.11, 0.95);
+  shape.lineTo(0.1, 0.5);
+  shape.lineTo(0.12, 0.42);
+  shape.lineTo(0.08, 0.36);
+  shape.lineTo(0.05, 0);
+  const blade = put(g, new THREE.ExtrudeGeometry(shape, { depth: 0.014, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.004, bevelSegments: 1 }), steel, 0, 0.15, -0.007);
+  blade.rotation.y = Math.PI / 2;
+  const e = put(g, new THREE.BoxGeometry(0.006, 0.95, 0.008), edge, 0, 0.62, 0.085);
+  e.rotation.x = 0.03;
+  g.rotation.x = Math.PI / 2;
+  g.position.z = 0.04;
+  g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
+  return g;
 }
