@@ -680,3 +680,17 @@ body.photo #weapon, body:has(.screen.show:not(#title)) #weapon { opacity: 0; }
 @keyframes boss-open { from { opacity: 1; } to { opacity: 0.45; } }
 /* narrow windows: the boss's name sits low, clear of the objective */
 @media (max-width: 1000px) { body:not(.touch) #boss { top: auto; bottom: 128px; } }
+
+/* the Unspoken hunts by sound: while it is near, show how loud you are */
+#hush {
+  position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px;
+  font: 600 11px/1 system-ui, sans-serif; letter-spacing: 0.18em; color: #d8dde2;
+  background: rgba(8, 10, 12, 0.55); border: 1px solid rgba(216, 221, 226, 0.18); border-radius: 3px;
+  opacity: 0; transition: opacity 0.4s; pointer-events: none; z-index: 30;
+}
+#hush.show { opacity: 1; }
+#hush i { display: block; width: 140px; height: 5px; background: rgba(255, 255, 255, 0.12); }
+#hush b { display: block; height: 100%; width: 0; background: #cfd6dc; transition: width 0.15s; }
+#hush.danger { border-color: rgba(200, 60, 50, 0.6); }
+#hush.danger b { background: #d0503e; }

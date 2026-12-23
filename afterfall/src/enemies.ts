@@ -416,7 +416,10 @@ export class EnemyManager {
   }
 
   /** Something loud enough that every unaware thing nearby looks up. */
+  /** Anything loud (set by the game: the Unspoken listens too). */
+  onNoise?: (at: THREE.Vector3, r: number) => void;
   noise(at: THREE.Vector3, r: number) {
+    this.onNoise?.(at, r);
     for (const o of this.list) if (o.alive && o.unaware && Math.hypot(o.pos.x - at.x, o.pos.z - at.z) < r) o.suspicion = Math.max(o.suspicion, 0.9);
   }
 

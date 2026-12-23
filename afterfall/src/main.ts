@@ -42,6 +42,7 @@ import { net, randomRoom } from "./net";
 import { LINKS } from "./token";
 import { initMap, mapUpdate } from "./map";
 import { regionAt, regionsUpdate } from "./regions";
+import { threats } from "./threats";
 import { footingAt, type Underfoot } from "./footing";
 import type { Enemy } from "./enemies";
 import { heightAt } from "./world";
@@ -279,6 +280,7 @@ function lockUpdate(dt: number) {
   lockEl.classList.toggle("on", !!lock && lockV.z < 1);
 }
 
+enemies.onNoise = (_at, r) => threats.noise(r);
 enemies.onSlam = (e) => {
   boss.slam(e);
   sfx.from(e.pos, () => sfx.slam());
@@ -792,6 +794,7 @@ function tick(now?: number) {
     player.invuln = Math.max(player.invuln, 0.3);
     enemies.update(dt, t, player, camera);
   } else if (!state.paused || simulate) {
+    if (state.dead && !wasDead) threats.onDeath();
     if (state.dead !== wasDead && player.model instanceof Person) {
       if (state.dead) void player.model.play("die", 1, true);
       else player.model.clear();
@@ -821,6 +824,7 @@ function tick(now?: number) {
       else if (state.mode === "night") nightUpdate(dt);
       if (state.exited) faunaUpdate(dt);
     }
+    threats.update(simulate ? dt : 0, running && simulate);
     enemies.update(simulate ? dt : 0, t, player, camera);
   }
   coopUpdate(dt, camera);
@@ -932,6 +936,7 @@ requestAnimationFrame(() =>
 // debug / testing hook
 (window as unknown as Record<string, unknown>).__afterfall = {
   boss,
+  threats,
   get stage() {
     return state.mode === "night" ? `night:${night.n}:${night.phase}` : story.stage;
   },
