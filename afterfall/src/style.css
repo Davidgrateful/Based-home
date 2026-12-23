@@ -673,3 +673,10 @@ body.photo #weapon, body:has(.screen.show:not(#title)) #weapon { opacity: 0; }
 .cs-w i.low { background: #d94a3a; }
 .cs-w span { position: absolute; right: 5px; bottom: 3px; font: 600 11px var(--ui); color: #e0b04a; }
 .cs-held { align-self: center; color: var(--dim); font-size: 13px; }
+
+/* the Warden's glass (phase III) and the moment it breaks */
+#boss.shielded #boss-fill { background: #7fd8e0; box-shadow: 0 0 10px rgba(127, 216, 224, 0.7); }
+#boss.open #boss-fill { background: #ff5a4a; animation: boss-open 0.5s ease-in-out infinite alternate; }
+@keyframes boss-open { from { opacity: 1; } to { opacity: 0.45; } }
+/* narrow windows: the boss's name sits low, clear of the objective */
+@media (max-width: 1000px) { body:not(.touch) #boss { top: auto; bottom: 128px; } }

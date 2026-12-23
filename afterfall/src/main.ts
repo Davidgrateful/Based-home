@@ -51,6 +51,7 @@ import { safeRooms } from "./saferooms";
 import { haptics, initControls, pollControls, rumble, setOnStart } from "./controls";
 import { initSettings, openSettings, settingsOpen } from "./settings";
 import { stealth } from "./stealth";
+import { boss } from "./boss";
 import { arsenal } from "./weapons";
 import { FarCull } from "./perf";
 import { caseOpen, caseUpdate, crafted, initCase, throwRattle } from "./inventory";
@@ -279,6 +280,7 @@ function lockUpdate(dt: number) {
 }
 
 enemies.onSlam = (e) => {
+  boss.slam(e);
   sfx.from(e.pos, () => sfx.slam());
   player.shake = 0.5;
   fx.sparks(e.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), 30, 10);
@@ -929,6 +931,7 @@ requestAnimationFrame(() =>
 
 // debug / testing hook
 (window as unknown as Record<string, unknown>).__afterfall = {
+  boss,
   get stage() {
     return state.mode === "night" ? `night:${night.n}:${night.phase}` : story.stage;
   },

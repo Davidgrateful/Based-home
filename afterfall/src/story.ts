@@ -2,6 +2,7 @@
 
 import { stealth } from "./stealth";
 import { arsenal } from "./weapons";
+import { boss } from "./boss";
 import { safeRooms } from "./saferooms";
 import * as THREE from "three";
 import { key } from "./cinematic";
@@ -609,6 +610,7 @@ async function spawnBoss() {
   world.setMood("storm", undefined, 0.15); // he brings the weather with him
   const b = enemies.spawn("warden", ARENA.clone());
   story.boss = b;
+  boss.start(b);
   sfx.roar();
   cine.begin(false);
   const look = ARENA.clone().add(new THREE.Vector3(0, 3.5, 0));
@@ -1177,6 +1179,7 @@ export function storyUpdate(dt: number) {
 
   if (story.stage === "boss" && !story.boss && Math.hypot(player.pos.x - ARENA.x, player.pos.z - ARENA.z) < 26) spawnBoss();
   const b = story.boss;
+  boss.update(dt, story.stage === "boss" ? b : null);
   if (b && b.alive) {
     hud.bossFill.style.width = `${Math.max(0, b.hp / b.maxHp) * 100}%`;
     const f = b.hp / b.maxHp;

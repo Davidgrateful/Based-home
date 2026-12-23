@@ -348,6 +348,8 @@ export interface Pylon {
 export class World {
   scene: THREE.Scene;
   colliders: Circle[] = [];
+  /** The standing stones of the Warden's circle (the boss fight breaks some). */
+  arenaStones: { mesh: THREE.Mesh; x: number; z: number; h: number; c: Circle; mat: THREE.Material }[] = [];
   private camFwd = new THREE.Vector3();
   cameraBlockers: THREE.Object3D[] = [];
   shards: Shard[] = [];
@@ -2342,7 +2344,9 @@ export class World {
       st.rotation.z = (i % 2 ? 1 : -1) * 0.06;
       st.castShadow = true;
       this.scene.add(st);
-      this.colliders.push({ x, z, r: 1.1 });
+      const c = { x, z, r: 1.1 };
+      this.colliders.push(c);
+      this.arenaStones.push({ mesh: st, x, z, h, c, mat: stone });
     }
     // The Rift is not a portal. It is damage: a ragged seam in the air, dark
     // inside (a hole, with somebody else's stars in it), a thin cold fringe

@@ -83,6 +83,12 @@ export class Enemy {
   flinch = new THREE.Vector3();
   walk = Math.random() * 10;
   slamCount = 0;
+  /** Damage taken is multiplied by this (a boss's shield, or an opening). */
+  guard = 1;
+  /** While > 0 the body does nothing of its own (a boss kneeling, leaping). */
+  stunT = 0;
+  /** Height above the ground (a boss in the air). */
+  lift = 0;
   summons = 0;
   castCd = 1.5 + Math.random();
   ring?: THREE.Mesh;
@@ -351,6 +357,7 @@ export class EnemyManager {
         n++;
         continue;
       }
+      dmg *= e.guard;
       e.hp -= dmg;
       const k = e.kind === "warden" ? (heavy ? 3 : 1.5) : e.kind === "brute" ? (heavy ? 5 : 2) : heavy ? 13 : 7;
       e.knock.set(dx, 0, dz).normalize().multiplyScalar(k);
@@ -380,6 +387,7 @@ export class EnemyManager {
     e.provoked = true;
     const dx = e.pos.x - from.x;
     const dz = e.pos.z - from.z;
+    dmg *= e.guard;
     e.hp -= dmg;
     const k = e.kind === "warden" ? 1 : e.kind === "brute" ? 2 : o.heavy ? 8 : 4;
     e.knock.set(dx, 0, dz).normalize().multiplyScalar(k);
@@ -630,7 +638,8 @@ export class EnemyManager {
           }
         };
 
-        switch (e.state) {
+        if (e.stunT > 0) e.stunT -= dt;
+        else switch (e.state) {
           case "spawn":
             e.pos.y = Math.min(ground, e.pos.y + dt * 2.6 * e.scale);
             turn(4);
@@ -859,7 +868,7 @@ export class EnemyManager {
             e.pos.z = c.z + (cz / d) * min;
           }
         }
-        if (e.state !== "spawn") e.pos.y = heightAt(e.pos.x, e.pos.z);
+        if (e.state !== "spawn") e.pos.y = heightAt(e.pos.x, e.pos.z) + e.lift;
       }
 
       // animation
@@ -1269,6 +1278,17 @@ export class EnemyManager {
     s.position.copy(from);
     this.scene.add(s);
     this.bolts.push({ mesh: s, vel: to.clone().sub(from).normalize().multiplyScalar(15), life: 3, dmg: 0 });
+  }
+
+  /** A bolt from e toward a point, for a boss's volley. */
+  boltAt(e: Enemy, to: THREE.Vector3, dmg: number) {
+    const from = new THREE.Vector3(e.pos.x, e.pos.y + 2.4, e.pos.z);
+    const s = new THREE.Sprite(this.boltMat);
+    s.scale.setScalar(1.3);
+    s.position.copy(from);
+    this.scene.add(s);
+    this.onCast?.(e, to.clone());
+    this.bolts.push({ mesh: s, vel: to.clone().sub(from).normalize().multiplyScalar(17), life: 3, dmg });
   }
 
   private castBolt(e: Enemy, player: PlayerLike) {
