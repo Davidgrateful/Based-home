@@ -229,12 +229,34 @@ export function pollControls(dt: number, inGame: boolean) {
 }
 
 /** A shake in the hands: the pad's motors, or the phone's buzz. 0..1 strength. */
-export function rumble(strength: number, ms: number) {
+export function rumble(strength: number, ms: number, pattern?: number[]) {
   if (!padSettings.rumble) return;
   const k = Math.max(0, Math.min(1, strength));
   if (device === "pad") {
     const pad = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected);
     const act = (pad as unknown as { vibrationActuator?: { playEffect?: (t: string, o: object) => Promise<unknown> } })?.vibrationActuator;
     act?.playEffect?.("dual-rumble", { duration: ms, strongMagnitude: k, weakMagnitude: Math.min(1, k * 0.6 + 0.2) })?.catch?.(() => {});
+    return;
+  }
+  buzz(pattern ?? Math.round(ms * (0.35 + k * 0.5)));
+}
+
+// A phone's motor only knows on and off, so strength becomes length and rhythm.
+// Short taps for your own blows, a longer double knock when you're hurt.
+const TOUCHSCREEN = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
+let lastBuzz = 0;
+/** The last pattern sent to the phone (for tests). */
+export const haptics = { last: null as number | number[] | null, count: 0, force: false };
+function buzz(p: number | number[]) {
+  if (!TOUCHSCREEN && !haptics.force) return;
+  const now = performance.now();
+  if (now - lastBuzz < 70) return; // a flurry of hits shouldn't turn into one long drone
+  lastBuzz = now;
+  haptics.last = p;
+  haptics.count++;
+  try {
+    navigator.vibrate?.(p);
+  } catch {
+    /* some browsers (iPhone Safari) have no vibration: the game plays the same without it */
   }
 }

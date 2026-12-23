@@ -48,7 +48,7 @@ import { heightAt } from "./world";
 import { Music } from "./music";
 import { PhotoMode } from "./photo";
 import { safeRooms } from "./saferooms";
-import { initControls, pollControls, rumble, setOnStart } from "./controls";
+import { haptics, initControls, pollControls, rumble, setOnStart } from "./controls";
 import { initSettings, openSettings, settingsOpen } from "./settings";
 import { FarCull } from "./perf";
 import { caseOpen, caseUpdate, crafted, initCase, throwRattle } from "./inventory";
@@ -112,7 +112,7 @@ player.onLand = (impact) => {
 player.onHurt = () => {
   sfx.hurt();
   hurtFlash();
-  rumble(0.85, 230);
+  rumble(0.85, 230, [55, 45, 85]);
 };
 const reach = TOUCH ? 0.4 : 0; // thumbs are less precise than a mouse
 // a swing right after a perfect dodge is a counter: it lands like the heavy and hurts more
@@ -162,7 +162,7 @@ enemies.onDodged = () => {
   dodgeCd = 1.2;
   counterT = 1.6;
   sfx.perfectDodge();
-  rumble(0.35, 140);
+  rumble(0.35, 140, [18, 60, 18]);
   document.body.classList.add("focus");
   if (state.slowMo === 1) state.slowMo = 0.35;
   setTimeout(() => {
@@ -281,6 +281,8 @@ enemies.onDeath = (e) => {
   fx.sparks(e.pos.clone().add(new THREE.Vector3(0, 1, 0)), 8, 5);
   fx.splat(e.pos.x, e.pos.z, 1.5 * e.scale, bleed(e));
   if (lock === e) lock = null;
+  // a beat after the blow that did it: the body hitting the ground
+  setTimeout(() => rumble(e.kind === "warden" ? 1 : 0.5, e.kind === "warden" ? 600 : 110, e.kind === "warden" ? [120, 60, 120, 60, 260] : undefined), 90);
   // the last one standing goes down: the moment hangs
   if (e.kind !== "thing" && enemies.aliveCount === 0 && state.slowMo === 1) {
     state.slowMo = 0.3;
@@ -908,6 +910,7 @@ requestAnimationFrame(() =>
   crafted,
   caseTick: caseUpdate,
   throwRattle,
+  haptics,
   safeRooms,
   renderer,
   farCull,
