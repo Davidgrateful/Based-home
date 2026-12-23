@@ -1,6 +1,7 @@
 // Shared game context: renderer, world, actors, HUD helpers and run state.
 // Modes (story.ts, night.ts) and the main loop all import from here.
 
+import { glyph } from "./controls";
 import * as THREE from "three";
 import { Sfx } from "./audio";
 import { Cine } from "./cinematic";
@@ -291,7 +292,7 @@ export function runInteractions(list: Interact[]) {
   hud.prompt.classList.toggle("show", !!near);
   if (near) {
     const label = typeof near.label === "function" ? near.label() : near.label;
-    hud.prompt.innerHTML = `<kbd>E</kbd> ${label}`;
+    hud.prompt.innerHTML = `<kbd data-key="KeyE">${glyph("KeyE")}</kbd> ${label}`;
     if (input.tap("KeyE")) {
       near.run();
       // a beat of acknowledgement: the prompt dips

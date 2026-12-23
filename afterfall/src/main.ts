@@ -48,6 +48,7 @@ import { heightAt } from "./world";
 import { Music } from "./music";
 import { PhotoMode } from "./photo";
 import { safeRooms } from "./saferooms";
+import { initControls, pollControls, rumble, setOnStart } from "./controls";
 import { FarCull } from "./perf";
 import { caseOpen, caseUpdate, crafted, initCase, throwRattle } from "./inventory";
 import { Reactive } from "./reactive";
@@ -102,11 +103,15 @@ player.onDash = () => sfx.dash();
 player.onLand = (impact) => {
   // boots hitting the ground: one heavier step, scaled by the drop
   sfx.land(inPlane() ? "metal" : foot.kind, impact, wetness(), foot.depth);
-  if (impact > 0.5) player.shake = Math.max(player.shake, impact * 0.12);
+  if (impact > 0.5) {
+    player.shake = Math.max(player.shake, impact * 0.12);
+    rumble(Math.min(0.7, impact * 0.4), 90);
+  }
 };
 player.onHurt = () => {
   sfx.hurt();
   hurtFlash();
+  rumble(0.85, 230);
 };
 const reach = TOUCH ? 0.4 : 0; // thumbs are less precise than a mouse
 // a swing right after a perfect dodge is a counter: it lands like the heavy and hurts more
@@ -147,6 +152,7 @@ enemies.onHit = (e, _dmg, heavy) => {
     // the heavier the blow, the longer the world holds on it
     state.hitStop = heavy ? 0.085 + Math.min(0.03, _dmg / 1500) : 0.045;
     player.shake = Math.max(player.shake, heavy ? 0.16 : 0.07); // the axe lands: you feel it
+    rumble(heavy ? 0.6 : 0.3, heavy ? 120 : 60);
   }
 };
 let dodgeCd = 0;
@@ -155,6 +161,7 @@ enemies.onDodged = () => {
   dodgeCd = 1.2;
   counterT = 1.6;
   sfx.perfectDodge();
+  rumble(0.35, 140);
   document.body.classList.add("focus");
   if (state.slowMo === 1) state.slowMo = 0.35;
   setTimeout(() => {
@@ -486,6 +493,16 @@ function resume() {
 }
 initMap();
 initCase();
+initControls(input);
+// Start on a pad: pause and resume (there's no pointer lock to lose)
+setOnStart(() => {
+  if (state.mode === "title" || cine.active) return;
+  if (state.paused && $("pause").classList.contains("show")) resume();
+  else if (!state.paused) {
+    state.paused = true;
+    $("pause").classList.add("show");
+  }
+});
 safeRooms.build(world);
 setMemoryCamera(camera);
 initTouch(() => {
@@ -726,6 +743,7 @@ function tick(now?: number) {
   }
   dt *= state.slowMo;
   const t = timer.getElapsed();
+  pollControls(Math.min(timer.getDelta(), 0.1), state.mode !== "title" && !state.dead);
   const running = !state.paused && !state.dead && state.mode !== "title" && !cine.active;
   // in co-op the world keeps going while you're paused or down
   const simulate = state.mode !== "title" && !cine.active && (running || (net.active && state.mode === "night"));
