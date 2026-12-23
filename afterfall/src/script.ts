@@ -513,6 +513,18 @@ export const WARDEN_LOW: Line[] = [
   ["WARDEN", "They did. Here. In the dark. And nobody talked to me. I counted so I'd hear a voice."],
   ["RHEA", "I flew forty transfers looking for you. I'm so sorry. I'm so sorry."],
 ];
+/** Phase IV: he has stopped fighting; the rift hasn't. She talks him down. */
+export const WARDEN_REACH: Line[] = [
+  ["WARDEN", "Stop. Stop hitting. I can't count when you hit."],
+  ["RHEA", "Then don't count. Noah, listen to me. Just listen."],
+  ["WARDEN", "The ground won't let me. It wants the number. It always wants the number."],
+  ["RHEA", "{name}, get to him. Whatever it throws at you, get to him. He has to hear me up close."],
+  ["RHEA", "Noah. You used to make me read the cereal box out loud. Every word. Even the ingredients."],
+  ["WARDEN", "Riboflavin.", { rate: 0.8 }],
+  ["RHEA", "Riboflavin. You remember."],
+  ["WARDEN", "Ree. It's so loud in here."],
+  ["RHEA", "I know. I'm here now. I'm not leaving the bed."],
+];
 export const WARDEN_DEATH: Line[] = [
   ["WARDEN", "Patient One. Discharged."],
   ["WARDEN", "Ree? It's quiet. Nobody's counting."],

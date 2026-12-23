@@ -12,12 +12,20 @@
 //                      stone breaks, the glass breaks with it, and he's down and
 //                      open for a few seconds. When the last stone goes, so does
 //                      the glass, for good.
+//   IV  REE            (the last sliver)    he stops fighting. Nothing can bring
+//                      him lower; he kneels in the middle while the rift fights
+//                      for him (cyan rings fall where you stand, the cracks
+//                      burst) and Rhea talks him down. Stay alive and get to
+//                      him. Her old line ends it.
+//
+// A fall mid-fight is a checkpoint: the retry starts at the phase you reached.
 //
 // It drives the Warden from outside: enemies.ts only knows guard (damage
 // taken), stunT (do nothing of your own) and lift (height off the ground).
 import * as THREE from "three";
-import { enemies, fx, hud, LOW, player, scene, setObjective, sfx, toast, world } from "./ctx";
+import { enemies, fx, hud, LOW, player, scene, setObjective, sfx, toast, voice, world } from "./ctx";
 import type { Enemy } from "./enemies";
+import * as S from "./script";
 import { ARENA, heightAt } from "./world";
 
 const CRACKS = 6;
@@ -41,6 +49,15 @@ function ringMesh(color: number) {
 
 class Boss {
   phase = 0;
+  /** The furthest phase reached: where a retry starts. Cleared when he falls. */
+  best = 1;
+  /** Set by the story: called when phase IV ends (he's done). */
+  onReached?: () => void;
+  // phase IV
+  private reachT = 0;
+  private talked = false;
+  private strikeCd = 0;
+  private strikes: { ring: THREE.Mesh; at: THREE.Vector3; t: number }[] = [];
   private b: Enemy | null = null;
   private base = { speed: 0, windup: 0 };
   // transitions
@@ -128,6 +145,127 @@ class Boss {
     }
     const st = world.arenaStones;
     this.singing = st.length >= 9 ? [st[1], st[Math.floor(st.length / 2)], st[st.length - 2]] : st.slice(0, 3);
+    // the retry starts where you fell
+    b.floor = b.maxHp * 0.05;
+    if (this.best >= 2) {
+      b.hp = b.maxHp * (this.best === 2 ? 0.64 : this.best === 3 ? 0.31 : 0.05);
+      this.lastHp = b.hp;
+      if (this.best === 4) {
+        // the stones he broke stay broken
+        for (const s of this.singing) this.broken.push({ s, t: 1 });
+        for (const s of this.singing) {
+          const i = world.colliders.indexOf(s.c);
+          if (i >= 0) world.colliders.splice(i, 1);
+          s.mesh.rotation.x = 1.35;
+        }
+        this.toReach(b);
+      } else this.toPhase(this.best as 2 | 3);
+    }
+  }
+
+  /** He fell: the next fight (a new cycle) starts from the beginning. */
+  defeated() {
+    this.best = 1;
+  }
+
+  // ---------------------------------------------------------------- IV
+  private toReach(b: Enemy) {
+    this.phase = 4;
+    this.best = 4;
+    this.reachT = 0;
+    this.talked = false;
+    this.strikeCd = 2.5;
+    this.shieldOn = false;
+    this.openT = 0;
+    this.leapT = -1;
+    this.leapRing.visible = false;
+    hud.bossBar.classList.remove("shielded", "open");
+    hud.bossBar.classList.add("reach");
+    hud.bossName.textContent = "NOAH";
+    // the glass is gone, and the ones he called drop where they stand
+    this.shield.visible = false;
+    this.shieldMat.opacity = this.shellMat.opacity = 0;
+    for (const e of enemies.list) if (e !== b && e.alive) enemies.finish(e);
+    b.guard = 0;
+    b.lift = 0;
+    b.stunT = 999;
+    b.state = "recover";
+    b.timer = 999;
+    if (b.ring) (b.ring.material as THREE.MeshBasicMaterial).opacity = 0;
+    // he walks back into the middle of the circle and goes down
+    b.pos.x += (ARENA.x - b.pos.x) * 0.5;
+    b.pos.z += (ARENA.z - b.pos.z) * 0.5;
+    sfx.from(b.pos, () => sfx.roar());
+    sfx.rumble();
+    player.shake = 0.8;
+    world.setMood("storm", undefined, 0.35);
+    toast("He's stopped fighting. The rift hasn't. Stay alive, and get to him.", 4800);
+    setObjective("IV · REE", "Stay alive. Get to him.");
+    voice.interrupt();
+    void voice.say(S.WARDEN_REACH).then(() => (this.talked = true));
+  }
+
+  private updateReach(dt: number, b: Enemy) {
+    this.reachT += dt;
+    b.stunT = 999;
+    b.guard = 0;
+    // the rift strikes where you stand: a cyan ring, a beat, then it bursts
+    this.strikeCd -= dt;
+    if (this.strikeCd <= 0) {
+      this.strikeCd = Math.max(0.9, 1.8 - this.reachT * 0.02);
+      const a = Math.random() * Math.PI * 2;
+      const off = Math.random() < 0.6 ? Math.random() * 1.2 : 1.5 + Math.random() * 2.5;
+      const at = new THREE.Vector3(player.pos.x + Math.sin(a) * off, 0, player.pos.z + Math.cos(a) * off);
+      at.y = heightAt(at.x, at.z) + 0.07;
+      let s = this.strikes.find((x) => x.t < 0);
+      if (!s) {
+        s = { ring: ringMesh(0x6fe6f2), at: new THREE.Vector3(), t: -1 };
+        this.strikes.push(s);
+      }
+      s.at.copy(at);
+      s.t = 0;
+      s.ring.position.copy(at);
+      s.ring.scale.setScalar(2.3);
+      s.ring.visible = true;
+      sfx.from(at, () => sfx.signal(0.05, 0.6));
+    }
+    const WARN = 1.15;
+    for (const s of this.strikes) {
+      if (s.t < 0) continue;
+      s.t += dt;
+      const m = s.ring.material as THREE.MeshBasicMaterial;
+      m.opacity = Math.min(0.9, 0.2 + (s.t / WARN) * 0.7);
+      s.ring.scale.setScalar(2.3 * (1 - 0.15 * Math.min(1, s.t / WARN)));
+      if (s.t >= WARN) {
+        fx.sparks(s.at.clone().setY(s.at.y + 0.2), 16, 9);
+        sfx.from(s.at, () => sfx.slam());
+        const d = Math.hypot(player.pos.x - s.at.x, player.pos.z - s.at.z);
+        if (d < 2.1 && !player.airborne && player.invuln <= 0) {
+          player.damage(12, s.at);
+          enemies.onHitPlayer?.();
+        }
+        player.shake = Math.max(player.shake, 0.25);
+        s.t = -1;
+        s.ring.visible = false;
+        m.opacity = 0;
+      }
+    }
+    this.fadeCracks(dt, 1);
+    this.pulseCracks(dt);
+    // you reached him, and she's said what she had to (or it's gone on long enough)
+    const d = Math.hypot(player.pos.x - b.pos.x, player.pos.z - b.pos.z);
+    if (d < 3.2) setObjective("IV · REE", "Stay with him.");
+    if ((d < 3.2 && (this.talked || this.reachT > 28)) || this.reachT > 60) {
+      for (const s of this.strikes) {
+        s.t = -1;
+        s.ring.visible = false;
+      }
+      hud.bossBar.classList.remove("reach");
+      this.best = 1;
+      b.stunT = 0;
+      enemies.finish(b);
+      this.onReached?.();
+    }
   }
 
   /** The fight is over (he fell, you fell, or the story moved on). */
@@ -144,13 +282,18 @@ class Boss {
     this.shieldOn = false;
     this.openT = 0;
     this.kneel = 0;
-    hud.bossBar.classList.remove("shielded", "open");
+    for (const s of this.strikes) {
+      s.t = -1;
+      s.ring.visible = false;
+    }
+    hud.bossBar.classList.remove("shielded", "open", "reach");
     for (const s of this.singing) if (!this.broken.some((x) => x.s === s)) s.mesh.material = s.mat;
   }
 
   private toPhase(n: 2 | 3) {
     const b = this.b!;
     this.phase = n;
+    this.best = Math.max(this.best, n);
     this.leapT = -1;
     this.leapRing.visible = false;
     b.lift = 0;
@@ -196,6 +339,12 @@ class Boss {
     const f = b.hp / b.maxHp;
     if (this.phase === 1 && f < 0.66) this.toPhase(2);
     else if (this.phase === 2 && f < 0.33) this.toPhase(3);
+    else if (this.phase === 3 && f <= 0.051 && this.kneel <= 0) this.toReach(b);
+    if (this.phase === 4) {
+      this.updateReach(dt, b);
+      this.updateBroken(dt);
+      return;
+    }
 
     // out of the kneel: the phase's guard takes over
     if (this.kneel > 0) {
@@ -390,13 +539,13 @@ class Boss {
 
   private pulseCracks(dt: number) {
     // every few seconds: some cracks brighten for a second, then burst
-    const PERIOD = this.phase === 3 ? 5.5 : 4.5;
+    const PERIOD = this.phase === 4 ? 6.5 : this.phase === 3 ? 5.5 : 4.5;
     const WARN = 1.1;
     this.pulseT += dt;
     if (this.pulseT >= PERIOD) {
       this.pulseT = 0;
       this.pulseHit = false;
-      const n = this.phase === 3 ? 2 : 3;
+      const n = this.phase >= 3 ? 2 : 3;
       const order = this.cracks.map((_, i) => i).sort(() => Math.random() - 0.5);
       this.cracks.forEach((c, i) => (c.hot = order.indexOf(i) < n));
     }

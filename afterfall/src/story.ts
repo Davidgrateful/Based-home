@@ -606,8 +606,11 @@ async function pylonLit(i: number) {
 
 // ------------------------------------------------------------------ ACT III
 async function spawnBoss() {
-  bossHalf = bossLow = false;
+  // a retry starts at the phase you reached: don't replay what's been said
+  bossHalf = boss.best >= 2;
+  bossLow = boss.best >= 3;
   world.setMood("storm", undefined, 0.15); // he brings the weather with him
+  const resumed = boss.best >= 2;
   const b = enemies.spawn("warden", ARENA.clone());
   story.boss = b;
   boss.start(b);
@@ -621,14 +624,17 @@ async function spawnBoss() {
     3.6,
   );
   cine.end();
-  hud.bossName.textContent = "THE WARDEN · PATIENT ONE";
   hud.bossBar.classList.add("show");
+  // a retry picks up where you fell: his name, the objective and the words so far stand
+  if (resumed) return;
+  hud.bossName.textContent = "THE WARDEN · PATIENT ONE";
   setObjective("IV · PATIENT ONE", "Survive him. Dodge the red ring.");
   await say(S.WARDEN_INTRO);
 }
 
 async function bossDefeated() {
   story.stage = "ending";
+  boss.defeated();
   reward("warden");
   hud.bossBar.classList.remove("show");
   state.slowMo = 0.25;

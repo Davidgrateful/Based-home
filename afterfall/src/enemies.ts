@@ -90,6 +90,8 @@ export class Enemy {
   stunT = 0;
   /** Height above the ground (a boss in the air). */
   lift = 0;
+  /** Hits can't take hp below this (a boss whose last phase isn't a fight). */
+  floor = 0;
   summons = 0;
   castCd = 1.5 + Math.random();
   ring?: THREE.Mesh;
@@ -364,7 +366,7 @@ export class EnemyManager {
         continue;
       }
       dmg *= e.guard;
-      e.hp -= dmg;
+      e.hp = Math.max(e.hp - dmg, e.floor);
       const k = e.kind === "warden" ? (heavy ? 3 : 1.5) : e.kind === "brute" ? (heavy ? 5 : 2) : heavy ? 13 : 7;
       e.knock.set(dx, 0, dz).normalize().multiplyScalar(k);
       // the blow lands from your side: the body snaps away from it, the big ones barely
@@ -394,7 +396,7 @@ export class EnemyManager {
     const dx = e.pos.x - from.x;
     const dz = e.pos.z - from.z;
     dmg *= e.guard;
-    e.hp -= dmg;
+    e.hp = Math.max(e.hp - dmg, e.floor);
     const k = e.kind === "warden" ? 1 : e.kind === "brute" ? 2 : o.heavy ? 8 : 4;
     e.knock.set(dx, 0, dz).normalize().multiplyScalar(k);
     e.flinch.set(dx, 0, dz).normalize().multiplyScalar(e.kind === "warden" ? 0.06 : 0.3);
@@ -506,6 +508,14 @@ export class EnemyManager {
       e.wanderYaw = far ? home + (Math.random() - 0.5) * 0.6 : e.yaw + (Math.random() - 0.5) * 2.6;
     }
     return { want: e.wanderYaw, move: e.patrolT > 1.4 ? e.speed * 0.2 : 0, rate: 1.6 };
+  }
+
+  /** End one from outside (a boss whose last phase was scripted). */
+  finish(e: Enemy) {
+    if (!e.alive) return;
+    e.floor = 0;
+    e.hp = 0;
+    this.kill(e);
   }
 
   private kill(e: Enemy) {
