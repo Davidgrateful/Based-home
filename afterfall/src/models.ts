@@ -6,6 +6,8 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import barkUrl from "ez-tree-assets/bark/oak_color_1k.jpg";
 import { boneMask, Person, peopleOk, type Outfit } from "./people";
+import { dress, dressChanged, roleShape, wardenMarks, type Role } from "./bodies";
+import { buildThingFlesh, mutate } from "./monsters";
 
 export interface Humanoid {
   root: THREE.Group;
@@ -28,6 +30,10 @@ export interface HumanoidOpts {
   eye?: number;
   hair?: number;
   bones?: boolean;
+  /** Which kind of Hollow: the dressing that tells them apart. */
+  role?: Role;
+  /** Set by dress(): the material that flares on an attack tell. */
+  tell?: THREE.MeshStandardMaterial;
 }
 
 // ------------------------------------------------------------------ wardrobe
@@ -502,40 +508,35 @@ function buildPlayerPerson(look: Look): Humanoid {
  *  clothes, grey under the dirt, a carved bone mask over the face. */
 function buildHollowPerson(o: HumanoidOpts): Humanoid {
   const r = Math.random();
-  const sex = o.bones || r < 0.62 ? "m" : "f";
+  const big = o.role === "brute" || o.role === "warden" || (!o.role && o.bones);
+  const sex = big || r < 0.62 ? "m" : "f";
   const grey = new THREE.Color(o.skin).lerp(new THREE.Color(0x9a9a96), 0.45).getHex();
+  const shape = roleShape(o.role);
+  const top = shape.top ?? o.cloth;
   const p = new Person({
     sex,
     skin: 2,
     tint: grey,
-    hair: ["", "long", sex === "m" ? "buzzed" : "buzzedfemale", "simpleparted"][Math.floor(Math.random() * 4)],
+    hair: o.role === "shaman" ? "" : ["", "long", sex === "m" ? "buzzed" : "buzzedfemale", "simpleparted"][Math.floor(Math.random() * 4)],
     hairColor: 0x1a1612,
-    top: o.cloth,
-    sleeves: Math.random() < 0.6,
+    top,
+    sleeves: shape.sleeves ?? Math.random() < 0.6,
     pants: o.pants,
-    shoes: 0x1c1915,
-    boots: Math.random() < 0.5,
-    belt: Math.random() < 0.4 ? 0x2a2018 : undefined,
-    jacket: o.bones ? darker(o.cloth, 0.75) : undefined,
-    width: o.bones ? 1.12 : 0.94 + Math.random() * 0.08,
+    shoes: shape.shoes ?? 0x1c1915,
+    boots: shape.boots ?? Math.random() < 0.5,
+    belt: big || Math.random() < 0.4 ? 0x2a2018 : undefined,
+    jacket: big ? darker(o.cloth, 0.75) : undefined,
+    width: shape.width ?? (big ? 1.12 : 0.94 + Math.random() * 0.08),
   });
   const m = boneMask(o.mask!, o.eye ?? 0xff3a1a);
+  if (o.role === "warden") wardenMarks(m.mask);
   p.head.add(m.mask);
   p.eyes = m.eyes;
   p.customEyes = true;
   p.mats.push(m.bone);
-  if (o.bones) {
-    const bm = mat(0xd8d0bc, { roughness: 0.7 });
-    for (let i = 0; i < 5; i++) {
-      const a = (i - 2) * 0.35;
-      const spike = add(p.head, new THREE.ConeGeometry(0.03, 0.26, 8), bm, Math.sin(a) * 0.12, 0.17, Math.cos(a) * 0.04 - 0.05);
-      spike.rotation.z = -a * 0.6;
-    }
-    for (const x of [-1, 1]) {
-      const pad = add(p.torso, new THREE.SphereGeometry(0.13, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), bm, x * 0.22, 0.52, -0.01);
-      pad.scale.set(1, 0.6, 0.9);
-    }
-  }
+  const tell = dress(p, o.role, top);
+  if (tell) o.tell = tell;
+  if (o.role && o.role !== "warden") mutate(p, o.role);
   return p;
 }
 
@@ -568,6 +569,7 @@ function buildChangedPerson(o: { cloth: number; skin: number; pants: number; hai
     c.rotation.z = i * 0.7;
   }
   for (let i = 0; i < 3; i++) add(p.torso, new THREE.OctahedronGeometry(0.035, 0), crystal, 0.17 + i * 0.03, 0.55 + i * 0.04, -0.02 + i * 0.03).scale.y = 2;
+  dressChanged(p, o.cloth);
   return p;
 }
 
@@ -696,6 +698,11 @@ export function buildStaff() {
  * pivots are the hind legs, the leg pivots the forelegs.
  */
 export function buildThing(): Humanoid {
+  return buildThingFlesh();
+}
+
+/** The old primitive Thing, kept for reference (unused). */
+export function buildThingPrimitive(): Humanoid {
   const hide = mat(0x4a5048, { roughness: 0.7 });
   const belly = mat(0x9a9a88, { roughness: 0.8 });
   const plate = mat(0x1b1d1c, { roughness: 0.45, metalness: 0.2 });
@@ -710,10 +717,15 @@ export function buildThing(): Humanoid {
   const under = add(body, new THREE.CapsuleGeometry(0.2, 0.7, 6, 12), belly, 0, -0.06, 0);
   under.rotation.x = Math.PI / 2;
   // back plates and quills
+  // the back arches up in the middle, plates riding the curve
+  const hump = add(body, new THREE.SphereGeometry(0.24, 16, 10), hide, 0, 0.1, 0.0);
+  hump.scale.set(0.9, 0.62, 1.15);
   for (let i = 0; i < 5; i++) {
-    const p = add(body, new THREE.SphereGeometry(0.2, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), plate, 0, 0.12, 0.42 - i * 0.2);
+    const arch = Math.sin((i / 4) * Math.PI) * 0.16;
+    const p = add(body, new THREE.SphereGeometry(0.2, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), plate, 0, 0.14 + arch, 0.42 - i * 0.2);
     p.scale.set(1, 0.45, 0.9);
-    const q = add(body, new THREE.ConeGeometry(0.025, 0.32, 6), plate, 0, 0.32, 0.38 - i * 0.2);
+    p.rotation.x = (i - 2) * 0.18;
+    const q = add(body, new THREE.ConeGeometry(0.025, 0.32, 6), plate, 0, 0.34 + arch, 0.38 - i * 0.2);
     q.rotation.x = -0.6;
   }
   // neck + head: long, low, a vertical slit that glows
@@ -728,22 +740,35 @@ export function buildThing(): Humanoid {
   jaw.rotation.x = 0.12;
   for (const x of [-1, 0, 1]) add(head, new THREE.SphereGeometry(0.018, 8, 6), eyes, x * 0.05, 0.16 + (x === 0 ? 0.02 : 0), 0.5 - Math.abs(x) * 0.03);
   for (const x of [-1, 1]) add(head, new THREE.SphereGeometry(0.014, 8, 6), eyes, x * 0.08, 0.12, 0.42);
+  // sensory horns: two long, swept back, feeling the air; two short feelers
+  const horn = mat(0xa8a090, { roughness: 0.55 });
+  for (const x of [-1, 1]) {
+    const h = add(head, new THREE.ConeGeometry(0.03, 0.5, 8), horn, x * 0.07, 0.24, 0.36);
+    h.rotation.set(-1.0, 0, -x * 0.35);
+    const f = add(head, new THREE.ConeGeometry(0.012, 0.2, 6), horn, x * 0.05, 0.14, 0.6);
+    f.rotation.set(0.9, 0, -x * 0.5);
+  }
   // throat sac: the light it hunts by
   add(head, new THREE.SphereGeometry(0.06, 10, 8), eyes, 0, -0.06, 0.3).scale.set(1, 0.7, 1.3);
   // legs: thin, long, two segments (pivot at the hip/shoulder)
-  const limb = (x: number, z: number) => {
+  const limb = (x: number, z: number, long = 1) => {
     const pivot = new THREE.Group();
     pivot.position.set(x * 0.2, -0.04, z);
-    const upper = add(pivot, new THREE.CapsuleGeometry(0.045, 0.32, 4, 8), hide, x * 0.08, -0.16, 0);
+    // a long limb reaches forward rather than standing taller
+    const reach = new THREE.Group();
+    reach.rotation.x = long > 1 ? -Math.acos(1 / long) : 0;
+    pivot.add(reach);
+    const upper = add(reach, new THREE.CapsuleGeometry(0.045 * long, 0.32 * long, 4, 8), hide, x * 0.08, -0.16 * long, 0);
     upper.rotation.z = x * 0.5;
-    const lower = add(pivot, new THREE.CapsuleGeometry(0.032, 0.42, 4, 8), plate, x * 0.16, -0.5, 0.04);
+    const lower = add(reach, new THREE.CapsuleGeometry(0.032 * long, 0.42 * long, 4, 8), plate, x * 0.16, -0.5 * long, 0.04);
     lower.rotation.z = -x * 0.12;
-    add(pivot, new THREE.ConeGeometry(0.05, 0.12, 6), plate, x * 0.17, -0.72, 0.06).rotation.x = Math.PI;
+    const claw = add(reach, new THREE.ConeGeometry(0.05, 0.12 * long, 6), plate, x * 0.17, -0.72 * long, 0.06);
+    claw.rotation.x = Math.PI;
     body.add(pivot);
     return pivot;
   };
-  const legL = limb(-1, 0.38);
-  const legR = limb(1, 0.38);
+  const legL = limb(-1, 0.42, 1.35);
+  const legR = limb(1, 0.42, 1.35);
   const armL = limb(-1, -0.38);
   const armR = limb(1, -0.38);
   const weapon = new THREE.Group();

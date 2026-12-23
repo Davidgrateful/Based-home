@@ -1,6 +1,6 @@
 // PATIENT ONE, in three phases.
 //
-//   I   THE COUNT      (full → two thirds)  what he always was: the great axe,
+//   I   THE COUNT      (full → two thirds)  what he always was: the IV-stand staff,
 //                      a slam every third swing behind a red ring.
 //   II  THE GROUND OPENS (→ one third)      he kneels, the circle splits. Cyan
 //                      cracks run out from the middle and flare in turn (watch

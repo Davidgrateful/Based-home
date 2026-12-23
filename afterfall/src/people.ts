@@ -547,6 +547,25 @@ export class Person implements Humanoid {
   private eyeGlow = 0;
   /** Set when something else (a mask) owns `eyes`. */
   customEyes = false;
+  /** A forward hunch through the spine (0 upright), on top of any clip. */
+  stoop = 0;
+  private readyCbs: (() => void)[] = [];
+  /** Drain the colour out of the skin (the Mimic, the Observer): the skin
+   *  texture is kept for its detail, washed toward `color`. */
+  pallor(color: number, k: number, tint = 0xffffff) {
+    this.whenReady(() => {
+      const s = this.skinMat;
+      if (!s) return;
+      s.color.setHex(tint);
+      s.emissive.setHex(color);
+      s.emissiveIntensity = k;
+    });
+  }
+  /** Run once the body exists (now, if it already does). */
+  whenReady(f: () => void) {
+    if (this.ready) f();
+    else this.readyCbs.push(f);
+  }
 
   constructor(o: Outfit) {
     this.root.userData.noCull = true; // parts of one body never vanish separately
@@ -621,6 +640,7 @@ export class Person implements Humanoid {
       if (c) this.actions[k] = this.mixer.clipAction(c);
     }
     this.ready = true;
+    for (const f of this.readyCbs.splice(0)) f();
     this.setBase(this.baseName, this.baseSpeed, 0);
   }
 
@@ -885,6 +905,12 @@ export class Person implements Humanoid {
 
   update(dt: number) {
     this.mixer?.update(dt);
+    if (this.stoop && this.mixer) {
+      const B = this.bones;
+      B.spine_02?.rotateZ(this.stoop * 0.5);
+      B.spine_03?.rotateZ(this.stoop * 0.5);
+      B.neck_01?.rotateZ(-this.stoop * 0.7);
+    }
     const k = Math.min(1, dt * 5);
     this.yawNow += (this.lookYaw - this.yawNow) * k;
     this.pitchNow += (this.lookPitch - this.pitchNow) * k;

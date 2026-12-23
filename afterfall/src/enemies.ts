@@ -9,7 +9,9 @@
 
 import * as THREE from "three";
 import { Person } from "./people";
-import { buildClub, buildGreatAxe, buildHumanoid, buildSpear, buildStaff, buildThing, type Humanoid } from "./models";
+import { buildIVStaff } from "./bodies";
+import { fleshClub } from "./monsters";
+import { buildHumanoid, buildSpear, buildStaff, buildThing, type Humanoid } from "./models";
 import { type Circle, glowTexture, heightAt } from "./world";
 
 export type EnemyKind = "hollow" | "runner" | "brute" | "shaman" | "warden" | "thing";
@@ -93,6 +95,8 @@ export class Enemy {
   castCd = 1.5 + Math.random();
   ring?: THREE.Mesh;
   orb?: THREE.MeshStandardMaterial;
+  /** What flares when it winds up (the Shaman's crystal). */
+  tell?: THREE.MeshStandardMaterial;
   bar: THREE.Group;
   barFill: THREE.Mesh;
   deadFor = 0;
@@ -152,17 +156,22 @@ export class Enemy {
     this.kind = kind;
     const st = STATS[kind];
     const looks: Record<Exclude<EnemyKind, "thing">, Parameters<typeof buildHumanoid>[0]> = {
-      hollow: { cloth: 0x3b2e24, skin: 0x8a6a52, pants: 0x2a221c, mask: 0xe8e0cc, eye: 0xff3a1a },
-      runner: { cloth: 0x6b6f78, skin: 0x9a7a62, pants: 0x3a3c44, mask: 0xf4efe2, eye: 0xffe040 },
-      brute: { cloth: 0x1f1a17, skin: 0x6a4a3a, pants: 0x151210, mask: 0xbfb49c, eye: 0xff3010, bones: true },
-      shaman: { cloth: 0x2a1640, skin: 0x7a6a70, pants: 0x1a1024, mask: 0xd8d0f0, eye: 0x5ee0ff },
-      warden: { cloth: 0x2a0d14, skin: 0x5a4a44, pants: 0x1a1214, mask: 0xd9cfb8, eye: 0xff1030, bones: true },
+      hollow: { cloth: 0x7a8a88, skin: 0x8a6a52, pants: 0x3a3a36, mask: 0xe8e0cc, eye: 0xff3a1a, role: "hollow" },
+      runner: { cloth: 0x6b6f78, skin: 0x9a7a62, pants: 0x3a3c44, mask: 0xf4efe2, eye: 0xffe040, role: "runner" },
+      brute: { cloth: 0x1f1a17, skin: 0x6a4a3a, pants: 0x151210, mask: 0xbfb49c, eye: 0xff3010, bones: true, role: "brute" },
+      shaman: { cloth: 0x2a1640, skin: 0x7a6a70, pants: 0x1a1024, mask: 0xd8d0f0, eye: 0x5ee0ff, role: "shaman" },
+      warden: { cloth: 0x2a0d14, skin: 0x5a4a44, pants: 0x1a1214, mask: 0xd9cfb8, eye: 0xff1030, bones: true, role: "warden" },
     };
-    this.model = kind === "thing" ? buildThing() : buildHumanoid(looks[kind]);
+    const look = kind === "thing" ? null : looks[kind];
+    this.model = look ? buildHumanoid(look) : buildThing();
+    this.tell = look?.tell;
     if (kind === "thing") {
       /* no weapon: it is the weapon */
-    } else if (kind === "warden") this.model.weapon.add(buildGreatAxe());
-    else if (kind === "brute") this.model.weapon.add(buildClub());
+    } else if (kind === "warden") this.model.weapon.add(buildIVStaff());
+    else if (kind === "brute") this.model.weapon.add(fleshClub());
+    else if (kind === "runner") {
+      /* its hands are the weapon now */
+    }
     else if (kind === "shaman") {
       const s = buildStaff();
       this.model.weapon.add(s.group);
@@ -897,11 +906,13 @@ export class EnemyManager {
       m.armL.rotation.x = -sw * 0.8;
       m.eyes.emissiveIntensity = 2;
       if (e.orb) e.orb.emissiveIntensity = 1.5;
+      if (e.tell) e.tell.emissiveIntensity = 0.2;
       if (e.state === "windup") {
         const k = 1 - e.timer / e.windup;
         if (e.kind === "shaman") {
           m.armR.rotation.x = -k * 2.6;
           if (e.orb) e.orb.emissiveIntensity = 1.5 + k * 10;
+          if (e.tell) e.tell.emissiveIntensity = 0.2 + k * 4;
         } else {
           m.armR.rotation.x = -0.6 - k * 1.8;
           m.body.rotation.x = -0.15 * k;
@@ -1331,6 +1342,7 @@ function animatePerson(e: Enemy, m: Person, am: number) {
   const fresh = e.state !== e.animState;
   e.animState = e.state;
   if (e.orb) e.orb.emissiveIntensity = 1.5;
+      if (e.tell) e.tell.emissiveIntensity = 0.2;
   m.eyes.emissiveIntensity = 2;
   switch (e.state) {
     case "spawn":
@@ -1341,6 +1353,7 @@ function animatePerson(e: Enemy, m: Person, am: number) {
       m.eyes.emissiveIntensity = 2 + k * 8;
       if (e.kind === "shaman") {
         if (e.orb) e.orb.emissiveIntensity = 1.5 + k * 10;
+          if (e.tell) e.tell.emissiveIntensity = 0.2 + k * 4;
         if (fresh) void m.play("cast", 0.5 / Math.max(0.2, e.windup));
       } else if (fresh) {
         // the swing lands ~0.62s into the clip: line that up with the strike

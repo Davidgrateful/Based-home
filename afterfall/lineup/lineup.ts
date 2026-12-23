@@ -1,52 +1,102 @@
-// Dev-only cast lineup: open /lineup.html on the dev server to see every
-// character front / side / back. window.show("rhea") etc. Not part of the build.
+// Character turnarounds: every kind, front / three-quarter / side, as the
+// game builds them. Dev tool (open /lineup.html); not part of the build.
 import * as THREE from "three";
-import { Person, peopleReady, updatePeople, track } from "../src/people";
-import * as G from "../src/gear";
-import { buildChanged, buildHumanoid, buildPlayerModel, DEFAULT_LOOK, buildGreatAxe, buildAxe, type Humanoid } from "../src/models";
+import { Enemy, type EnemyKind } from "../src/enemies";
+import { buildChanged, buildPlayerModel, DEFAULT_LOOK, type Humanoid } from "../src/models";
+import { buildObserver, remnantOf } from "../src/bodies";
+import { buildShadowMimic, tickShadows } from "../src/monsters";
+import { Person, peopleReady, updatePeople } from "../src/people";
 
-const W = 1200, H = 700;
-const r = new THREE.WebGLRenderer({ canvas: document.getElementById("c") as HTMLCanvasElement, antialias: true, preserveDrawingBuffer: true });
-r.setSize(W, H); r.setPixelRatio(1);
-r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x2a2d31);
-scene.add(new THREE.HemisphereLight(0xdfe6ee, 0x3a3430, 1.6));
-const key = new THREE.DirectionalLight(0xfff2e0, 2.6); key.position.set(3, 5, 4); scene.add(key);
-const rim = new THREE.DirectionalLight(0x9fc4ff, 1.4); rim.position.set(-4, 3, -4); scene.add(rim);
-const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 48), new THREE.MeshStandardMaterial({ color: 0x3a3c40, roughness: 1 }));
-floor.rotation.x = -Math.PI / 2; scene.add(floor);
-const cam = new THREE.PerspectiveCamera(28, W / H, 0.1, 50);
-cam.position.set(0, 1.05, 7.2); cam.lookAt(0, 0.95, 0);
-
-const S = { shirt: 0xd9d4c6, navy: 0x1f2a3c };
-const cast: Record<string, () => Humanoid> = {
-  player: () => buildPlayerModel(DEFAULT_LOOK),
-  rhea: () => G.kit(new Person(G.RHEA_OUTFIT), G.dressRhea),
-  pilot: () => G.kit(new Person({ sex: "m", skin: 5, hair: "buzzed", hairColor: 0x8c8984, beard: true, top: S.shirt, sleeves: false, pants: S.navy, shoes: 0x111111, belt: 0x111111, width: 1.06 }), G.dressOkafor),
-  dez: () => G.kit(new Person({ sex: "m", skin: 2, hair: "simpleparted", hairColor: 0x16120f, top: S.shirt, pants: S.navy, shoes: 0x111111, belt: 0x111111, width: 0.94, height: 1.02 }), G.dressDez),
-  ines: () => G.kit(buildChanged({ cloth: 0x3d4a52, skin: 0x8d6a52, pants: 0x2b2a28, hair: 0x1b1714, wrap: 0x6a5a48 }), G.dressInes),
-  teo: () => G.kit(buildChanged({ cloth: 0x4a3b2c, skin: 0x6e5444, pants: 0x2a231c, hair: 0x9a958c, wrap: 0x3a3430 }), G.dressTeo),
-  trader: () => G.kit(buildChanged({ cloth: 0x5a4a3a, skin: 0x8a6a52, pants: 0x2a2520, hair: 0x8a857c, wrap: 0x4a3f36, sex: "f" }), G.dressTrader),
-  hollow: () => buildHumanoid({ cloth: 0x3b2e24, skin: 0x8a6a52, pants: 0x2a221c, mask: 0xe8e0cc, eye: 0xff3a1a }),
-  warden: () => { const h = buildHumanoid({ cloth: 0x2a0d14, skin: 0x5a4a44, pants: 0x1a1214, mask: 0xd9cfb8, eye: 0xff1030, bones: true }); h.weapon.add(buildGreatAxe()); return h; },
+const COLS = 2;
+const CW = 900;
+const CH = 380;
+type Cell = { name: string; note: string; make: () => { root: THREE.Object3D; h: number } };
+const enemy = (k: EnemyKind) => () => {
+  const e = new Enemy(k, new THREE.Vector3(), { rise: false });
+  e.model.root.scale.setScalar(e.scale);
+  if (k === "shaman" && e.tell) e.tell.emissiveIntensity = 0.2;
+  return { root: e.model.root, h: (k === "thing" ? 1.3 : 1.9) * e.scale };
 };
+const person = (f: () => Humanoid, h = 1.9) => () => ({ root: f().root, h });
+const CELLS: Cell[] = [
+  { name: "Hollow", note: "early change: growths under the gown · split jaw · bone fingers", make: enemy("hollow") },
+  { name: "Runner", note: "spine and ribs out of the skin · claws for hands · hunched", make: enemy("runner") },
+  { name: "Brute", note: "a mass swallowing the shoulder · the arm grown into a club", make: enemy("brute") },
+  { name: "Shaman", note: "crystal tearing out through the flesh · robes · hood", make: enemy("shaman") },
+  { name: "Thing", note: "one body: ribbed, arched, eyeless · split jaw of needles · blade forelimbs", make: enemy("thing") },
+  { name: "Warden", note: "carved-count mask · layered armour · IV-stand staff", make: enemy("warden") },
+  { name: "Changed", note: "mended clothes · satchel · charm · crystal arm", make: person(() => buildChanged({ cloth: 0x5a6a58, skin: 0x9a7a62, pants: 0x3a3630, hair: 0x2a1a10, sex: "f" })) },
+  { name: "Mimic (new)", note: "a shadow three metres tall · arms past its knees · edges like smoke", make: () => ({ root: buildShadowMimic(), h: 3.0 }) },
+  { name: "Remnant (new)", note: "you, from an earlier cycle, in cyan glass", make: person(() => remnantOf(buildPlayerModel(DEFAULT_LOOK) as Person)) },
+  { name: "Observer (new)", note: "tall · still · hooded · it never comes closer", make: person(() => buildObserver(), 2.2) },
+];
 
-(window as any).show = async (name: string) => {
-  await peopleReady;
-  for (const c of [...scene.children]) if (c.userData.who) scene.remove(c);
-  const angles = [0.35, Math.PI / 2 + 0.1, Math.PI];
-  angles.forEach((a, i) => {
-    const h = cast[name]();
-    if (name === "player") h.weapon.add(buildAxe(false));
-    h.root.position.x = (i - 1) * 1.55;
-    h.root.rotation.y = a;
-    h.root.userData.who = 1;
-    scene.add(h.root);
-    if (h instanceof Person) { track(h); h.setBase("idle", 1, 0); }
+const only = new URLSearchParams(location.search).get("only")?.toLowerCase().split(",");
+if (only) CELLS.splice(0, CELLS.length, ...CELLS.filter((c) => only.some((o) => c.name.toLowerCase().startsWith(o))));
+const rows = Math.ceil(CELLS.length / COLS);
+const canvas = document.getElementById("c") as HTMLCanvasElement;
+const r = new THREE.WebGLRenderer({ canvas, antialias: true });
+r.setPixelRatio(1);
+r.setSize(CW * COLS, CH * rows);
+r.setScissorTest(true);
+r.shadowMap.enabled = true;
+r.outputColorSpace = THREE.SRGBColorSpace;
+r.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.style.cssText = "margin:0;background:#1b1d20;font:14px system-ui;color:#ddd";
+
+const scenes: { s: THREE.Scene; cam: THREE.PerspectiveCamera }[] = [];
+await peopleReady.catch(() => {});
+CELLS.forEach((c, i) => {
+  const s = new THREE.Scene();
+  s.background = new THREE.Color(0x26292d);
+  s.add(new THREE.HemisphereLight(0xdfe6ee, 0x2a2620, 1.4));
+  const key = new THREE.DirectionalLight(0xfff2e2, 2.4);
+  key.position.set(3, 6, 5);
+  key.castShadow = true;
+  s.add(key);
+  const rim = new THREE.DirectionalLight(0x9fc8ff, 1.2);
+  rim.position.set(-4, 3, -5);
+  s.add(rim);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 1 }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  s.add(floor);
+  let h = 1.9;
+  // three of each: front, three-quarter, side
+  [0, -Math.PI / 4, -Math.PI / 2].forEach((yaw, k) => {
+    const m = c.make();
+    h = m.h;
+    m.root.rotation.y = yaw;
+    m.root.position.x = (k - 1) * Math.max(1.1, h * (c.name === "Thing" ? 1.25 : 0.62));
+    m.root.traverse((o) => ((o as THREE.Mesh).castShadow = true));
+    s.add(m.root);
   });
-  for (let i = 0; i < 30; i++) updatePeople(1 / 30);
-  r.render(scene, cam);
-  return true;
-};
-(window as any).ready = true;
+  const cam = new THREE.PerspectiveCamera(30, CW / CH, 0.1, 100);
+  const d = h * 2.15 + 1.6;
+  cam.position.set(0, h * 0.55, d);
+  cam.lookAt(0, h * 0.5, 0);
+  scenes.push({ s, cam });
+  const lab = document.createElement("div");
+  lab.style.cssText = `position:absolute;left:${(i % COLS) * CW + 16}px;top:${Math.floor(i / COLS) * CH + 12}px`;
+  lab.innerHTML = `<b style="font-size:17px;letter-spacing:.06em">${c.name.toUpperCase()}</b><br><span style="opacity:.7">${c.note}</span>`;
+  document.body.appendChild(lab);
+});
+
+let t = 0;
+const clock = new THREE.Clock();
+function frame() {
+  const dt = Math.min(0.05, clock.getDelta());
+  t += dt;
+  updatePeople(dt);
+  tickShadows(t);
+  scenes.forEach(({ s, cam }, i) => {
+    const x = (i % COLS) * CW;
+    const y = (rows - 1 - Math.floor(i / COLS)) * CH;
+    r.setViewport(x, y, CW, CH);
+    r.setScissor(x, y, CW, CH);
+    r.render(s, cam);
+  });
+  if (t > 2.5) (window as unknown as { __done: boolean }).__done = true;
+  requestAnimationFrame(frame);
+}
+frame();
