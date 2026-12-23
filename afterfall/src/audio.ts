@@ -208,6 +208,10 @@ export class Sfx {
       this.droneNodes = undefined;
     }
   }
+  /** A hand over the mouth, a short heavy blow, a body let down. */
+  takedown() { this.noise(0.12, 260, 0.9, 0.5, "lowpass"); this.tone(95, 0.18, 0.28, "sine", 55); this.noise(0.4, 140, 0.7, 0.25, "lowpass", 0.22); }
+  /** It's seen you: a sharp rising breath. */
+  alerted() { this.tone(240, 0.16, 0.12, "sawtooth", 520); this.noise(0.15, 1600, 2, 0.12, "bandpass"); }
   hurt() { this.tone(220, 0.25, 0.35, "sawtooth", 90); this.noise(0.2, 600, 1, 0.5, "lowpass"); }
   pickup() { this.tone(880, 0.12, 0.25, "triangle", 1320); this.tone(1320, 0.18, 0.18, "sine", 1760, 0.07); }
   dash() { this.noise(0.25, 900, 0.5, 0.4, "highpass"); }

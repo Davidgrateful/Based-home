@@ -3,7 +3,7 @@
 // key presses the game already understands, so every system works with a pad
 // without knowing it's there; the sticks drive movement and the camera.
 //
-//   Left stick   move (click to sprint)      Right stick  camera (click: map)
+//   Left stick   move (click to sprint)      Right stick  camera (click: crouch)
 //   A / Cross    jump                        B / Circle   dodge
 //   X / Square   interact                    Y / Triangle medkit
 //   RB, RT       attack                      LB, LT       lock on
@@ -37,7 +37,7 @@ const BUTTON_KEY: Record<number, string> = {
   6: "Tab",
   7: "KeyF",
   8: "KeyI",
-  11: "KeyM",
+  11: "KeyZ",
   12: "KeyM",
   13: "KeyP",
   14: "Digit1",
@@ -47,7 +47,7 @@ const BUTTON_KEY: Record<number, string> = {
 /** What to print for a key in a prompt, for whichever device you're using. */
 export function glyph(code: string): string {
   if (device === "pad") {
-    const g: Record<string, string> = { KeyE: "X", KeyQ: "Y", Space: "A", KeyC: "B", Digit1: "◀", Digit2: "▶", KeyV: "R3", KeyI: "View", KeyM: "▲" };
+    const g: Record<string, string> = { KeyE: "X", KeyQ: "Y", Space: "A", KeyC: "B", Digit1: "◀", Digit2: "▶", KeyV: "R3", KeyI: "View", KeyM: "▲", KeyZ: "R3" };
     if (g[code]) return g[code];
   }
   return code.replace(/^Key|^Digit/, "");

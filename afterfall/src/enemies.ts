@@ -47,6 +47,8 @@ export interface SpawnOpts {
   dmgMul?: number;
   speedMul?: number;
   rise?: boolean;
+  /** Doesn't know you're there: patrols until it sees or hears you. */
+  unaware?: boolean;
 }
 
 const STATS: Record<EnemyKind, { hp: number; speed: number; range: number; dmg: number; scale: number; windup: number }> = {
@@ -100,6 +102,15 @@ export class Enemy {
   /** Stalker (Chapter One's Hollow): circles, hesitates, waits for an opening,
    *  rushes in, then backs off. Afraid of firelight. */
   stalk = false;
+  /** Doesn't know you're there yet (stealth): patrols near home. */
+  unaware = false;
+  /** 0..1: how sure it is something's out there. 1 and it comes. */
+  suspicion = 0;
+  /** Killed quietly from behind. */
+  silent = false;
+  /** Seconds since it last went from unaware to coming for you. */
+  alertT = 99;
+  patrolT = 0;
   courage = 0;
   committed = false;
   pausing = false;
@@ -240,6 +251,10 @@ export class EnemyManager {
   onMurmur?: (e: Enemy) => void;
   /** how much noise you're making (0 still … 1 sprinting through dry needles); set by the game */
   playerNoise = 0;
+  /** How hard you are to see: crouched (0..1) and hidden in brush (0..1); set by the game. */
+  stealth = { crouch: 0, hidden: 0 };
+  /** An unaware one has seen you and is coming (and calls the others near it). */
+  onAlert?: (e: Enemy) => void;
   /** A native has noticed someone (first growl, first sighting line). */
   onNotice?: (e: Enemy) => void;
   onHitPlayer?: () => void;
@@ -262,6 +277,7 @@ export class EnemyManager {
 
   spawn(kind: EnemyKind, at: THREE.Vector3, o: SpawnOpts = {}) {
     const e = new Enemy(kind, at, o);
+    if (o.unaware) e.unaware = true;
     // the difficulty setting: tougher or softer bodies, harder or lighter blows
     e.maxHp = e.hp = e.hp * this.difficulty.hp;
     e.dmg *= this.difficulty.dmg;
@@ -289,7 +305,7 @@ export class EnemyManager {
 
   /** Living Hollow. Natives are wildlife, not a wave: they don't count. */
   get aliveCount() {
-    return this.list.filter((e) => e.alive && e.kind !== "thing").length;
+    return this.list.filter((e) => e.alive && e.kind !== "thing" && !e.unaware).length;
   }
 
   /** Quietly drop an enemy (wildlife that wandered out of range). */
@@ -322,6 +338,7 @@ export class EnemyManager {
       if (Math.abs(da) > arc && dist > 1.0) continue;
       e.flash = 0.15;
       e.provoked = true;
+      if (e.unaware) this.alert(e);
       if (e.stalk && apply) {
         // hurt, it backs off: it wants you, but it doesn't want this
         if (!e.classic) e.mind = "stalk";
@@ -351,6 +368,91 @@ export class EnemyManager {
       n++;
     }
     return n;
+  }
+
+  /** It knows. It comes, and anything near it that's also unaware comes too. */
+  alert(e: Enemy, spread = true) {
+    if (!e.unaware) return;
+    e.unaware = false;
+    e.suspicion = 1;
+    e.noticed = true;
+    e.alertT = 0;
+    this.onAlert?.(e);
+    if (!spread) return;
+    for (const o of this.list) if (o !== e && o.alive && o.unaware && Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < 14) this.alert(o, false);
+  }
+
+  /** Something unaware, close behind you can be taken quietly: the nearest one, or null. */
+  takedownTarget(p: THREE.Vector3) {
+    let best: Enemy | null = null;
+    let bd = 1.9;
+    for (const e of this.list) {
+      if (!e.alive || e.state !== "chase" || !e.model.root.visible || e.kind === "warden" || e.kind === "brute") continue;
+      // unaware, or a stalker that isn't looking your way
+      if (!e.unaware) continue;
+      const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z);
+      if (d > bd) continue;
+      // from behind: you're outside the front half of where it faces
+      let a = Math.atan2(p.x - e.pos.x, p.z - e.pos.z) - e.yaw;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      if (Math.abs(a) < 1.75) continue;
+      bd = d;
+      best = e;
+    }
+    return best;
+  }
+
+  /** The quiet kill. Nobody else hears it unless they're right there and looking. */
+  takedown(e: Enemy) {
+    e.silent = true;
+    e.unaware = false;
+    e.hp = 0;
+    this.kill(e);
+    for (const o of this.list) {
+      if (!o.alive || !o.unaware) continue;
+      const d = Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z);
+      let a = Math.atan2(e.pos.x - o.pos.x, e.pos.z - o.pos.z) - o.yaw;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      if (d < 9 && Math.abs(a) < 1) o.suspicion = Math.max(o.suspicion, d < 5 ? 1 : 0.6);
+    }
+  }
+
+  /**
+   * Unaware: walking a slow loop near where it was put. It sees in front of it,
+   * hears behind it, and doubt builds before it's sure: past half it stops and
+   * turns to look, at full it comes for you and calls the others.
+   */
+  private patrol(e: Enemy, dt: number, player: PlayerLike, dist: number) {
+    const toYou = Math.atan2(player.pos.x - e.pos.x, player.pos.z - e.pos.z);
+    let a = toYou - e.yaw;
+    a = Math.atan2(Math.sin(a), Math.cos(a));
+    const cone = Math.abs(a) < 1.05 ? 1 : Math.abs(a) < 1.75 ? 0.35 : 0;
+    const { crouch, hidden } = this.stealth;
+    const sightR = 24 * (1 - 0.5 * crouch) * (1 - 0.75 * hidden);
+    const seen = cone * Math.max(0, 1 - dist / sightR);
+    const hearR = 3 + this.playerNoise * 20;
+    const heard = Math.max(0, 1 - dist / hearR) * Math.min(1, this.playerNoise * 1.6);
+    let rate = seen * seen * 2.2 + heard * 1.3;
+    if (dist < 1.6 && cone > 0.5) rate = 99; // right in front of it
+    if (rate > 0.02) e.suspicion = Math.min(1, e.suspicion + rate * dt);
+    else e.suspicion = Math.max(0, e.suspicion - dt * 0.12);
+    if (e.suspicion >= 1) {
+      this.alert(e);
+      return { want: toYou, move: 0, rate: 8 };
+    }
+    if (e.suspicion > 0.5) {
+      // something's there: it stops and stares, then takes a few steps that way
+      return { want: toYou, move: e.suspicion > 0.75 ? e.speed * 0.18 : 0, rate: 3 };
+    }
+    // the loop: wander a little way from home, pausing
+    e.patrolT -= dt;
+    if (e.patrolT <= 0) {
+      e.patrolT = 3 + Math.random() * 4;
+      const far = Math.hypot(e.home.x - e.pos.x, e.home.z - e.pos.z) > 7;
+      const home = Math.atan2(e.home.x - e.pos.x, e.home.z - e.pos.z);
+      e.wanderYaw = far ? home + (Math.random() - 0.5) * 0.6 : e.yaw + (Math.random() - 0.5) * 2.6;
+    }
+    return { want: e.wanderYaw, move: e.patrolT > 1.4 ? e.speed * 0.2 : 0, rate: 1.6 };
   }
 
   private kill(e: Enemy) {
@@ -499,6 +601,13 @@ export class EnemyManager {
             if (e.timer <= 0 && e.pos.y >= ground - 0.01) e.state = "chase";
             break;
           case "chase":
+            if (e.unaware && !lured) {
+              const r = this.patrol(e, dt, player, best);
+              want = r.want;
+              turn(r.rate);
+              move = r.move;
+              break;
+            }
             if (e.kind === "thing") {
               // its own ecosystem: keep out of firelight, range near home,
               // and only hunt what comes close or hurts it
@@ -509,7 +618,9 @@ export class EnemyManager {
                 move = e.speed * 0.8;
                 break;
               }
-              if (!e.provoked && best > 13) {
+              // crouched in the brush you can get much closer before it cares
+              const notice = 13 * (1 - 0.45 * this.stealth.crouch) * (1 - 0.6 * this.stealth.hidden);
+              if (!e.provoked && best > notice) {
                 e.wanderT -= dt;
                 if (e.wanderT <= 0) {
                   e.wanderT = 2 + Math.random() * 3;
@@ -1194,7 +1305,8 @@ function animatePerson(e: Enemy, m: Person, am: number) {
       break;
     default: {
       const run = e.kind === "runner" || e.kind === "brute" ? 1.35 : 1;
-      m.move(am * run, true);
+      // unaware: an ordinary shamble, arms down, not the fighting stance
+      m.move(am * run, !e.unaware);
     }
   }
 }

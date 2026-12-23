@@ -501,7 +501,7 @@ const CLIP: Record<string, string> = {
 export type Pose = keyof typeof CLIP;
 
 /** The clips the player's blended locomotion owns. */
-const LOCO: Pose[] = ["idle", "ready", "walk", "jog", "sprint", "jump"];
+const LOCO: Pose[] = ["idle", "ready", "walk", "jog", "sprint", "jump", "crouch"];
 /** Ground speed (m/s) at which each moving clip looks right at 1x. */
 const GAIT = { walk: 1.6, jog: 4.2, sprint: 7.6 } as const;
 /** Spine up: what an upper-body layer animates. */
@@ -719,7 +719,7 @@ export class Person implements Humanoid {
   private upper: Partial<Record<Pose, THREE.AnimationAction>> = {};
 
   /** Drive the base from ground speed (m/s). Call every frame. */
-  locomote(dt: number, speed: number, o: { combat?: boolean; airborne?: boolean } = {}) {
+  locomote(dt: number, speed: number, o: { combat?: boolean; airborne?: boolean; crouch?: number } = {}) {
     if (!this.ready) return;
     if (!this.loco) {
       this.loco = true;
@@ -753,6 +753,14 @@ export class Person implements Humanoid {
             break;
           }
         }
+    }
+    // crouched: the low pose under everything, with a slow walk through it when moving
+    const ck = o.airborne ? 0 : (o.crouch ?? 0);
+    if (ck > 0.001) {
+      const moving = speed > 0.12;
+      for (const k of Object.keys(target) as Pose[]) target[k] = (target[k] ?? 0) * (1 - ck);
+      target.crouch = ck * (moving ? 0.62 : 1);
+      if (moving) target.walk = (target.walk ?? 0) + ck * 0.38;
     }
     // one shared phase for the moving clips: each plays at the speed that
     // matches the ground, the cycle rate is their weighted average

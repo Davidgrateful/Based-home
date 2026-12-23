@@ -165,6 +165,10 @@ export class Player {
   onSkid?: (k: number) => void;
   /** speed multiplier from what's underfoot: water, brush (set from outside each frame) */
   groundMul = 1;
+  /** Crouched: slow, quiet, low (Z, R3 or the touch button toggles it). */
+  crouched = false;
+  /** 0..1 eased crouch, for the camera and pose. */
+  crouchK = 0;
   /** yaw toward a locked-on target (set from outside), or null */
   lockYaw: number | null = null;
   /** a point the camera should keep in frame with you (the locked target), or null */
@@ -281,7 +285,11 @@ export class Player {
     this.vaultT = Math.max(0, this.vaultT - dt);
     this.slopeMul += ((grade > 0 ? 1 - Math.min(0.35, grade * 0.9) : 1 + Math.min(0.08, -grade * 0.3)) - this.slopeMul) * Math.min(1, dt * 6);
     this.skidCd = Math.max(0, this.skidCd - dt);
-    const sprint = moving && (input.down("ShiftLeft") || input.down("ShiftRight") || stick > 0.93) && this.stamina > 1 && !this.firstPerson;
+    // crouch: a toggle; sprinting, jumping or rolling stands you up
+    if (input.tap("KeyZ") && !this.firstPerson && !this.airborne) this.crouched = !this.crouched;
+    if (this.crouched && (this.airborne || this.dashT > 0 || ((input.down("ShiftLeft") || input.down("ShiftRight")) && moving))) this.crouched = false;
+    this.crouchK += ((this.crouched ? 1 : 0) - this.crouchK) * Math.min(1, dt * 7);
+    const sprint = moving && !this.crouched && (input.down("ShiftLeft") || input.down("ShiftRight") || stick > 0.93) && this.stamina > 1 && !this.firstPerson;
     // a held sprint that runs dry drops to a jog, and has to breathe before it sprints again
     if (this.stamina <= 1) this.winded = 1.2;
     this.winded = Math.max(0, this.winded - dt);
@@ -290,6 +298,7 @@ export class Player {
     let top = this.firstPerson ? 2.4 : canSprint ? 8.6 : 5.2;
     if (stick > 0 && !canSprint) top *= Math.max(0.3, Math.min(1, stick * 1.2));
     if (this.attackT > 0) top *= 0.45;
+    if (this.crouched) top = Math.min(top, 2.3);
     // water, brush and slope (set each frame from what's underfoot)
     top *= this.groundMul * this.slopeMul;
 
@@ -455,7 +464,7 @@ export class Player {
     const sw = Math.sin(this.walk) * Math.min(1, stride / 4) * 0.8;
     if (m instanceof Person) {
       // real clips, blended by speed; the lean and the landing are added on top
-      m.locomote(dt, this.airborne || this.frozen ? 0 : stride, { combat: this.hasAxe, airborne: this.airborne && this.pos.y - ground > 0.25 });
+      m.locomote(dt, this.airborne || this.frozen ? 0 : stride, { combat: this.hasAxe, airborne: this.airborne && this.pos.y - ground > 0.25, crouch: this.crouchK });
       m.body.rotation.set(this.firstPerson ? 0 : this.bodyPitch, 0, this.firstPerson ? 0 : this.lean);
       // on a slope the downhill foot reaches further: settle the hips a little
       m.body.position.y = 0.95 - this.landDip * 0.09 - Math.min(0.07, Math.abs(this.grade) * 0.09);
@@ -502,7 +511,7 @@ export class Player {
     const reach = Math.min(1, this.camDist / 5.2);
     // the pivot follows the head with a little lag; vertically more, so a jump
     // or a step doesn't yank the frame
-    const headAt = new THREE.Vector3(this.pos.x, this.pos.y + 1.7 + reach * 0.5, this.pos.z);
+    const headAt = new THREE.Vector3(this.pos.x, this.pos.y + 1.7 + reach * 0.5 - this.crouchK * 0.55, this.pos.z);
     if (!this.pivotInit || this.firstPerson || headAt.distanceToSquared(this.pivot) > 25) {
       this.pivot.copy(headAt);
       this.pivotInit = true;

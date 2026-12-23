@@ -20,6 +20,7 @@ export const ACTIONS: [code: string, label: string][] = [
   ["ShiftLeft", "Sprint"],
   ["Space", "Jump"],
   ["KeyC", "Dodge"],
+  ["KeyZ", "Crouch"],
   ["KeyF", "Attack"],
   ["KeyE", "Interact"],
   ["KeyQ", "Medkit"],

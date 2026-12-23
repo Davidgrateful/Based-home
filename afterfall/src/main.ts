@@ -50,6 +50,7 @@ import { PhotoMode } from "./photo";
 import { safeRooms } from "./saferooms";
 import { haptics, initControls, pollControls, rumble, setOnStart } from "./controls";
 import { initSettings, openSettings, settingsOpen } from "./settings";
+import { stealth } from "./stealth";
 import { FarCull } from "./perf";
 import { caseOpen, caseUpdate, crafted, initCase, throwRattle } from "./inventory";
 import { Reactive } from "./reactive";
@@ -276,8 +277,11 @@ enemies.onSlam = (e) => {
 enemies.onSummon = () => {
   if (state.mode === "story") storyOnSummon();
 };
+enemies.onAlert = (e) => {
+  sfx.from(e.pos, () => sfx.alerted());
+};
 enemies.onDeath = (e) => {
-  sfx.from(e.pos, () => sfx.kill());
+  if (!e.silent) sfx.from(e.pos, () => sfx.kill());
   fx.sparks(e.pos.clone().add(new THREE.Vector3(0, 1, 0)), 8, 5);
   fx.splat(e.pos.x, e.pos.z, 1.5 * e.scale, bleed(e));
   if (lock === e) lock = null;
@@ -708,7 +712,11 @@ function bodyFeel(dt: number) {
   // how loud you are, for anything listening in the trees
   const LOUD: Record<string, number> = { needles: 1, rock: 0.9, wood: 0.95, metal: 1, water: 0.85, shallow: 0.8, dirt: 0.6, grass: 0.5, ash: 0.35 };
   const noise = player.airborne ? 0 : Math.min(1, (player.spd / 8.6) ** 1.5 * (LOUD[foot.kind] ?? 0.6) + thick * 0.25 * Math.min(1, player.spd / 3));
-  enemies.playerNoise += (noise - enemies.playerNoise) * Math.min(1, dt * 3);
+  const quiet = 1 - player.crouchK * 0.55;
+  enemies.playerNoise += (noise * quiet - enemies.playerNoise) * Math.min(1, dt * 3);
+  // how hard you are to see: crouched, and how deep in leaves (tall grass helps a little)
+  enemies.stealth.crouch = player.crouchK;
+  enemies.stealth.hidden = out ? Math.min(1, b.leafy * 1.6 * (0.45 + player.crouchK * 0.55) + (foot.kind === "grass" ? 0.25 * player.crouchK : 0)) : 0;
   const moving = player.spd > 0.6;
   brushCd -= dt;
   snapCd -= dt;
@@ -776,10 +784,12 @@ function tick(now?: number) {
       else player.model.clear();
     }
     wasDead = state.dead;
-    player.danger = enemies.list.some((e) => e.alive && e.kind !== "thing" && e.model.root.visible && e.pos.distanceTo(player.pos) < 14);
+    player.danger = enemies.list.some((e) => e.alive && e.kind !== "thing" && !e.unaware && e.model.root.visible && e.pos.distanceTo(player.pos) < 14);
     if (!state.dead && !state.paused) {
       bodyFeel(dt);
       lockUpdate(dt);
+      // a swing at an unaware back is a takedown, not a fight
+      if (input.attack && running && stealth.takedown()) input.attack = false;
       player.update(dt, input, bounds, camera);
     }
     else if (state.dead) camera.position.y += (player.pos.y + 0.6 - camera.position.y) * dt;
@@ -834,6 +844,8 @@ function tick(now?: number) {
       if (d < 10 && (e.state !== "chase" || !e.stalk || e.committed)) fight = Math.max(fight, d < 5 ? 1 : 0.75);
     }
     safeRooms.update();
+    stealth.stage = state.mode === "story" ? story.stage : "";
+    if (running) stealth.update(dt);
     music.safe = safeRooms.safe;
     music.update(dt, tension, fight, cine.active || !state.exited);
     if (running) caseUpdate(dt);
@@ -911,6 +923,7 @@ requestAnimationFrame(() =>
   caseTick: caseUpdate,
   throwRattle,
   haptics,
+  stealth,
   safeRooms,
   renderer,
   farCull,

@@ -10,6 +10,7 @@
 // Co-op: the room's host runs this director (timers, spawns, campfire) and
 // streams it; everyone else mirrors it. Loot is per player.
 
+import { stealth } from "./stealth";
 import * as THREE from "three";
 import { evidenceInteracts } from "./history";
 import {
@@ -563,7 +564,7 @@ export function nightUpdate(dt: number) {
   }
 
   if (!state.dead) {
-    runInteractions([...interacts(), ...evidenceInteracts()]);
+    runInteractions([...stealth.interacts(), ...interacts(), ...evidenceInteracts()]);
     pickupShards();
   }
 

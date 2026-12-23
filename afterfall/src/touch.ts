@@ -11,6 +11,8 @@ const R = 56; // stick radius in px
 const svg = (d: string) =>
   `<svg viewBox="0 0 24 24" width="46%" height="46%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICONS: Record<string, string> = {
+  // a low figure
+  crouch: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="13" cy="6" r="2"/><path d="M12 9l-3 4 4 2-1 5M9 13l-3 2M13 15l4 1"/></svg>',
   lock: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
   // a hatchet
   attack: svg('<path d="M5 19 15 9"/><path d="M13 5c3-1 6 0 7 2-2 0-3 1-4 3l-3-3c0-1 0-1.5 0-2Z"/>'),
@@ -61,6 +63,7 @@ export function initTouch(onPause: () => void) {
   const heal = mk("heal", "Heal");
   const talk = mk("talk", "Talk");
   mk("lock", "Lock on");
+  const crouch = mk("crouch", "Crouch");
   const pause = el("button", { id: "t-pause", "aria-label": "Pause" }, "Pause");
   root.append(stickZone, lookZone, stick, btns, pause);
   document.body.appendChild(root);
@@ -154,6 +157,10 @@ export function initTouch(onPause: () => void) {
       case "heal":
         input.pressed.add("KeyQ");
         break;
+      case "crouch":
+        input.pressed.add("KeyZ");
+        buzz(8);
+        break;
       case "lock":
         input.pressed.add("Tab");
         buzz(8);
@@ -195,6 +202,7 @@ export function initTouch(onPause: () => void) {
     use.classList.toggle("ready", $("prompt").classList.contains("show"));
     // the medkit button only when there's something to heal and something to heal with
     heal.classList.toggle("idle", !(player.hp < player.maxHp && player.medkits > 0));
+    crouch.classList.toggle("on", player.crouched);
     talk.hidden = !net.active || voiceChat.mode === "off";
     talk.classList.toggle("live", voiceChat.transmitting);
   };

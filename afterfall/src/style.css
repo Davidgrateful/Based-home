@@ -636,3 +636,18 @@ body.pad #case .cs-slot:focus { border-color: #c9b98f; box-shadow: 0 0 0 1px #c9
 body:has(#settings.show) #title .col, body:has(#settings.show) #title .foot { visibility: hidden; }
 #settings .col { overflow: hidden; }
 #settings .st-body { max-height: min(58vh, 520px); overflow-y: auto; padding-right: 6px; }
+
+#t-btns [data-act="crouch"] { right: 168px; bottom: 126px; width: 46px; height: 46px; }
+#t-btns [data-act="crouch"].on { border-color: var(--accent); background: rgba(217, 100, 58, 0.25); }
+
+/* stealth: doubt over a head, filling; red when it's coming */
+.sus { position: fixed; left: 0; top: 0; width: 26px; height: 26px; z-index: 30; pointer-events: none; }
+.sus svg { width: 100%; height: 100%; overflow: visible; }
+.sus .sus-bg { fill: rgba(10, 11, 13, 0.55); stroke: rgba(232, 226, 214, 0.25); stroke-width: 2; }
+.sus .sus-fill { fill: none; stroke: #e0b04a; stroke-width: 2.6; stroke-dasharray: 100; transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset 0.12s linear; }
+.sus text { fill: #e0b04a; font: 700 13px var(--ui); text-anchor: middle; }
+.sus.alert .sus-fill { stroke: #d94a3a; }
+.sus.alert text { fill: #d94a3a; }
+.sus.alert svg { animation: sus-pop 0.35s ease-out; }
+@keyframes sus-pop { 0% { transform: scale(1.6); } }
+body.photo .sus { display: none; }
