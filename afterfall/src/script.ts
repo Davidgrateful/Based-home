@@ -774,6 +774,51 @@ export const FRESH_MARK: Line[][] = [
   [["YOU", "Two of them now. Who's cutting them? I never see a knife."], ["RHEA", "Maybe you don't want to."]],
   [["YOU", "I stopped asking who makes them. I just count."]],
 ];
+// ---------------------------------------------------------------- side stories
+const DZ = { name: "Dez" };
+export const SQ_TEO_ASK: Line[] = [
+  ["TEO", "You read the wall. Good. Then read me something."],
+  ["TEO", "I can't remember what I was called before the number. All these years of fires, and that's the one thing that went."],
+  ["TEO", "The first of us nailed our bands to a post at the old camp. Mine was the one the sun never got to. Bring it here."],
+];
+export const SQ_TEO_FOUND: Line[] = [
+  ["YOU", "Zero zero three four. Still readable. And under it, scratched in with something sharp: T-E-O-D."],
+];
+export const SQ_TEO_BACK: Line[] = [
+  ["TEO", "Thirty-four."],
+  ["YOU", "There's more. Scratched in underneath. T, E, O, D."],
+  ["TEO", "Teodor. My mother called me Teodor when she was angry and Teo when she wasn't."],
+  ["TEO", "Hm. I'd decided I'd made the Teo up."],
+  ["TEO", "Keep the shards. I've no use for them. I've got a name."],
+];
+export const SQ_INES_ASK: Line[] = [
+  ["INES", "See the lamps by the gate? Every one came out of an emergency kit off a plane like yours."],
+  ["INES", "There's one more kit in your wreck. I've seen the red of it through the hull. I can't go back in there. You can."],
+];
+export const SQ_INES_FOUND: Line[] = [
+  ["YOU", "An emergency kit. Two lamps, flares, and a card in the lid: Inspected. R. Vance."],
+  ["RHEA", "I checked every kit on that plane myself. Twice. Bring her the lamps, {name}."],
+];
+export const SQ_INES_BACK: Line[] = [
+  ["INES", "Two more lamps. That's one for every year since Teo stopped counting."],
+  ["INES", "Your radio woman packed this? Tell her the lamps work. Tell her somebody's using them."],
+  ["RHEA", "I heard. ...Thank you, Ines."],
+];
+export const SQ_DEZ_ASK: Line[] = [
+  ["TRADER", "Nine years I've had a radio woman in my head, and never once got a word back to her.", DZ],
+  ["TRADER", "There's a relay box at the foot of the mast. Okafor rigged it on the first run. Wire it back up and I'll do the rest.", DZ],
+];
+export const SQ_DEZ_FOUND: Line[] = [
+  ["YOU", "The relay's wired. The light's green."],
+  ["RHEA", "{name}? Something just opened up on the band. A second channel. Who's on it?"],
+];
+export const SQ_DEZ_BACK: Line[] = [
+  ["TRADER", "Vance. It's Reyes. Can you hear me properly?", DZ],
+  ["RHEA", "Dez. I can hear you. I can actually hear you."],
+  ["TRADER", "I wanted to say it wasn't your fault. The windscreen. Any of it. You flew them because you were looking for him.", DZ],
+  ["RHEA", "...I know. I'm trying to know it."],
+  ["TRADER", "Try harder. That's from Okafor too. He'd have said it shorter.", DZ],
+];
 export const MEM_BANDS: Line[] = [["YOU", "Wristbands on the stones by the fire. Mine. More of them every time."]];
 // Escalation around the fire, one beat per night, slowly.
 export const MEM_SHAPE: Line[] = [["YOU", "Someone at the edge of the light again."], ["RHEA", "Same one?"], ["YOU", "I think it's always the same one."]];

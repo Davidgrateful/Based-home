@@ -47,6 +47,7 @@ import { CHOIR_CASE, CHOIR_PIT, inBasin, inChoir, WALL_POS } from "./farlands";
 import { choose } from "./choice";
 import { evidenceInteracts, setDesignation } from "./history";
 import { fileInteracts } from "./files";
+import { bindStage, sideInteracts } from "./sidequests";
 import { survival } from "./survival";
 import { restock, reward } from "./economy";
 import { tradingPost } from "./trade";
@@ -81,6 +82,7 @@ let breatherDue = false;
 // Chapter One set dressing lives in the world for every mode (the tracks are
 // still there on the hundredth night).
 export const signs = new Signs(world.scene, world.ambulance);
+bindStage(() => story.stage);
 survival.build(signs);
 tradingPost.build(world);
 buildDiscoveries();
@@ -1130,7 +1132,7 @@ export function storyUpdate(dt: number) {
   const echo = echoInteract();
   const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
   const quiet = [...stealth.interacts(), ...arsenal.interacts()];
-  const finds = [...evidenceInteracts(), ...fileInteracts()];
+  const finds = [...evidenceInteracts(), ...fileInteracts(), ...sideInteracts(world.scene)];
   runInteractions(echo ? [...quiet, ...interacts, ...sv, ...finds, echo] : [...quiet, ...interacts, ...sv, ...finds]);
   survival.update(dt, story.stage);
   if (story.stage === "night1") remembers.update(dt);

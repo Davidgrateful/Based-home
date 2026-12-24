@@ -44,6 +44,7 @@ import { initMap, mapUpdate } from "./map";
 import { regionAt, regionsUpdate } from "./regions";
 import { threats } from "./threats";
 import { FILES, renderFilesCount } from "./files";
+import { _quests as sideQuests } from "./sidequests";
 import { footingAt, type Underfoot } from "./footing";
 import type { Enemy } from "./enemies";
 import { heightAt } from "./world";
@@ -940,6 +941,7 @@ requestAnimationFrame(() =>
   boss,
   threats,
   files: FILES,
+  side: sideQuests,
   signsFresh: () => signs.freshCount,
   get stage() {
     return state.mode === "night" ? `night:${night.n}:${night.phase}` : story.stage;
