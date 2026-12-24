@@ -35,7 +35,8 @@ import {
   renderer,
 } from "./ctx";
 import { echoProgress } from "./echo";
-import { night, nightDebug, nightOnDeath, nightTarget, nightUpdate, renderShop, startLongNight } from "./night";
+import { codeOf, night, nightDebug, nightOnDeath, nightTarget, nightUpdate, renderShop, run, seedOf, startLongNight } from "./night";
+import { _omen } from "./omens";
 import { persist, playerName, resetSave, save } from "./save";
 import { CHAPTER_NAMES, resumeStory, story, storyOnDeath, storyOnSummon, storySkip, storyTarget, storyUpdate, startStory, signs } from "./story";
 import { net, randomRoom } from "./net";
@@ -965,6 +966,7 @@ requestAnimationFrame(() =>
   threats,
   files: FILES,
   side: sideQuests,
+  lnight: { run, omen: _omen, codeOf, seedOf },
   signsFresh: () => signs.freshCount,
   get stage() {
     return state.mode === "night" ? `night:${night.n}:${night.phase}` : story.stage;

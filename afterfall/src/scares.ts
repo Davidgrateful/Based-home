@@ -87,7 +87,7 @@ function captionUpdate(dt: number) {
   }
 }
 /** Where a point is, said the way you'd say it: behind you, to your left... */
-function side(p: THREE.Vector3) {
+export function side(p: THREE.Vector3) {
   const f = new THREE.Vector3();
   camera.getWorldDirection(f);
   const a = Math.atan2(p.x - player.pos.x, p.z - player.pos.z) - Math.atan2(f.x, f.z);

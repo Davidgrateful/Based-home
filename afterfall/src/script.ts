@@ -750,8 +750,27 @@ export const OMENS: Omen[] = [
   { id: "iron", name: "IRON HOLLOW", text: "Brutes march tonight, and they're coming for the fire.", bias: "brute" },
   { id: "thin", name: "THIN SKY", text: "The rift is torn wide. Waves come faster.", waveGap: 0.6 },
   { id: "fog", name: "THE DROP FOG", text: "A white fog rolls in. You won't see them until they're close.", fog: 0.03, bias: "runner" },
+  // the blueprint's Omens (omens.ts): each with a tell, a rule and a way back
+  { id: "falsedawn", name: "FALSE DAWN", text: "Light comes early tonight. Don't trust it until the moons are gone." },
+  { id: "deadfreq", name: "DEAD FREQUENCY", text: "When the storm hits, Rhea's channel dies. Retune the radio at the fire." },
+  { id: "double", name: "THE DOUBLE", text: "Someone is walking your last route. It's you. Let it pass." },
+  { id: "ashfall", name: "ASHFALL", text: "Ash comes down like snow. Follow the firelight home." },
+  { id: "borrowed", name: "BORROWED VOICE", text: "A voice you trust will call from the wrong side of the fire. Don't go." },
+  { id: "cold", name: "COLD FIRE", text: "The fire burns pale and hungry. Bring it kindling from two caches." },
 ];
 
+export const OMEN_LINES: Record<"falseDawn" | "retuned" | "cold" | "coldFixed", Line[]> = {
+  falseDawn: [["RHEA", "{name}, look up. Both moons are still there. That isn't the sun. Get back to the fire."]],
+  retuned: [["RHEA", "{name}? There you are. I lost you for a while. I kept talking anyway."]],
+  cold: [["RHEA", "Your fire's the wrong colour. It's burning cold. Find it something dry, or it won't last the storm."]],
+  coldFixed: [["RHEA", "That's better. That's the orange I like."]],
+};
+/** Borrowed Voice: someone you trust, slightly wrong, from the wrong side. */
+export const BORROWED: Line[][] = [
+  [["RHEA", "{name}, I'm out here. Come away from the fire. It's safer in the dark.", { pitch: 1.03, rate: 0.9, fx: "far", radio: false }]],
+  [["INES", "Ten thousand and one. Over here. I've found a door.", { pitch: 0.97, rate: 0.88, fx: "far", radio: false }]],
+  [["TRADER", "Vance sent me. She says leave the fire and follow me.", { pitch: 0.95, rate: 0.88, fx: "far", radio: false, name: "Dez" }]],
+];
 export const FIRST_NIGHT_OMEN: Omen = { id: "first", name: "THE FIRST NIGHT", text: "Scavenge the wreckage. Get back to the fire before the storm." };
 export const WARDEN_OMEN: Omen = { id: "warden", name: "WARDEN'S ECHO", text: "Patient One won't stay dead. He's coming for the fire.", bias: "brute" };
 
