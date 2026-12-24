@@ -37,6 +37,7 @@ import {
 import { echoProgress } from "./echo";
 import { codeOf, night, nightDebug, nightOnDeath, nightTarget, nightUpdate, renderShop, run, seedOf, startLongNight } from "./night";
 import { _omen } from "./omens";
+import { _rhea, trust, trustAdd } from "./rhea";
 import { persist, playerName, resetSave, save } from "./save";
 import { CHAPTER_NAMES, resumeStory, story, storyOnDeath, storyOnSummon, storySkip, storyTarget, storyUpdate, startStory, signs } from "./story";
 import { net, randomRoom } from "./net";
@@ -967,6 +968,7 @@ requestAnimationFrame(() =>
   files: FILES,
   side: sideQuests,
   lnight: { run, omen: _omen, codeOf, seedOf },
+  rhea: { _rhea, trust, trustAdd },
   signsFresh: () => signs.freshCount,
   get stage() {
     return state.mode === "night" ? `night:${night.n}:${night.phase}` : story.stage;

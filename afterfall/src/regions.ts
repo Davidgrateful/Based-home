@@ -1,6 +1,7 @@
 // Named places. Walking into one for the first time puts its name on screen
 // and marks it on the map; the Blackwood also thickens the fog.
 
+import { rheaRegion } from "./rhea";
 import { $, cine, farlands, persist, sfx, state, world } from "./ctx";
 import { inBasin, inChoir } from "./farlands";
 import { save } from "./save";
@@ -90,6 +91,7 @@ export function regionsUpdate(dt: number, x: number, z: number) {
     persist();
   }
   announce(r, first);
+  if (first) rheaRegion(r.id);
 }
 
 export function resetRegionCard() {

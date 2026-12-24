@@ -1075,3 +1075,42 @@ export const TRADER_KNOWS: Line[] = [
   ["YOU", "Last time?"],
   ["TRADER", "Hm? Never mind me."],
 ];
+
+// ------------------------------------------------------------------ Rhea, between the beats (rhea.ts)
+/** First time you walk into a place. */
+export const RHEA_REGION: Partial<Record<"blackwood" | "scar" | "station" | "oldcamp" | "towers" | "warden" | "settlement" | "basin", Line[]>> = {
+  blackwood: [["RHEA", "You've gone into the dark trees. I can hear it in your breathing. Keep talking to me if it gets bad."]],
+  scar: [["RHEA", "The signal goes funny around you. Is the ground blue there? Don't stand on the bright parts."]],
+  station: [["RHEA", "That's the old watch post. Someone sat up there for years writing things down. I never found out who."]],
+  oldcamp: [["RHEA", "The Old Camp. People lived there before the fire got hard to keep. Be gentle with their things."]],
+  towers: [["RHEA", "You hear that hum? That's the towers. They get louder when they're working. I don't know what for."]],
+  warden: [["RHEA", "{name}. Those are his stones. Please be careful. Please come back."]],
+  settlement: [["RHEA", "There's a fire there that isn't ours. They were people too. Most of them still are."]],
+  basin: [["RHEA", "You're breaking up. The basin eats radio. If I go quiet, it's not because I stopped."]],
+};
+/** A wristband in your hand. */
+export const RHEA_BAND: Line[][] = [
+  [["RHEA", "Another band? Read me the number. ...I'll write it down. Somebody should."]],
+  [["RHEA", "Every one of those was somebody's whole name, once. Now it's four digits."]],
+  [["RHEA", "You keep finding them. I keep hoping one of them is a name I know."]],
+];
+/** Back at the fire after a long time out. */
+export const RHEA_FIRE: Line[][] = [
+  [["RHEA", "You're back at the fire. I can hear it crackle. Good. Sit a minute."]],
+  [["RHEA", "There you are. I was counting. Don't make me count that high again."]],
+  [["RHEA", "Home, sort of. Warm your hands before you go out again."]],
+  [["RHEA", "I always know when you're back. You go quiet in a different way."]],
+];
+/** Optional talks, opened by trust. They change nothing but what you know. */
+export const RHEA_TRUST_1: Line[] = [
+  ["YOU", "Rhea. Why do you talk to people who can't answer?"],
+  ["RHEA", "Because my brother couldn't. A whole year. The nurses talked over him like he was furniture."],
+  ["RHEA", "So I promised. Every bed I ever sat next to, I talk. Just in case someone's in there, listening."],
+  ["RHEA", "...Someone was."],
+];
+export const RHEA_TRUST_2: Line[] = [
+  ["YOU", "What will you do, after?"],
+  ["RHEA", "After? I don't think about after. I think about the next fire."],
+  ["RHEA", "...That's a lie. I think about a kitchen. A window. Somebody else's turn to keep watch."],
+  ["RHEA", "If there's an after, {name}, I'd like you to be in it. Even if you don't remember why."],
+];

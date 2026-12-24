@@ -11,6 +11,7 @@
 //
 // Progress lives in save.flags ("sq:<id>" = given | got | done), so it
 // survives reloads and resets with the save.
+import { trustAdd } from "./rhea";
 import * as THREE from "three";
 import { type Interact, persist, say, sfx, state, toast, voice } from "./ctx";
 import { earn } from "./economy";
@@ -175,6 +176,7 @@ export function sideInteracts(scene: THREE.Scene): Interact[] {
           await talk(q.ask);
         } else {
           setStep(q, "done");
+          trustAdd(1);
           sync();
           await talk(q.back);
           earn(q.reward[0], q.reward[1]);

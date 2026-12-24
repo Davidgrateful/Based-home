@@ -1,5 +1,6 @@
 // CHAPTER ONE: THE DROP — the scripted campaign.
 
+import { rheaInteracts, rheaUpdate } from "./rhea";
 import { stealth } from "./stealth";
 import { arsenal } from "./weapons";
 import { boss } from "./boss";
@@ -1128,6 +1129,7 @@ export function storyTarget(): THREE.Vector3 | null {
 
 export function storyUpdate(dt: number) {
   if (state.exited) memoryStoryUpdate(dt);
+  rheaUpdate(dt);
   if (player.hp <= 0 && !state.dead) {
     storyPlayerDown();
     return;
@@ -1141,7 +1143,7 @@ export function storyUpdate(dt: number) {
   const echo = echoInteract();
   const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
   const quiet = [...stealth.interacts(), ...arsenal.interacts()];
-  const finds = [...evidenceInteracts(), ...fileInteracts(), ...sideInteracts(world.scene)];
+  const finds = [...evidenceInteracts(), ...fileInteracts(), ...sideInteracts(world.scene), ...rheaInteracts()];
   runInteractions(echo ? [...quiet, ...interacts, ...sv, ...finds, echo] : [...quiet, ...interacts, ...sv, ...finds]);
   survival.update(dt, story.stage);
   if (story.stage === "night1") remembers.update(dt);

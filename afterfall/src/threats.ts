@@ -18,6 +18,7 @@
 // Director rules (from the blueprint): nothing during cutscenes or dialogue,
 // one event at a time with recovery time between, and nothing ever appears
 // inside the player's view.
+import { trustAdd } from "./rhea";
 import * as THREE from "three";
 import { buildObserver, remnantOf } from "./bodies";
 import { buildMimic, buildUnspoken } from "./monsters";
@@ -226,11 +227,13 @@ function startMimic(): boolean {
           sfx.from(a.root.position, () => sfx.rasp());
           void person.play("cast", 1.2);
           met("mimic");
+          trustAdd(-1);
         } else if (!verified && a.t > (first ? 14 : 20)) {
           // you held back: the real one checks in
           verified = true;
           void voice.say(VERIFY[first ? 0 : 1]);
           met("mimic");
+          trustAdd(2);
         }
         // having been warned, it withdraws once you aren't looking
         return !(verified && a.t > 30 && !inView(a.root.position));
