@@ -859,7 +859,7 @@ export class World {
       return holder;
     };
     // aft cabin: nose toward +x, lying a little on its side
-    const aft = W.piece(-4.6, 3.6);
+    const aft = W.piece(-4.6, 3.6, "medical");
     aft.position.z = -(-4.6 + 3.6) / 2;
     const aftH = place(aft, -21, 30, Math.PI / 2, 1.55, 0.12);
     this.cameraBlockers.push(aftH);

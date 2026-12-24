@@ -194,7 +194,7 @@ function updateGravity(dt: number, t: number) {
 /** The night of the Fall, by the times the watches stopped. */
 const MOMENTS = [
   { time: "21:40", text: "A gate. A nurse checks the band on your wrist and tells you to sleep." },
-  { time: "22:55", text: "Cabin lights down low. Two rows back, someone is crying very quietly." },
+  { time: "22:55", text: "Cabin lights down low. A few stretchers down, someone is crying very quietly." },
   { time: "23:12", text: "The engines change their note. Nobody says brace. Everybody braces." },
   { time: "--:--", text: "Grass under your face. Fire. Two moons where one should be." },
 ];

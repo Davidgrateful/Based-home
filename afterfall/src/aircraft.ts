@@ -1,8 +1,11 @@
-// The medevac jet, built properly: a lathe-turned fuselage (drooped nose,
-// upswept tail cone), airfoil-section wings with sweep, dihedral and
-// winglets, a T-tail, two rear-mounted turbofans, a painted livery (with the
-// cabin windows lit from inside), nav lights and strobes, and a moonlit sky
-// reflected in the paint. The same parts build the wreck on the ground.
+// The Meridian medevac airliner: a narrow-body twin converted to carry
+// patients. A lathe-turned fuselage (drooped nose, upswept tail cone),
+// airfoil-section wings with sweep, dihedral and winglets, two high-bypass
+// turbofans slung under the wings on pylons, a conventional tail, a long row
+// of cabin windows lit from inside, plain white paint with Meridian titles,
+// nav lights and strobes, and a moonlit sky reflected in the paint. The same
+// parts build the wreck on the ground, whose cabin is fitted with stretcher
+// bays rather than seats.
 //
 // Axes: nose toward +z, up +y, the left (port) wing toward +x.
 
@@ -11,7 +14,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 export const FUSE = {
   /** fuselage radius and the stations of nose tip and tail tip (m) */
-  r: 1.62,
+  r: 1.44,
   nose: 12,
   tail: -12,
   /** where the parallel section ends at each end */
@@ -72,7 +75,11 @@ const uAt = (y: number, port: boolean) => {
   return (port ? phi : Math.PI * 2 - phi) / (Math.PI * 2);
 };
 /** Cabin windows: stations along the fuselage. */
-export const WINDOWS = [-3.4, -2.55, -1.7, -0.85, 0, 0.85, 1.7, 2.55, 3.4, 4.25];
+export const WINDOWS: number[] = [];
+for (let z = -8.2; z <= 6.9; z += 0.52) {
+  if ((z > -4.5 && z < -2.75) || z > 5.95) continue; // the stretcher door aft, the forward door
+  WINDOWS.push(+z.toFixed(2));
+}
 const WIN_Y = 0.42;
 
 interface Livery {
@@ -137,15 +144,15 @@ function makeLivery(): Livery {
       g.closePath();
       g.fill();
     };
-    band(-0.05, -0.42, "#1d58b8");
-    band(-0.46, -0.52, "#c4161c");
+    band(0.04, -0.03, "#1d4fa0");
+    band(-0.08, -0.11, "#c4161c");
 
     // cabin windows: dark glass, lit from inside
     for (const z of WINDOWS) {
       const x = col(WIN_Y);
       const y = pxZ(z);
       const w = 0.36 * (LIV_W / (Math.PI * 2 * FUSE.r));
-      const h = 0.3 * (LIV_H / (FUSE.nose - FUSE.tail));
+      const h = 0.25 * (LIV_H / (FUSE.nose - FUSE.tail));
       g.fillStyle = "#c9ccd0";
       rrect(g, x - w / 2 - 4, y - h / 2 - 4, w + 8, h + 8, 14);
       g.fillStyle = "#141a22";
@@ -177,14 +184,24 @@ function makeLivery(): Livery {
     }
     // titles along the side, above the windows
     g.save();
-    g.translate(col(0.95), pxZ(0.6));
+    g.translate(col(1.04), pxZ(0.6));
     g.rotate(-Math.PI / 2);
     g.scale(port ? 1 : -1, port ? -1 : 1);
-    g.fillStyle = "#1d58b8";
-    g.font = "bold 66px Arial, Helvetica, sans-serif";
+    g.fillStyle = "#1d4fa0";
+    g.font = "bold 84px Arial, Helvetica, sans-serif";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText("AIR AMBULANCE", 0, 0);
+    g.fillText("MERIDIAN", 0, 0);
+    g.restore();
+    g.save();
+    g.translate(col(0.8), pxZ(0.6));
+    g.rotate(-Math.PI / 2);
+    g.scale(port ? 1 : -1, port ? -1 : 1);
+    g.fillStyle = "#5a6470";
+    g.font = "bold 30px Arial, Helvetica, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("MEDICAL TRANSPORT", 0, 0);
     g.restore();
     // registration by the tail
     g.save();
@@ -532,6 +549,49 @@ function lamp(color: number, size: number) {
 }
 
 // ------------------------------------------------------------------ the aircraft
+const FIN: Surface = { root: 4.9, tip: 1.8, span: 4.5, sweep: 4.0, dihedral: 0, thick: 0.1, camber: 0, axis: "v" };
+const STAB: Surface = { root: 2.7, tip: 1.0, span: 4.5, sweep: 2.3, dihedral: 6, thick: 0.09, trim: true };
+/** the turbofans are big on an airliner: the shared nacelle, scaled */
+const ENG_K = 1.32;
+
+let markTex: THREE.CanvasTexture | null = null;
+/** Meridian's mark on the fin: a blue disc crossed by one pale meridian. */
+function finMark(at: THREE.Vector3) {
+  if (!markTex) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const q = c.getContext("2d")!;
+    q.fillStyle = "#1d4fa0";
+    q.beginPath();
+    q.arc(128, 128, 112, 0, Math.PI * 2);
+    q.fill();
+    q.strokeStyle = "#eceef0";
+    q.lineWidth = 16;
+    q.beginPath();
+    q.ellipse(128, 128, 44, 112, 0, 0, Math.PI * 2);
+    q.stroke();
+    q.beginPath();
+    q.moveTo(16, 128);
+    q.lineTo(240, 128);
+    q.stroke();
+    markTex = new THREE.CanvasTexture(c);
+    markTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const mat = new THREE.MeshStandardMaterial({ map: markTex, transparent: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2 });
+  const grp = new THREE.Group();
+  for (const s of [1, -1]) {
+    const d = new THREE.Mesh(new THREE.CircleGeometry(0.95, 32), mat);
+    // centred on the fin's chord at 45% of its height (the fin is ~0.17 m half-thick there)
+    const f = 0.45;
+    const le = FIN.sweep * f;
+    const chord = FIN.root + (FIN.tip - FIN.root) * f;
+    d.position.set(s * 0.185, at.y + FIN.span * f, at.z - le - chord * 0.42);
+    d.rotation.y = (s * Math.PI) / 2;
+    grp.add(d);
+  }
+  return grp;
+}
+
 export interface Aircraft {
   group: THREE.Group;
   /** nav lights steady, strobes and beacons blink; fans turn */
@@ -580,32 +640,36 @@ export function buildAircraft(opts: { lights?: boolean } = {}): Aircraft {
   belly.position.set(0, -R * 0.78, 0.4);
   g.add(belly);
 
-  // T-tail: swept fin and the stabiliser on top
-  const fin = new THREE.Mesh(surfaceGeometry({ root: 4.1, tip: 2.3, span: 3.4, sweep: 2.9, dihedral: 0, thick: 0.1, axis: "v" }), m.fin);
-  fin.position.set(0, 1.05 + R * 0.62, -7.0);
+  // conventional tail: a tall swept fin on the tail cone, the stabiliser low on the fuselage
+  const finZ = -6.4;
+  const fs = section(finZ);
+  const fin = new THREE.Mesh(surfaceGeometry(FIN), m.fin);
+  fin.position.set(0, fs.y + fs.r * 0.78, finZ);
   g.add(fin);
-  const stab = surfaceGeometry({ root: 2.1, tip: 0.95, span: 3.6, sweep: 1.5, dihedral: 2, thick: 0.09, trim: true });
+  g.add(finMark(fin.position));
+  const stZ = -9.0;
+  const ss = section(stZ);
+  const stab = surfaceGeometry(STAB);
   for (const geo of [stab, mirrorX(stab)]) {
     const s = new THREE.Mesh(geo, m.wing);
-    s.position.set(0, 1.05 + R * 0.62 + 3.35, -7.0 - 2.85);
+    s.position.set(0, ss.y + ss.r * 0.1, stZ);
     g.add(s);
   }
-  // fin bullet fairing
-  const bullet = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 1.6, 6, 12), m.grey);
-  bullet.rotation.x = Math.PI / 2;
-  bullet.position.set(0, 1.05 + R * 0.62 + 3.38, -10.4);
-  g.add(bullet);
 
-  // engines on pylons either side of the rear fuselage
+  // two turbofans under the wings, a third of the way out, on pylons
   const fans: THREE.Object3D[] = [];
+  const ENG_F = 0.36;
+  const engX = R * 0.62 + 8.6 * ENG_F;
+  const wingY = -R * 0.68 + 8.6 * ENG_F * Math.sin(THREE.MathUtils.degToRad(3));
+  const le = 2.1 - 3.3 * ENG_F;
   for (const side of [1, -1]) {
     const n = nacelle(m);
-    n.position.set(side * (R + 0.95), 0.55, -5.6);
+    n.scale.setScalar(ENG_K);
+    n.position.set(side * engX, wingY - 0.22 - 0.68 * ENG_K, le + 1.75 - (3.5 * ENG_K) / 2);
     g.add(n);
     fans.push(n.userData.fan);
-    const pg = surfaceGeometry({ root: 2.0, tip: 1.6, span: 0.75, sweep: 0.25, dihedral: 0, thick: 0.12, stations: 2 });
-    const pylon = new THREE.Mesh(side > 0 ? pg : mirrorX(pg), m.wing);
-    pylon.position.set(side * R * 0.78, 0.55, -4.5);
+    const pylon = new THREE.Mesh(surfaceGeometry({ root: 3.3, tip: 2.7, span: 0.5, sweep: 0.5, dihedral: 0, thick: 0.1, axis: "v", stations: 2 }), m.wing);
+    pylon.position.set(side * engX, wingY - 0.42, le + 1.25);
     g.add(pylon);
   }
 
@@ -643,16 +707,16 @@ export function buildAircraft(opts: { lights?: boolean } = {}): Aircraft {
     };
     add(lamp(0xff2a22, 1.6), tipX + 0.1, tipY + 0.15, -1.6, steady); // port: red
     add(lamp(0x2aff6a, 1.6), -tipX - 0.1, tipY + 0.15, -1.6, steady); // starboard: green
-    add(lamp(0xffffff, 1.2), 0, 1.05 + R * 0.62 + 3.4, -11.3, steady); // tail: white
+    add(lamp(0xffffff, 1.2), 0, section(FUSE.tail + 0.3).y, FUSE.tail + 0.1, steady); // tail cone: white
     add(lamp(0xffffff, 3.2), tipX + 0.15, tipY + 0.2, -1.9, strobes);
     add(lamp(0xffffff, 3.2), -tipX - 0.15, tipY + 0.2, -1.9, strobes);
     add(lamp(0xff3020, 1.8), 0, R + 0.12, 0.5, beacons);
     add(lamp(0xff3020, 1.8), 0, -R - 0.85, -0.5, beacons);
   }
   // logo light: the fin lit from the stabiliser
-  const logo = new THREE.SpotLight(0xffffff, opts.lights === false ? 0 : 40, 8, 0.6, 0.6, 1);
-  logo.position.set(0, 1.05 + R * 0.62 + 3.3, -9.6);
-  logo.target.position.set(0, 1.05 + R * 0.62 + 1.2, -7.5);
+  const logo = new THREE.SpotLight(0xffffff, opts.lights === false ? 0 : 40, 10, 0.7, 0.6, 1);
+  logo.position.set(2.6, ss.y + 0.3, stZ - 1.4);
+  logo.target.position.set(0, fin.position.y + 2.2, finZ - 2.6);
   g.add(logo, logo.target);
 
   const ac: Aircraft = {
@@ -685,7 +749,7 @@ export function wreckPieces() {
   dirty.roughness = 0.6;
   dirty.envMapIntensity = 0.5;
   const inside = new THREE.MeshStandardMaterial({ color: 0x2a2724, roughness: 0.95, side: THREE.BackSide });
-  const piece = (z0: number, z1: number) => {
+  const piece = (z0: number, z1: number, fit: "seats" | "medical" = "seats") => {
     const gr = new THREE.Group();
     const geo = fuselageGeometry(z0, z1, 1);
     gr.add(new THREE.Mesh(geo, dirty));
@@ -711,7 +775,7 @@ export function wreckPieces() {
       frames.push(floor);
       for (let z = a0 + 0.3; z <= a1 - 0.3; z += 0.82) {
         const s = section(z);
-        if (s.r < 0.9) continue;
+        if (s.r < 0.9 || fit === "medical") continue;
         for (const x of [-0.62, -0.18, 0.18, 0.62].map((k) => k * s.r)) {
           const seat = new THREE.BoxGeometry(0.4 * s.r, 0.36, 0.42);
           seat.translate(x, s.y - s.r * 0.42 + 0.22, z);
@@ -722,6 +786,60 @@ export function wreckPieces() {
         }
       }
     }
+    // the medevac fit: stretcher bays down both sides, a cabinet and a
+    // monitor between each pair, oxygen bottles strapped to the cabinets
+    const white: THREE.BufferGeometry[] = [];
+    const steel: THREE.BufferGeometry[] = [];
+    const green: THREE.BufferGeometry[] = [];
+    const screens: THREE.BufferGeometry[] = [];
+    if (fit === "medical") {
+      let bay = 0;
+      for (let z = a0 + 1.2; z <= a1 - 1.0; z += 2.15, bay++) {
+        const s = section(z);
+        if (s.r < 1.1) continue;
+        const fy = s.y - s.r * 0.42;
+        for (const side of [1, -1]) {
+          const x = side * s.r * 0.5;
+          // the crash threw some of them: a tilt here, a slide there
+          const tip = (bay + (side > 0 ? 1 : 0)) % 3 === 0 ? 0.35 * side : 0;
+          const frame = new THREE.BoxGeometry(0.62, 0.06, 1.95);
+          frame.rotateZ(tip);
+          frame.translate(x, fy + 0.55, z);
+          steel.push(frame);
+          for (const lz of [-0.85, 0.85]) {
+            const leg = new THREE.BoxGeometry(0.05, 0.52, 0.05);
+            leg.translate(x, fy + 0.27, z + lz);
+            steel.push(leg);
+          }
+          const mattress = new THREE.BoxGeometry(0.58, 0.1, 1.9);
+          mattress.rotateZ(tip);
+          mattress.translate(x + tip * 0.15, fy + 0.64, z);
+          white.push(mattress);
+          // the straps, buckled over nothing
+          for (const sz of [-0.4, 0.35]) {
+            const strap = new THREE.BoxGeometry(0.6, 0.012, 0.06);
+            strap.rotateZ(tip);
+            strap.translate(x + tip * 0.15, fy + 0.7, z + sz);
+            steel.push(strap);
+          }
+          // the cabinet at the head of the bay, and the monitor on its arm above
+          const cab = new THREE.BoxGeometry(0.34, 0.7, 0.42);
+          cab.translate(side * s.r * 0.74, fy + 0.35, z + 1.25);
+          white.push(cab);
+          const scr = new THREE.BoxGeometry(0.06, 0.34, 0.44);
+          scr.translate(side * (s.r * 0.86), fy + 1.35, z + 0.6);
+          screens.push(scr);
+          const bottle = new THREE.CylinderGeometry(0.09, 0.09, 0.7, 10);
+          bottle.translate(side * s.r * 0.74 - side * 0.26, fy + 0.36, z + 1.25);
+          green.push(bottle);
+        }
+      }
+    }
+    const mk = (list: THREE.BufferGeometry[], mat: THREE.Material) => list.length && gr.add(new THREE.Mesh(mergeGeometries(list.map((q) => q.toNonIndexed())), mat));
+    mk(white, new THREE.MeshStandardMaterial({ color: 0xc9c5ba, roughness: 0.85 }));
+    mk(steel, new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.5, metalness: 0.6 }));
+    mk(green, new THREE.MeshStandardMaterial({ color: 0x2c6a3c, roughness: 0.4, metalness: 0.3 }));
+    mk(screens, new THREE.MeshStandardMaterial({ color: 0x0c0f10, emissive: 0x0f3a24, emissiveIntensity: 0.5, roughness: 0.3 }));
     if (frames.length) gr.add(new THREE.Mesh(mergeGeometries(frames.map((g) => g.toNonIndexed())), new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 0.8, metalness: 0.3 })));
     if (seats.length) gr.add(new THREE.Mesh(mergeGeometries(seats.map((g) => g.toNonIndexed())), new THREE.MeshStandardMaterial({ color: 0x2b3240, roughness: 1 })));
     // soot around the torn ends
@@ -736,14 +854,37 @@ export function wreckPieces() {
     }
     return gr;
   };
-  const wing = new THREE.Mesh(surfaceGeometry({ root: 3.9, tip: 1.25, span: 8.6, sweep: 3.3, dihedral: 3, thick: 0.13, trim: true }), m.wing);
+  const wing = new THREE.Group();
+  wing.add(new THREE.Mesh(surfaceGeometry({ root: 3.9, tip: 1.25, span: 8.6, sweep: 3.3, dihedral: 3, thick: 0.13, trim: true }), m.wing));
+  // the engine pylon, sheared where the engine tore away
+  {
+    const f = 0.36;
+    const py = new THREE.Mesh(surfaceGeometry({ root: 3.0, tip: 2.8, span: 0.32, sweep: 0.3, dihedral: 0, thick: 0.1, axis: "v", stations: 2 }), m.wing);
+    py.position.set(8.6 * f, 8.6 * f * Math.sin(THREE.MathUtils.degToRad(3)) - 0.36, -3.3 * f + 1.1);
+    wing.add(py);
+    const torn = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 2.4), scorch);
+    torn.position.set(py.position.x, py.position.y - 0.02, py.position.z - 1.4);
+    wing.add(torn);
+  }
   const tail = new THREE.Group();
   const tg = fuselageGeometry(FUSE.tail, -6.2, 1);
   tail.add(new THREE.Mesh(tg, dirty), new THREE.Mesh(tg, inside));
-  const fin = new THREE.Mesh(surfaceGeometry({ root: 4.1, tip: 2.3, span: 3.4, sweep: 2.9, dihedral: 0, thick: 0.1, axis: "v" }), m.fin);
-  fin.position.set(0, 1.05 + FUSE.r * 0.62, -7.0);
+  const fs = section(-6.4);
+  const fin = new THREE.Mesh(surfaceGeometry(FIN), m.fin);
+  fin.position.set(0, fs.y + fs.r * 0.78, -6.4);
   tail.add(fin);
+  tail.add(finMark(fin.position));
+  // one stabiliser still on; the other snapped off near the root
+  const ss = section(-9.0);
+  const st = new THREE.Mesh(surfaceGeometry(STAB), m.wing);
+  st.position.set(0, ss.y + ss.r * 0.1, -9.0);
+  tail.add(st);
+  const stub = new THREE.Mesh(surfaceGeometry({ ...STAB, span: 0.9, tip: 2.3, sweep: 0.5 }), m.wing);
+  stub.geometry = mirrorX(stub.geometry);
+  stub.position.copy(st.position);
+  tail.add(stub);
   const eng = nacelle(m);
+  eng.scale.setScalar(ENG_K);
   return { piece, wing, tail, engine: eng };
 }
 
