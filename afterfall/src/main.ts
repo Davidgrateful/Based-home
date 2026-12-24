@@ -38,7 +38,7 @@ import { echoProgress } from "./echo";
 import { codeOf, night, nightDebug, nightOnDeath, nightTarget, nightUpdate, renderShop, run, seedOf, startLongNight } from "./night";
 import { _omen } from "./omens";
 import { _rhea, trust, trustAdd } from "./rhea";
-import { _director } from "./director";
+import { _director, alertSpeech } from "./director";
 import { persist, playerName, resetSave, save } from "./save";
 import { CHAPTER_NAMES, resumeStory, story, storyOnDeath, storyOnSummon, storySkip, storyTarget, storyUpdate, startStory, signs } from "./story";
 import { net, randomRoom } from "./net";
@@ -300,6 +300,7 @@ enemies.onSummon = () => {
 };
 enemies.onAlert = (e) => {
   sfx.from(e.pos, () => sfx.alerted());
+  alertSpeech(e);
 };
 enemies.onDeath = (e) => {
   if (!e.silent) sfx.from(e.pos, () => sfx.kill());

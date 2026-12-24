@@ -1230,3 +1230,9 @@ export const OLD_HANDSET = (loops: number): Line[] => [
     ? ["RHEA", "Last time you told me to leave a set out here for you. So here it is. Hi. I've missed you.", { radio: true }]
     : ["RHEA", "I'll leave this one out here in case. I don't know why I think you'll need it. I just do.", { radio: true }],
 ];
+/** One Hollow waking the others: the words they have left. */
+export const HOLLOW_CALLS: Line[][] = [
+  [["HOLLOW", "Here. HERE. Warm one. Come.", HOL]],
+  [["HOLLOW", "...a person. A person! Wake. Wake up.", HOL]],
+  [["HOLLOW", "Found. Found it. Don't let it go home.", HOL]],
+];

@@ -119,6 +119,8 @@ export class Enemy {
   unaware = false;
   /** 0..1: how sure it is something's out there. 1 and it comes. */
   suspicion = 0;
+  /** runners: time into the sprint-and-listen cycle */
+  burst = Math.random() * 2;
   /** Killed quietly from behind. */
   silent = false;
   /** Seconds since it last went from unaware to coming for you. */
@@ -754,6 +756,14 @@ export class EnemyManager {
               want = tac.want;
               move = tac.move;
               turn(tac.rate);
+              // runners come in bursts: a hard sprint, then a dead stop to
+              // listen, head up, before the next one (never once they're close)
+              if (e.kind === "runner" && !lured && dist > 6) {
+                e.burst += dt;
+                const listening = e.burst % 3.4 > 2.4;
+                if (listening) move = 0;
+                e.pose = listening ? "ready" : null;
+              } else if (e.kind === "runner" && e.pose === "ready") e.pose = null;
               if (!tac.mayStrike) break;
             }
             if (dist < (e.kind === "shaman" ? 2 : e.range)) {

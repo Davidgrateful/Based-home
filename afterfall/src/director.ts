@@ -9,13 +9,24 @@
 //                               trees instead of your ear: an old handset,
 //                               still playing something she said to you on a
 //                               loop you don't remember.
+//   BROKEN SPEECH               when one Hollow spots you and wakes the rest
+//                               near it, you hear it call them.
+//   THE WATCHER AT THE WATCH    from far off there's someone standing by the
+//                               Watch, looking your way. Get close: nobody.
+//   YOUR OWN ECHO               in the Rift Basin a glassy copy of you walks
+//                               your path three seconds behind.
 import * as THREE from "three";
 import { enemies, type Interact, persist, player, say, sfx, state, toast, voice, world } from "./ctx";
 import { caption, side } from "./scares";
 import { save } from "./save";
 import * as S from "./script";
 import { stealth } from "./stealth";
-import { heightAt } from "./world";
+import { heightAt, STATION } from "./world";
+import { buildObserver, remnantOf } from "./bodies";
+import { buildPlayerModel, DEFAULT_LOOK } from "./models";
+import { Person, untrack } from "./people";
+import { regionAt } from "./regions";
+import type { Enemy } from "./enemies";
 
 // ---------------------------------------------------------------- the hiding place
 const CELL = 6;
@@ -119,10 +130,97 @@ export function directorInteracts(): Interact[] {
   ];
 }
 
+// ---------------------------------------------------------------- broken speech
+let callCd = 0;
+/** A Hollow has spotted you (enemies.onAlert). If it has friends nearby, it calls them. */
+export function alertSpeech(e: Enemy) {
+  if (callCd > performance.now() || (e.kind !== "hollow" && e.kind !== "runner")) return;
+  const friends = enemies.list.filter((o) => o !== e && o.alive && Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < 14).length;
+  if (!friends) return;
+  callCd = performance.now() + 25000;
+  const line = S.HOLLOW_CALLS[Math.floor(Math.random() * S.HOLLOW_CALLS.length)];
+  if (!voice.busy) void voice.say(line);
+  caption(`a Hollow calling the others, ${side(e.pos)}`, 3);
+}
+
+// ---------------------------------------------------------------- the watcher at the Watch
+let watcher: Person | null = null;
+let watcherGone = false;
+const WATCHER_AT = () => new THREE.Vector3(STATION.x - 6, heightAt(STATION.x - 6, STATION.z - 8), STATION.z - 8);
+function watcherUpdate() {
+  const d = Math.hypot(player.pos.x - STATION.x, player.pos.z - STATION.z);
+  const want = state.mode === "story" && state.exited && !watcherGone && d > 55 && d < 160;
+  if (want && !watcher) {
+    watcher = buildObserver();
+    watcher.root.position.copy(WATCHER_AT());
+    watcher.setBase("idle", 0.3);
+    world.scene.add(watcher.root);
+  }
+  if (watcher) {
+    // it always faces you
+    watcher.root.rotation.y = Math.atan2(player.pos.x - watcher.root.position.x, player.pos.z - watcher.root.position.z);
+    if (d < 55) {
+      // you came to look: there's nobody
+      world.scene.remove(watcher.root);
+      untrack(watcher);
+      watcher = null;
+      watcherGone = true;
+      caption("nobody at the Watch. Fresh footprints, going nowhere", 4);
+    } else if (!want) {
+      world.scene.remove(watcher.root);
+      untrack(watcher);
+      watcher = null;
+    }
+  }
+  // it comes back another time
+  if (watcherGone && d > 170) watcherGone = false;
+}
+
+// ---------------------------------------------------------------- your own echo in the Basin
+const DELAY = 3;
+const trail: [number, number, number, number][] = []; // x, z, yaw, time
+let ghost: Person | null = null;
+let clock = 0;
+function basinEchoUpdate(dt: number) {
+  clock += dt;
+  const inBasin = state.mode === "story" && regionAt(player.pos.x, player.pos.z)?.id === "basin";
+  if (!inBasin) {
+    if (ghost) {
+      world.scene.remove(ghost.root);
+      untrack(ghost);
+      ghost = null;
+    }
+    trail.length = 0;
+    return;
+  }
+  trail.push([player.pos.x, player.pos.z, player.facing ?? player.yaw, clock]);
+  while (trail.length > 2 && clock - trail[1][3] > DELAY) trail.shift();
+  if (clock - trail[0][3] < DELAY - 0.1) return; // not three seconds of you yet
+  if (!ghost) {
+    ghost = remnantOf(buildPlayerModel(save.look ?? DEFAULT_LOOK) as Person);
+    world.scene.add(ghost.root);
+  }
+  const [x, z, yaw] = trail[0];
+  const [nx, nz] = trail[1] ?? trail[0];
+  const sp = Math.hypot(nx - x, nz - z) / Math.max(dt, 1e-3);
+  ghost.root.position.set(x, heightAt(x, z), z);
+  ghost.root.rotation.y = yaw;
+  ghost.setBase(sp < 0.4 ? "idle" : sp < 4 ? "walk" : "jog", 1, 0.3);
+}
+
 /** Per frame in story mode. */
 export function directorUpdate(dt: number) {
   hidingUpdate(dt);
   radioUpdate(dt);
+  watcherUpdate();
+  basinEchoUpdate(dt);
 }
 /** For testing. */
-export const _director = { visits, get radio() { return radio; }, set radioCd(v: number) { radioCd = v; } };
+export const _director = {
+  get watcher() {
+    return watcher;
+  },
+  get ghost() {
+    return ghost;
+  },
+  visits, get radio() { return radio; }, set radioCd(v: number) { radioCd = v; } };

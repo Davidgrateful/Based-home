@@ -50,11 +50,12 @@ export class Stealth {
       ok = this.clearAt(x, z) && !world.colliders.some((k) => Math.hypot(k.x - x, k.z - z) < k.r + 1.5);
     }
     if (!ok) return null;
-    const n = 2 + (Math.random() < 0.45 ? 1 : 0);
+    // they walk in pairs (the bible): now and then the second is a runner
+    const n = 2;
     const g: Enemy[] = [];
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      const e = enemies.spawn(i === 2 && Math.random() < 0.5 ? "runner" : "hollow", new THREE.Vector3(x + Math.sin(a) * 2.2, 0, z + Math.cos(a) * 2.2), { rise: false, unaware: true });
+      const e = enemies.spawn(i === 1 && Math.random() < 0.3 ? "runner" : "hollow", new THREE.Vector3(x + Math.sin(a) * 2.2, 0, z + Math.cos(a) * 2.2), { rise: false, unaware: true });
       e.yaw = Math.random() * Math.PI * 2;
       e.wanderYaw = e.yaw;
       g.push(e);
