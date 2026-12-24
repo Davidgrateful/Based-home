@@ -8,7 +8,7 @@
 //   thing   — not a patient: a native. Territorial, fears firelight, lunges
 
 import * as THREE from "three";
-import { Person } from "./people";
+import { Person, type Pose } from "./people";
 import { buildHandOrb, buildWardenBlade } from "./bodies";
 import { buildHumanoid, buildSpear, buildThing, type Humanoid } from "./models";
 import { type Circle, glowTexture, heightAt } from "./world";
@@ -88,6 +88,8 @@ export class Enemy {
   guard = 1;
   /** While > 0 the body does nothing of its own (a boss kneeling, leaping). */
   stunT = 0;
+  /** A held pose that overrides the AI's animation (the Warden kneeling). */
+  pose: Pose | null = null;
   /** Height above the ground (a boss in the air). */
   lift = 0;
   /** Hits can't take hp below this (a boss whose last phase isn't a fight). */
@@ -516,15 +518,16 @@ export class EnemyManager {
   }
 
   /** End one from outside (a boss whose last phase was scripted). */
-  finish(e: Enemy) {
+  finish(e: Enemy, dieSpeed = 1.25) {
     if (!e.alive) return;
     e.floor = 0;
     e.hp = 0;
-    this.kill(e);
+    this.kill(e, dieSpeed);
   }
 
-  private kill(e: Enemy) {
-    if (e.model instanceof Person) void e.model.play("die", 1.25, true);
+  private kill(e: Enemy, dieSpeed = 1.25) {
+    e.pose = null;
+    if (e.model instanceof Person) void e.model.play("die", dieSpeed, true);
     e.state = "dead";
     e.deadFor = 0;
     e.bar.visible = false;
@@ -1359,6 +1362,10 @@ function animatePerson(e: Enemy, m: Person, am: number) {
   if (e.orb) e.orb.emissiveIntensity = 1.5;
       if (e.tell) e.tell.emissiveIntensity = 0.2;
   m.eyes.emissiveIntensity = 2;
+  if (e.pose && e.state !== "dead") {
+    m.setBase(e.pose, 1, 0.45);
+    return;
+  }
   switch (e.state) {
     case "spawn":
       m.setBase("crouch", 1, 0.1);

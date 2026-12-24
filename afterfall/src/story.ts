@@ -6,6 +6,7 @@ import { boss } from "./boss";
 import { applyWorldMemory, memoryStoryUpdate } from "./memory";
 import { safeRooms } from "./saferooms";
 import * as THREE from "three";
+import { Person } from "./people";
 import { key } from "./cinematic";
 import {
   $,
@@ -323,6 +324,8 @@ async function goOutside() {
   player.firstPerson = false;
   player.camDist = 5;
   player.model.root.visible = true;
+  // the drop from the ambulance's back step: you land in the dirt, knees bent
+  if (player.model instanceof Person) void player.model.play("land", 0.7);
   sfx.sting();
   cine.shot(from, to, 4.5);
   await cine.say(S.REVEAL.slice(0, 4));

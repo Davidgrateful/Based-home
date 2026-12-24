@@ -23,8 +23,9 @@
 // It drives the Warden from outside: enemies.ts only knows guard (damage
 // taken), stunT (do nothing of your own) and lift (height off the ground).
 import * as THREE from "three";
-import { enemies, fx, hud, LOW, player, scene, setObjective, sfx, toast, voice, world } from "./ctx";
+import { enemies, fx, hud, LOW, player, scene, setObjective, sfx, state, toast, voice, world } from "./ctx";
 import type { Enemy } from "./enemies";
+import { Person } from "./people";
 import * as S from "./script";
 import { ARENA, heightAt } from "./world";
 
@@ -55,6 +56,7 @@ class Boss {
   onReached?: () => void;
   // phase IV
   private reachT = 0;
+  private blade: THREE.Object3D | null = null;
   private talked = false;
   private strikeCd = 0;
   private strikes: { ring: THREE.Mesh; at: THREE.Vector3; t: number }[] = [];
@@ -192,9 +194,12 @@ class Boss {
     b.state = "recover";
     b.timer = 999;
     if (b.ring) (b.ring.material as THREE.MeshBasicMaterial).opacity = 0;
-    // he walks back into the middle of the circle and goes down
+    // he walks back into the middle of the circle and goes down on both knees
     b.pos.x += (ARENA.x - b.pos.x) * 0.5;
     b.pos.z += (ARENA.z - b.pos.z) * 0.5;
+    b.pose = "kneel";
+    // and lets go of the blade: it lies in the dirt beside him
+    this.dropBlade(b);
     sfx.from(b.pos, () => sfx.roar());
     sfx.rumble();
     player.shake = 0.8;
@@ -203,6 +208,22 @@ class Boss {
     setObjective("IV · REE", "Stay alive. Get to him.");
     voice.interrupt();
     void voice.say(S.WARDEN_REACH).then(() => (this.talked = true));
+  }
+
+  private dropBlade(b: Enemy) {
+    const w = b.model.weapon;
+    if (!w.children.length || this.blade) return;
+    const g = new THREE.Group();
+    for (const c of w.children) g.add(c.clone());
+    w.visible = false;
+    const a = b.yaw + 0.9;
+    const x = b.pos.x + Math.sin(a) * 1.6, z = b.pos.z + Math.cos(a) * 1.6;
+    g.position.set(x, heightAt(x, z) + 0.06, z);
+    g.rotation.set(Math.PI / 2, 0, b.yaw + 0.4);
+    g.scale.setScalar(b.scale);
+    scene.add(g);
+    this.blade = g;
+    sfx.from(g.position, () => sfx.slam());
   }
 
   private updateReach(dt: number, b: Enemy) {
@@ -263,7 +284,11 @@ class Boss {
       hud.bossBar.classList.remove("reach");
       this.best = 1;
       b.stunT = 0;
-      enemies.finish(b);
+      // he goes over slowly, and you go down beside him
+      state.slowMo = 0.5;
+      setTimeout(() => (state.slowMo = 1), 1800);
+      enemies.finish(b, 0.5);
+      if (player.model instanceof Person && d < 4.5) void player.model.play("kneel", 0.8);
       this.onReached?.();
     }
   }
@@ -277,6 +302,10 @@ class Boss {
     }
     this.b = null;
     this.phase = 0;
+    if (this.blade) {
+      scene.remove(this.blade);
+      this.blade = null;
+    }
     this.leapT = -1;
     this.leapRing.visible = false;
     this.shieldOn = false;
@@ -300,6 +329,7 @@ class Boss {
     if (b.ring) (b.ring.material as THREE.MeshBasicMaterial).opacity = 0;
     // he goes down on one knee, and the circle answers
     this.kneel = 2.6;
+    b.pose = "kneel";
     b.stunT = 2.6;
     b.state = "recover";
     b.timer = 2.6;
@@ -350,6 +380,7 @@ class Boss {
     if (this.kneel > 0) {
       this.kneel -= dt;
       if (this.kneel <= 0) {
+        b.pose = null;
         if (this.phase === 3) this.raiseShield();
         else b.guard = 1;
       }
