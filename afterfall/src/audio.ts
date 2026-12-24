@@ -132,7 +132,7 @@ export class Sfx {
 
   private noise(dur: number, freq: number, q: number, gain: number, type: BiquadFilterType = "bandpass", when = 0, pan = 0) {
     const ctx = this.ctx;
-    if (!ctx || !this.master || !this.noiseBuf) return;
+    if (!ctx || !this.master || !this.noiseBuf || !(gain > 0.0002)) return;
     const t = ctx.currentTime + when;
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuf;
@@ -150,7 +150,8 @@ export class Sfx {
 
   private tone(freq: number, dur: number, gain: number, type: OscillatorType = "sine", slideTo?: number, when = 0) {
     const ctx = this.ctx;
-    if (!ctx || !this.master) return;
+    // a silent note (a fade that reached nothing) would throw on the ramp
+    if (!ctx || !this.master || !(gain > 0.0002)) return;
     const t = ctx.currentTime + when;
     const o = ctx.createOscillator();
     o.type = type;
@@ -221,6 +222,8 @@ export class Sfx {
   dash() { this.noise(0.25, 900, 0.5, 0.4, "highpass"); }
   heal() { this.tone(440, 0.4, 0.2, "sine", 880); }
   beep() { this.tone(1000, 0.08, 0.15, "square"); }
+  /** One clean pitched note (the tower dishes, the recording). */
+  note(freq: number, dur = 0.5, gain = 0.1, when = 0) { this.tone(freq, dur, gain, "sine", undefined, when); this.tone(freq * 2, dur * 0.6, gain * 0.25, "triangle", undefined, when); }
   /** One footfall: dirt and needles outdoors, a hollow knock on the ambulance floor. */
   footstep(speed: number, metal = false) {
     this.step(metal ? "metal" : "dirt", speed);

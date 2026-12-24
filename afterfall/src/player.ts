@@ -123,6 +123,8 @@ export class Player {
   airborne = false;
   /** Below 1 inside gravity anomalies (the Basin). */
   gravityMul = 1;
+  /** A second, separate low-gravity source (the Gravity Array's terminal). */
+  gravityK = 1;
   hasAxe = false;
   riftBound = false; // token-holder perk
   firstPerson = true;
@@ -424,7 +426,7 @@ export class Player {
       this.onJump?.();
       if (this.model instanceof Person) void this.model.play("jumpStart", 2.4);
     }
-    this.vy -= 22 * this.gravityMul * dt;
+    this.vy -= 22 * this.gravityMul * this.gravityK * dt;
     this.pos.y += this.vy * dt;
     if (this.pos.y <= ground) {
       if (this.airborne) {

@@ -62,6 +62,7 @@ import { base } from "./camp";
 import { chapterTwo } from "./chapter2";
 import { toggleMap } from "./map";
 import { road } from "./road";
+import { towers } from "./towers";
 const SHAPE_X = SHAPE_POS.x;
 const SHAPE_Z = SHAPE_POS.z;
 
@@ -101,6 +102,7 @@ survival.campRadio = () => base.radioHere;
 chapterTwo.build();
 chapterTwo.onEnd = () => void chapterThreeOpen();
 road.build();
+towers.build();
 road.onEnd = () => startBasin();
 let signStep = 0;
 let seenFor = 0;
@@ -1007,8 +1009,12 @@ const interacts: Interact[] = [
       world.pylons[i].charge = 0.01;
       sfx.charge();
       enemies.spawnAround(p, 3, 14, 20, i === 2 ? "runner" : "hollow");
-      if (i === 0) say(S.PYLON_TOUCH);
-      setObjective("III · WHAT THEY BUILT", "Hold the ring.");
+      const intro = towers.begin(i);
+      void (async () => {
+        if (i === 0) await say(S.PYLON_TOUCH);
+        if (intro) await say(intro);
+      })();
+      setObjective("III · WHAT THEY BUILT", towers.status());
     },
   })),
 ];
@@ -1091,7 +1097,9 @@ export async function storyPlayerDown() {
 
   if (story.stage === "basin" && late.fightDone && checkpoint.z >= 240) late.fightDone = false; // the fight comes again
   if (story.stage === "pylons" && activePylon >= 0) {
+    // the puzzle keeps what you solved; the tower dims until you touch it again
     world.pylons[activePylon].charge = 0;
+    towers.onDeath();
     activePylon = -1;
     setObjective("III · WHAT THEY BUILT", `Wake the towers (${world.pylons.filter((p) => p.lit).length}/3).`);
   }
@@ -1170,7 +1178,7 @@ export function storyUpdate(dt: number) {
   }
 
   const echo = echoInteract();
-  const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...(story.stage === "road" ? road.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
+  const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...(story.stage === "road" ? road.interacts() : []), ...(story.stage === "pylons" ? towers.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
   const quiet = [...stealth.interacts(), ...arsenal.interacts()];
   const finds = [...evidenceInteracts(), ...fileInteracts(), ...sideInteracts(world.scene), ...rheaInteracts(), ...vignetteInteracts(), ...directorInteracts()];
   runInteractions(echo ? [...quiet, ...interacts, ...sv, ...finds, echo] : [...quiet, ...interacts, ...sv, ...finds]);
@@ -1216,21 +1224,25 @@ export function storyUpdate(dt: number) {
     road.update(dt);
     if (road.checkpoint) checkpoint = road.checkpoint;
   }
+  towers.update(dt, performance.now() / 1000);
+  if (story.stage !== "pylons") towers.stop();
 
   if (story.stage === "ch2") chapterTwo.update(dt);
 
   if (story.stage === "pylons" && activePylon >= 0) {
+    // each tower wakes its own way (towers.ts); the beam brightens as you get there
     const p = world.pylons[activePylon];
-    const inside = Math.hypot(p.pos.x - player.pos.x, p.pos.z - player.pos.z) < 6;
-    if (inside) p.charge = Math.min(1, p.charge + dt / 14);
-    hud.objective.textContent = inside ? `Charging tower… ${Math.round(p.charge * 100)}%` : "Get back inside the ring!";
+    p.charge = Math.max(0.01, towers.progress());
+    hud.objective.textContent = towers.status();
     if (p.charge > 0.45 && pylonSpawned === 0) {
       pylonSpawned = 1;
       enemies.spawnAround(p.pos, 1 + activePylon, 14, 20, "hollow");
       if (activePylon >= 1) enemies.spawnAround(p.pos, 1, 16, 20, "shaman");
     }
-    if (p.charge >= 1 && !p.lit) {
+    if (towers.solved() && !p.lit) {
+      p.charge = 1;
       p.lit = true;
+      towers.stop();
       pylonLit(activePylon);
     }
   }

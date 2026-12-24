@@ -458,6 +458,27 @@ export const THING_FIRST: Line[] = [
 // ---------------------------------------------------------------- ACT II
 export const PYLON_TOUCH: Line[] = [["HOLLOW", "No! No, the towers wake him!"]];
 
+/** The three towers each wake a different way (towers.ts). Rhea's first word on each. */
+export const TOWER_INTRO_RES: Line[] = [
+  ["RHEA", "Three dishes round that one, and it's playing something. A recording."],
+  ["RHEA", "Turn the dishes till what they make sits on top of what it's playing. Then hold it."],
+];
+export const TOWER_INTRO_GRAV: Line[] = [
+  ["RHEA", "There are pieces missing from that tower. They're up in the air, {name}. Just hanging there."],
+  ["RHEA", "There's a box by the stones. Meridian built nothing without a switch. Try it."],
+];
+export const TOWER_INTRO_MEM: Line[] = [
+  ["RHEA", "Stones round that one, with times cut into them. Like watches that stopped."],
+  ["YOU", "Somebody wanted something remembered in order."],
+];
+export const TOWER_MEMORY_HINT: Line[] = [["RHEA", "They go dark when you get it wrong. Read the times."]];
+export const TOWER_MEMORY_DONE: Line[] = [
+  ["YOU", "I remember the plane. I was awake for some of it."],
+  ["RHEA", "...Some of it?"],
+  ["YOU", "The engines. Everyone bracing. Then grass."],
+  ["RHEA", "Hold on to that. Whatever they took, that part's yours."],
+];
+
 export const PYLON_LIT: Line[][] = [
   [
     ["RHEA", "It worked, the signal jumped! And there's something riding underneath it. Voices."],

@@ -40,6 +40,7 @@ import { _omen } from "./omens";
 import { _rhea, trust, trustAdd } from "./rhea";
 import { _director, alertSpeech } from "./director";
 import { _road } from "./road";
+import { _towers } from "./towers";
 import { persist, playerName, resetSave, save } from "./save";
 import { CHAPTER_NAMES, resumeStory, story, storyOnDeath, storyOnSummon, storySkip, storyTarget, storyUpdate, startStory, signs } from "./story";
 import { net, randomRoom } from "./net";
@@ -978,6 +979,7 @@ requestAnimationFrame(() =>
   rhea: { _rhea, trust, trustAdd },
   director: _director,
   road: _road,
+  towers: _towers,
   signsFresh: () => signs.freshCount,
   get stage() {
     return state.mode === "night" ? `night:${night.n}:${night.phase}` : story.stage;

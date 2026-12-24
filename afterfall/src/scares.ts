@@ -14,6 +14,10 @@
 //           close, slowly, and goes.
 //   steps   anyone: footsteps behind you that keep your pace, and stop when
 //           you stop. Turn round and there's nothing.
+//   loop    you travel far through the trees: you pass a stake with a red
+//           rag and a wristband tied to it. A minute on, it's ahead of you
+//           again. Then once more, turned to face you. You never moved
+//           anywhere you didn't walk; the woods only want you to think so.
 // Every sound an event makes also shows as a small caption (for players who
 // can't hear it), and none of them can hurt you.
 import * as THREE from "three";
@@ -140,9 +144,9 @@ function propsUpdate(dt: number) {
 }
 
 // ---------------------------------------------------------------- the events
-export type Scare = "prints" | "cairn" | "sniff" | "steps";
-const lastAt: Record<Scare, number> = { prints: -1e9, cairn: -1e9, sniff: -1e9, steps: -1e9 };
-const COOL: Record<Scare, number> = { prints: 600, cairn: 300, sniff: 240, steps: 300 };
+export type Scare = "prints" | "cairn" | "sniff" | "steps" | "loop";
+const lastAt: Record<Scare, number> = { prints: -1e9, cairn: -1e9, sniff: -1e9, steps: -1e9, loop: -1e9 };
+const COOL: Record<Scare, number> = { prints: 600, cairn: 300, sniff: 240, steps: 300, loop: 900 };
 
 /** Footprints circle the fire while you're away from it. */
 function prints(): boolean {
@@ -266,6 +270,111 @@ function steps(): Active | null {
   };
 }
 
+/** The stake: a rag, a wristband, nothing that should be out here twice. */
+function buildStake() {
+  const g = new THREE.Group();
+  const wood = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.3, 6), new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 1 }));
+  wood.position.y = 0.6;
+  wood.rotation.z = 0.08;
+  const rag = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.46), new THREE.MeshStandardMaterial({ color: 0x8e1d18, roughness: 1, side: THREE.DoubleSide }));
+  rag.position.set(0.09, 0.98, 0);
+  rag.rotation.set(0, 0.3, -0.18);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 5, 14), new THREE.MeshStandardMaterial({ color: 0xe8e2d6, roughness: 0.6 }));
+  band.position.y = 0.78;
+  band.rotation.x = Math.PI / 2;
+  g.add(wood, rag, band);
+  return g;
+}
+
+/** A spot some way along where you're heading, a little off the line, that
+ *  you can't see right now. Null if every spot is in view. */
+function aheadUnseen(dir: THREE.Vector3): THREE.Vector3 | null {
+  const side = new THREE.Vector3(-dir.z, 0, dir.x);
+  for (const d of [26, 22, 30, 18]) {
+    for (const s of [2.4, -2.4, 3.5, -3.5]) {
+      const p = player.pos.clone().addScaledVector(dir, d).addScaledVector(side, s);
+      p.y = heightAt(p.x, p.z);
+      if (!seen(p, 1.25)) return p;
+    }
+  }
+  // walking straight on, the path ahead is always in view: hide it behind a
+  // trunk instead, on the far side from the camera, so you round the tree and
+  // it is there
+  let best: THREE.Vector3 | null = null;
+  let bestD = Infinity;
+  const cam = camera.position;
+  for (const t of world.treeSpots) {
+    const rx = t.x - player.pos.x;
+    const rz = t.z - player.pos.z;
+    const along = rx * dir.x + rz * dir.z;
+    if (along < 12 || along > 36) continue;
+    const across = Math.abs(rx * side.x + rz * side.z);
+    if (across > 9) continue;
+    const dx = t.x - cam.x;
+    const dz = t.z - cam.z;
+    const dl = Math.hypot(dx, dz) || 1;
+    const p = new THREE.Vector3(t.x + (dx / dl) * 0.75, 0, t.z + (dz / dl) * 0.75);
+    p.y = heightAt(p.x, p.z);
+    const score = Math.abs(along - 22) + across;
+    if (score < bestD) {
+      bestD = score;
+      best = p;
+    }
+  }
+  return best;
+}
+
+function loop(): Active | null {
+  if (player.spd < 1.5) return null;
+  const dir = new THREE.Vector3(Math.sin(player.moveAngle), 0, Math.cos(player.moveAngle));
+  const first = aheadUnseen(dir);
+  if (!first) return null;
+  const stake = buildStake();
+  stake.position.copy(first);
+  stake.rotation.y = Math.random() * Math.PI * 2;
+  scene.add(stake);
+  let times = 1; // how many times you've come upon it
+  let passed = false; // you've gone by this one
+  let wait = 0; // seconds spent looking for a hidden spot
+  let t = 0;
+  const done = () => {
+    scene.remove(stake);
+    return false;
+  };
+  return {
+    step(dt) {
+      t += dt;
+      const d = Math.hypot(player.pos.x - stake.position.x, player.pos.z - stake.position.z);
+      if (!passed && d < 6 && times >= 2 && !stake.userData.said) {
+        stake.userData.said = true;
+        caption(times === 2 ? "you've passed this before" : "it's facing you now", 2.6);
+        if (times === 3) sfx.from(stake.position, () => sfx.steps(1, 0.18));
+      }
+      if (!passed && d < 4) passed = true;
+      // well behind you and out of sight: it goes, and waits further on
+      if (passed && d > 12 && !seen(stake.position, 1.3)) {
+        if (times >= 3) return done();
+        if (player.spd > 1) dir.set(Math.sin(player.moveAngle), 0, Math.cos(player.moveAngle));
+        const next = aheadUnseen(dir);
+        if (!next) {
+          wait += dt;
+          return wait < 8 ? true : done();
+        }
+        wait = 0;
+        times++;
+        passed = false;
+        stake.userData.said = false;
+        stake.position.copy(next);
+        // the third time, the band hangs on the side you're coming from
+        stake.rotation.y = times === 3 ? Math.atan2(player.pos.x - next.x, player.pos.z - next.z) : stake.rotation.y;
+      }
+      // you stopped following the path, or turned back: it's left where it is, and the woods forget it
+      if (t > 150 || (d > 45 && !seen(stake.position, 1.3))) return done();
+      return true;
+    },
+  };
+}
+
 // ---------------------------------------------------------------- the director's side
 interface Active {
   step: (dt: number) => boolean;
@@ -284,6 +393,9 @@ export const scares = {
     if (ok("cairn") && !cairn && habits.route >= 3) out.push(["cairn", habits.route / 3]);
     if (ok("sniff") && habits.hide > 15 && enemies.stealth.hidden > 0.5) out.push(["sniff", 2 + habits.hide / 15]);
     if (ok("steps") && player.spd > 1.5) out.push(["steps", 0.8]);
+    // far from the fire, walking somewhere: the woods can play with distance
+    const fire = world.campfire?.group.position;
+    if (ok("loop") && player.spd > 1.5 && state.exited && (!fire || Math.hypot(player.pos.x - fire.x, player.pos.z - fire.z) > 40)) out.push(["loop", 1.1]);
     return out.sort((a, b) => b[1] - a[1]).map((x) => x[0]);
   },
   start(k: Scare): boolean {
@@ -291,7 +403,7 @@ export const scares = {
     if (k === "prints") ok = prints();
     else if (k === "cairn") ok = cairnStart();
     else {
-      const a = k === "sniff" ? sniff() : steps();
+      const a = k === "sniff" ? sniff() : k === "loop" ? loop() : steps();
       if (a) {
         active = a;
         ok = true;

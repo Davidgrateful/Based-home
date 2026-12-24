@@ -762,3 +762,16 @@ body.calm #hit, body.calm .hit { animation-duration: 0.6s; }
 body:not(.playing) #quick-tool, body.photo #quick-tool { display: none; }
 #t-btns [data-act="tool"] { right: 222px; bottom: 126px; width: 46px; height: 46px; }
 body.touch #quick-tool kbd { display: none; }
+
+/* the Resonance Spire's readout: the recording (pale) under what the dishes make (cyan) */
+#tower-wave { position: fixed; top: 92px; left: 50%; transform: translateX(-50%); width: 320px; height: 84px; z-index: 19; border: 1px solid rgba(232, 226, 214, 0.14); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+#tower-wave.show { opacity: 1; }
+body.photo #tower-wave { display: none; }
+@media (max-width: 700px) { #tower-wave { width: 240px; height: 63px; top: 70px; } }
+
+/* ------------------------------------------------------------ HUD options (settings: HUD tab) */
+.hud-obj, .hud-vitals, .hud-tr, #weapon, #quick-tool { zoom: var(--hud-scale, 1); }
+body.hud-min .hud-vitals .who, body.hud-min #hud-desig, body.hud-min .hud-vitals .inv, body.hud-min #supplies,
+body.hud-min #chapter, body.hud-min #wallet-chip, body.hud-min #quick-tool { display: none !important; }
+body.hud-off .hud-obj, body.hud-off .hud-vitals, body.hud-off .hud-tr, body.hud-off #weapon, body.hud-off #quick-tool, body.hud-off .crosshair { display: none !important; }
+body.hud-off #marker, body.no-marker #marker { visibility: hidden !important; }

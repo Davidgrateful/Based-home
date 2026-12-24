@@ -54,6 +54,12 @@ export interface Settings {
   rumble: boolean;
   /** damp camera shake, sway and flashes */
   calm: boolean;
+  /** how much of the HUD shows: all of it, the essentials, or none */
+  hud: "full" | "minimal" | "off";
+  /** scale of the HUD's corners (objective, vitals, weapon) */
+  hudSize: number;
+  /** the diamond that points at where you're going */
+  marker: boolean;
   /** action code → the physical key it's on now (only the ones you changed) */
   binds: Record<string, string>;
 }
@@ -72,6 +78,9 @@ const DEFAULTS: Settings = {
   difficulty: "normal",
   rumble: true,
   calm: typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches,
+  hud: "full",
+  hudSize: 1,
+  marker: true,
   binds: {},
 };
 
@@ -138,6 +147,10 @@ function apply() {
   sys.enemies.difficulty.hp = d.hp;
   sys.enemies.difficulty.dmg = d.dmg;
   document.documentElement.style.setProperty("--sub-scale", String(settings.subs));
+  document.documentElement.style.setProperty("--hud-scale", String(settings.hudSize));
+  document.body.classList.toggle("hud-min", settings.hud === "minimal");
+  document.body.classList.toggle("hud-off", settings.hud === "off");
+  document.body.classList.toggle("no-marker", !settings.marker);
 }
 
 // --- key remapping: a key you moved arrives as the key the game expects ---
@@ -273,6 +286,20 @@ function build() {
         slider("Subtitle size", () => settings.subs, (v) => (settings.subs = v), 0.8, 1.6, 0.1, (v) => `${Math.round(v * 100)}%`),
         toggle("Vibration", () => settings.rumble, (v) => (settings.rumble = v)),
         toggle("Reduced motion", () => settings.calm, (v) => (settings.calm = v)),
+      ],
+    ],
+    [
+      "HUD",
+      () => [
+        choice<Settings["hud"]>(
+          "HUD",
+          [["full", "Full"], ["minimal", "Minimal"], ["off", "Off"]],
+          () => settings.hud,
+          (v) => (settings.hud = v),
+          (v) => (v === "full" ? "Everything on screen." : v === "minimal" ? "Objective, health and stamina only." : "Nothing but prompts, subtitles and the boss bar. Pain still shows at the screen's edge."),
+        ),
+        slider("HUD size", () => settings.hudSize, (v) => (settings.hudSize = v), 0.8, 1.4, 0.05, (v) => `${Math.round(v * 100)}%`),
+        toggle("Objective marker", () => settings.marker, (v) => (settings.marker = v)),
       ],
     ],
     [
