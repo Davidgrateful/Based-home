@@ -12,6 +12,8 @@ export interface Memory {
 }
 
 export interface Save {
+  /** Which shape this save is in (SAVE_VERSION when written by this build). */
+  v: number;
   name: string; // what's written on your wristband
   look: Look | null; // null until the player has made a character
   storyDone: boolean;
@@ -26,9 +28,32 @@ export interface Save {
   flags: Record<string, boolean | string>; // one-time story beats and choices
 }
 
+// The storage key stays "v1" for good: renaming it would orphan every save.
+// The shape's version lives inside the save as `v` instead.
 const KEY = "afterfall.save.v1";
+/** The last save as it was before a migration touched it, to roll back by hand. */
+const BACKUP = "afterfall.save.backup";
+
+/** Bump when the shape changes, and add the step from the old shape below. */
+export const SAVE_VERSION = 2;
+
+type Raw = Record<string, unknown>;
+/** MIGRATIONS[n] turns a version-n save into version n+1. Never edit a shipped step. */
+const MIGRATIONS: Record<number, (s: Raw) => void> = {
+  // 1 → 2: saves before versioning. Flags could hold numbers from older
+  // builds; they're strings now (the relay count, for one).
+  1: (s) => {
+    const f = s.flags;
+    if (f && typeof f === "object") {
+      for (const [k, val] of Object.entries(f as Raw)) {
+        if (typeof val === "number") (f as Raw)[k] = String(val);
+      }
+    }
+  },
+};
 
 const fresh = (): Save => ({
+  v: SAVE_VERSION,
   name: "",
   look: null,
   storyDone: false,
@@ -43,12 +68,54 @@ const fresh = (): Save => ({
   flags: {},
 });
 
+const num = (x: unknown, d: number) => (typeof x === "number" && Number.isFinite(x) ? x : d);
+const str = (x: unknown, d: string) => (typeof x === "string" ? x : d);
+
+/** Bring any stored save up to this build's shape. Fields that are missing or
+ *  the wrong type fall back to a fresh save's, so one bad field can't break a load. */
+export function migrate(raw: unknown): { save: Save; from: number } {
+  const s: Raw = raw && typeof raw === "object" && !Array.isArray(raw) ? { ...(raw as Raw) } : {};
+  const from = num(s.v, 1);
+  for (let v = from; v < SAVE_VERSION; v++) MIGRATIONS[v]?.(s);
+  const d = fresh();
+  const mem = (s.mem && typeof s.mem === "object" ? s.mem : {}) as Raw;
+  const flags: Save["flags"] = {};
+  if (s.flags && typeof s.flags === "object") {
+    for (const [k, val] of Object.entries(s.flags as Raw)) if (typeof val === "string" || typeof val === "boolean") flags[k] = val;
+  }
+  const out: Save = {
+    // a save from a newer build keeps its number, so this build never claims it
+    v: Math.max(from, SAVE_VERSION),
+    name: str(s.name, d.name),
+    look: s.look && typeof s.look === "object" ? (s.look as Look) : null,
+    storyDone: s.storyDone === true,
+    bank: num(s.bank, 0),
+    echoes: Array.isArray(s.echoes) ? s.echoes.filter((x): x is number => typeof x === "number") : [],
+    bestNight: num(s.bestNight, 0),
+    loops: num(s.loops, 0),
+    ngCleared: num(s.ngCleared, 0),
+    mem: {
+      skin: num(mem.skin, 0),
+      muscle: num(mem.muscle, 0),
+      wind: num(mem.wind, 0),
+      medic: num(mem.medic, 0),
+      sense: num(mem.sense, 0),
+      keeper: num(mem.keeper, 0),
+    },
+    regions: Array.isArray(s.regions) ? s.regions.filter((x): x is string => typeof x === "string") : [],
+    fog: str(s.fog, ""),
+    flags,
+  };
+  return { save: out, from };
+}
+
 export const save: Save = (() => {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const s = { ...fresh(), ...JSON.parse(raw) } as Save;
-      s.mem = { ...fresh().mem, ...s.mem };
+      const { save: s, from } = migrate(JSON.parse(raw));
+      // keep the untouched copy whenever the shape changed under it
+      if (from !== SAVE_VERSION) localStorage.setItem(BACKUP, raw);
       return s;
     }
   } catch {}
