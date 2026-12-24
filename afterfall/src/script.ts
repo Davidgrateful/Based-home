@@ -767,6 +767,13 @@ export const DAWN_LINES: Line[][] = [
 export const MEM_CAIRN: Line[] = [["YOU", "That cairn wasn't here last time."], ["RHEA", "Last time?"], ["YOU", "Never mind."]];
 export const MEM_TREE: Line[] = [["YOU", "That tree was standing yesterday. Or whenever yesterday was."]];
 export const MEM_MAST: Line[] = [["RHEA", "{name}, the mast light's out. I can't find you without it."], ["YOU", "Then I'll find you."]];
+/** Back at the ambulance after a fall in the story: a new mark, freshly cut. */
+export const FRESH_MARK: Line[][] = [
+  [["YOU", "That one's new. Under the others. The metal's still bright."], ["RHEA", "{name}? You went quiet. Like you were somewhere else."]],
+  [["YOU", "Another one. Every time I wake up there's another one."]],
+  [["YOU", "Two of them now. Who's cutting them? I never see a knife."], ["RHEA", "Maybe you don't want to."]],
+  [["YOU", "I stopped asking who makes them. I just count."]],
+];
 export const MEM_BANDS: Line[] = [["YOU", "Wristbands on the stones by the fire. Mine. More of them every time."]];
 // Escalation around the fire, one beat per night, slowly.
 export const MEM_SHAPE: Line[] = [["YOU", "Someone at the edge of the light again."], ["RHEA", "Same one?"], ["YOU", "I think it's always the same one."]];

@@ -37,7 +37,7 @@ import {
 import { echoProgress } from "./echo";
 import { night, nightDebug, nightOnDeath, nightTarget, nightUpdate, renderShop, startLongNight } from "./night";
 import { playerName, resetSave, save } from "./save";
-import { CHAPTER_NAMES, resumeStory, story, storyOnDeath, storyOnSummon, storySkip, storyTarget, storyUpdate, startStory } from "./story";
+import { CHAPTER_NAMES, resumeStory, story, storyOnDeath, storyOnSummon, storySkip, storyTarget, storyUpdate, startStory, signs } from "./story";
 import { net, randomRoom } from "./net";
 import { LINKS } from "./token";
 import { initMap, mapUpdate } from "./map";
@@ -937,6 +937,7 @@ requestAnimationFrame(() =>
 (window as unknown as Record<string, unknown>).__afterfall = {
   boss,
   threats,
+  signsFresh: () => signs.freshCount,
   get stage() {
     return state.mode === "night" ? `night:${night.n}:${night.phase}` : story.stage;
   },

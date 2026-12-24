@@ -5,7 +5,7 @@
 // from the third loop on you remember which way they come; so do they.
 
 import * as THREE from "three";
-import { enemies, persist, player, say, sfx, state, toast, world } from "./ctx";
+import { enemies, persist, player, say, sfx, state, toast, voice, world } from "./ctx";
 import { save } from "./save";
 import * as S from "./script";
 import { signs } from "./story";
@@ -72,10 +72,16 @@ function placePage(on: boolean) {
 }
 
 /** Make the world match what the loop has done so far. Called on every wake. */
+/** Falls in the story so far (each one a cycle, as far as the world cares). */
+const falls = () => Number(save.flags.deaths ?? 0);
+
 export function applyWorldMemory() {
   const L = save.loops;
   signs.addTally(Math.min(14, L * 2));
-  placeBands(L);
+  // a story fall leaves one fresh mark and one more wristband: drawn from the
+  // saved count, so a reload never doubles them and a reset clears them
+  signs.freshMarks(falls());
+  placeBands(L + falls());
   if (L >= 3 && !built.cairn) {
     built.cairn = true;
     buildCairn();
@@ -97,6 +103,23 @@ export function memoryWakeLine(): Line[] | null {
   if (L >= 5 && once("mast")) return S.MEM_MAST;
   if ((L >= 6 || (save.storyDone && L >= 3)) && once("understand")) return S.MEM_UNDERSTAND;
   return null;
+}
+
+// ---------------------------------------------------------------- the story's falls
+/** After a fall: the first time you're back at the ambulance, you notice. */
+let storyLook = 0;
+export function memoryStoryUpdate(dt: number) {
+  storyLook -= dt;
+  if (storyLook > 0) return;
+  storyLook = 0.5;
+  const n = falls();
+  const seen = Number(save.flags.marksSeen ?? 0);
+  if (n <= seen || voice.busy) return;
+  const amb = world.ambulance.getWorldPosition(new THREE.Vector3());
+  if (Math.hypot(player.pos.x - amb.x, player.pos.z - amb.z) > 7) return;
+  save.flags.marksSeen = String(n);
+  persist();
+  void say(S.FRESH_MARK[Math.min(n, S.FRESH_MARK.length) - 1]);
 }
 
 // ---------------------------------------------------------------- remembered direction

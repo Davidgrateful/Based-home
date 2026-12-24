@@ -201,6 +201,32 @@ export class Signs {
     }
   }
 
+  /** One fresh mark per fall in the story, under the old ones: bright metal
+   *  where the paint was just gouged off (four, then a slash, like the rest).
+   *  Drawn up to n; calling it again with the same n adds nothing. */
+  private fresh = 0;
+  private freshMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.35, metalness: 0.6, emissive: 0x30343a });
+  freshMarks(n: number) {
+    for (; this.fresh < Math.min(n, 60); this.fresh++) {
+      const i = this.fresh;
+      const grp = Math.floor(i / 5);
+      const k = i % 5;
+      // the row under the old marks, from the front end backwards (the loop's
+      // extra groups fill that row from the rear)
+      const oy = 0.97 - Math.floor(grp / 10) * 0.32;
+      const ox = 1.43 - (grp % 10) * 0.42;
+      const m = new THREE.Mesh(k < 4 ? BAR : SLASH, this.freshMat);
+      m.position.set(0.03, oy, ox + (k < 4 ? k * 0.065 : 0.1)); // proud of the stripe and the lettering
+      if (k === 4) m.rotation.x = 1.0;
+      else m.rotation.x = Math.sin(i * 5) * 0.08;
+      m.scale.set(1.6, 1.1, 1.6); // cut deeper than the old ones
+      this.tally.add(m);
+    }
+  }
+  get freshCount() {
+    return this.fresh;
+  }
+
   /** Stand the figure somewhere else, facing a point (Long Night sightings). */
   placeShape(p: THREE.Vector3, face: THREE.Vector3) {
     this.shape.root.position.set(p.x, heightAt(p.x, p.z), p.z);

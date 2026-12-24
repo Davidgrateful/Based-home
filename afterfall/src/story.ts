@@ -3,6 +3,7 @@
 import { stealth } from "./stealth";
 import { arsenal } from "./weapons";
 import { boss } from "./boss";
+import { applyWorldMemory, memoryStoryUpdate } from "./memory";
 import { safeRooms } from "./saferooms";
 import * as THREE from "three";
 import { key } from "./cinematic";
@@ -264,6 +265,7 @@ async function coldOpen() {
 export async function startStory() {
   state.mode = "story";
   story.stage = "intro";
+  applyWorldMemory();
   state.exited = false;
   player.firstPerson = true;
   player.frozen = true;
@@ -1026,6 +1028,7 @@ export async function storyPlayerDown() {
   const deaths = Number(save.flags.deaths ?? 0) + 1;
   save.flags.deaths = String(deaths);
   persist();
+  applyWorldMemory(); // one more mark on the ambulance, one more band by the fire
   await fade(1, 1600);
   enemies.clear();
   // the first chapters wake you at the fire (the shelter, once it's up); later
@@ -1112,6 +1115,7 @@ export function storyTarget(): THREE.Vector3 | null {
 }
 
 export function storyUpdate(dt: number) {
+  if (state.exited) memoryStoryUpdate(dt);
   if (player.hp <= 0 && !state.dead) {
     storyPlayerDown();
     return;
@@ -1214,6 +1218,7 @@ export function storyOnSummon() {
 /** Debug: jump to a stage. */
 export function storySkip(to: Stage) {
   voice.interrupt();
+  applyWorldMemory();
   cine.skip();
   cine.end();
   hud.root.classList.add("show");
@@ -1301,6 +1306,7 @@ export function resumeStory(ch: Stage) {
   state.runStart = state.elapsed;
   farlands.dressAs(save.look);
   sfx.startAmbience();
+  applyWorldMemory();
   markRegion("fallsite");
   storySkip(ch);
   world.setCampfire(true);
