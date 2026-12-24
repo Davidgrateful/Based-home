@@ -5,7 +5,7 @@ import { rheaRegion } from "./rhea";
 import { $, cine, farlands, persist, sfx, state, world } from "./ctx";
 import { inBasin, inChoir } from "./farlands";
 import { save } from "./save";
-import { ARENA, BASIN_C, BLACKWOOD_X, CHOIR_C, OLD_CAMP, PYLONS, SCAR, SETTLEMENT, STATION } from "./world";
+import { ARENA, BASIN_C, BLACKWOOD_X, CHOIR_C, OLD_CAMP, PYLONS, SCAR, SETTLEMENT, STATION, VILLAGE } from "./world";
 
 export interface Region {
   id: string;
@@ -28,6 +28,7 @@ export const REGIONS: Region[] = [
   { id: "warden", no: "07", name: "The Warden's Domain", line: "The oldest stones. The oldest one.", label: [ARENA.x, ARENA.z + 4] },
   { id: "settlement", no: "08", name: "The Hollow Settlement", line: "The Changed keep a fire here.", label: [SETTLEMENT.x, SETTLEMENT.z - 24], locked: () => !farlands.live },
   { id: "basin", no: "09", name: "The Rift Basin", line: "Down is a suggestion here.", label: [BASIN_C.x, BASIN_C.z - 30], locked: () => !world.basinOpen },
+  { id: "village", no: "11", name: "Lowmere", line: "Every clock has stopped.", label: [VILLAGE.x, VILLAGE.z - 36] },
   { id: "choir", no: "10", name: "The White Light", line: "", label: [CHOIR_C.x, CHOIR_C.z + 14], locked: () => !save.regions.includes("choir") },
 ];
 
@@ -44,6 +45,7 @@ export function regionAt(x: number, z: number): Region | null {
   if (Math.hypot(x - OLD_CAMP.x, z - OLD_CAMP.z) < 15) return byId("oldcamp");
   if (Math.hypot(x - ARENA.x, z - ARENA.z) < 38) return byId("warden");
   if (PYLONS.some((p) => Math.hypot(x - p.x, z - p.z) < 24)) return byId("towers");
+  if (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < 32) return byId("village");
   if (x < BLACKWOOD_X) return byId("blackwood");
   return null;
 }

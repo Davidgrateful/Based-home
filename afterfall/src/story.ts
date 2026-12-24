@@ -62,13 +62,14 @@ import { base } from "./camp";
 import { chapterTwo } from "./chapter2";
 import { toggleMap } from "./map";
 import { road } from "./road";
+import { bindVillageStage, village } from "./village";
 import { towers } from "./towers";
 const SHAPE_X = SHAPE_POS.x;
 const SHAPE_Z = SHAPE_POS.z;
 
 type Stage =
   | "intro" | "wake" | "outside" | "signs" | "fire" | "records" | "first" | "night1" | "ch2" | "ambush" | "pylons" | "boss" | "ending"
-  | "changed" | "settlement" | "road" | "basin" | "choir" | "finale" | "done";
+  | "changed" | "settlement" | "village" | "road" | "basin" | "choir" | "finale" | "done";
 
 export const story = {
   stage: "intro" as Stage,
@@ -104,6 +105,12 @@ chapterTwo.onEnd = () => void chapterThreeOpen();
 road.build();
 towers.build();
 road.onEnd = () => startBasin();
+bindVillageStage(() => story.stage);
+village.build();
+village.onEnd = () => {
+  village.stop();
+  void startRoad();
+};
 let signStep = 0;
 let seenFor = 0;
 let fireFoundSaid = false;
@@ -733,7 +740,25 @@ async function fireTalk() {
   }
   await cine.say(pick === 0 ? S.CHOICE_LEFT : S.CHOICE_KEPT);
   cine.end();
-  void startRoad();
+  void startVillage();
+}
+
+// ------------------------------------------------------------------ INTERLUDE: THE VILLAGE THAT WAITED
+async function startVillage(resumed = false) {
+  story.stage = "village";
+  chapter("village");
+  if (!resumed) {
+    // a fresh visit (New Game+ walks it again); what you chose stays in the world till then
+    delete save.flags.lowPhase;
+    delete save.flags.lowMem;
+    persist();
+  }
+  farlands.setLive(true);
+  checkpoint = GATE.clone().add(new THREE.Vector3(-6, 0, 0));
+  world.setMood("deep", undefined, resumed ? 1 : 0.03);
+  if (!resumed) card("INTERLUDE", "THE VILLAGE THAT WAITED", "Every clock has stopped", 3200);
+  await village.start(resumed);
+  if (!resumed) await say(S.VILLAGE_OPEN);
 }
 
 // ------------------------------------------------------------------ INTERLUDE: THE LONG ROAD
@@ -1093,6 +1118,7 @@ export async function storyPlayerDown() {
   remembers.onDeath(deaths);
   if (story.stage === "ch2") chapterTwo.onDeath(deaths);
   if (story.stage === "road") road.onDeath();
+  if (story.stage === "village") village.onDeath();
   if (story.stage === "first") spawnFirstHollow(false);
 
   if (story.stage === "basin" && late.fightDone && checkpoint.z >= 240) late.fightDone = false; // the fight comes again
@@ -1128,6 +1154,8 @@ export function storyTarget(): THREE.Vector3 | null {
       return GATE;
     case "settlement":
       return late.talking ? null : farlands.teo.pos;
+    case "village":
+      return village.target() ?? farlands.teo.pos;
     case "road":
       return road.target() ?? ARENA;
     case "basin":
@@ -1178,7 +1206,7 @@ export function storyUpdate(dt: number) {
   }
 
   const echo = echoInteract();
-  const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...(story.stage === "road" ? road.interacts() : []), ...(story.stage === "pylons" ? towers.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
+  const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...(story.stage === "road" ? road.interacts() : []), ...(story.stage === "village" ? village.interacts() : []), ...(story.stage === "pylons" ? towers.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
   const quiet = [...stealth.interacts(), ...arsenal.interacts()];
   const finds = [...evidenceInteracts(), ...fileInteracts(), ...sideInteracts(world.scene), ...rheaInteracts(), ...vignetteInteracts(), ...directorInteracts()];
   runInteractions(echo ? [...quiet, ...interacts, ...sv, ...finds, echo] : [...quiet, ...interacts, ...sv, ...finds]);
@@ -1220,6 +1248,8 @@ export function storyUpdate(dt: number) {
     if (Math.hypot(player.pos.x - SETTLEMENT.x, player.pos.z - SETTLEMENT.z) < 19) arriveSettlement();
   }
   if (story.stage === "basin") basinUpdate(dt);
+  village.update(dt);
+  if (story.stage === "village" && village.checkpoint) checkpoint = village.checkpoint;
   if (story.stage === "road") {
     road.update(dt);
     if (road.checkpoint) checkpoint = road.checkpoint;
@@ -1294,7 +1324,7 @@ export function storySkip(to: Stage) {
   const sky: Partial<Record<Stage, Parameters<typeof world.setMood>[0]>> = {
     outside: "predawn", signs: "overcast", fire: "sunset", records: "sunset", first: "night", night1: "night",
     ch2: "morning", ambush: "morning", pylons: save.flags.breather ? "day" : "overcast", boss: "storm", ending: "storm",
-    changed: "golden", settlement: "golden", road: "deep",
+    changed: "golden", settlement: "golden", village: "deep", road: "deep",
   };
   world.setMood(sky[to] ?? "night");
   world.snapMood();
@@ -1332,7 +1362,7 @@ export function storySkip(to: Stage) {
     world.pylons.forEach((p) => (p.lit = true));
     player.pos.set(0, heightAt(0, 128), 128);
   }
-  if (["changed", "settlement", "road", "basin", "choir"].includes(to)) {
+  if (["changed", "settlement", "village", "road", "basin", "choir"].includes(to)) {
     world.pylons.forEach((p) => (p.lit = true));
     world.setCampfire(true);
     farlands.dressAs(save.look);
@@ -1346,6 +1376,12 @@ export function storySkip(to: Stage) {
     farlands.placeInes(null);
     player.pos.copy(GATE);
     story.stage = "changed";
+  }
+  if (to === "village") {
+    farlands.setLive(true);
+    farlands.placeInes(null);
+    player.pos.copy(GATE);
+    void startVillage(true);
   }
   if (to === "road") {
     farlands.placeInes(null);
@@ -1390,6 +1426,7 @@ export const CHAPTER_NAMES: Record<string, string> = {
   pylons: "Chapter III · What They Built",
   boss: "Chapter IV · Patient One",
   changed: "Chapter V · The People Who Came Before",
+  village: "Interlude · The Village That Waited",
   road: "Interlude · The Long Road",
   basin: "Chapter VI · The Door",
 };

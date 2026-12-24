@@ -15,6 +15,7 @@ import { NearField, placeProps, type Placed } from "./props";
 import { buildAmbulance } from "./ambulance";
 import { Fire, updateFires } from "./fire";
 import { buildLitter } from "./litter";
+import { villageGrow } from "./lowmere";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import barkUrl from "ez-tree-assets/bark/oak_color_1k.jpg";
 import { Q_HIGH, Q_LOW } from "./quality";
@@ -98,6 +99,9 @@ export const PATHS: [number, number][][] = [
   [[8, 11], [16, 20], [26, 29], [40, 31], [56, 29], [68, 27]],
   [[-8, 26], [-15, 40], [-22, 52], [-28, 60]],
   [[-27, 66], [-31, 73], [-34, 79]],
+  // the old track from the settlement to Lowmere, then the village street
+  [[-134, 92], [-140, 78], [-146, 66], [-150, 54], [-150, 42]],
+  [[-150, 56], [-150, 30], [-150, 4]],
 ];
 function pathDist(x: number, z: number) {
   let d = Infinity;
@@ -178,7 +182,10 @@ function terrain(x: number, z: number) {
   const crash = smoothstep(18, 55, Math.hypot(x + 6, z - 16));
   // Arena is a shallow bowl.
   const arena = smoothstep(20, 34, Math.hypot(x - ARENA.x, z - ARENA.z));
-  const ground = h * crash * arena + (1 - arena) * -2;
+  const flat = h * crash * arena + (1 - arena) * -2;
+  // Lowmere sits on a levelled shelf (eased back into the slope at its edge)
+  const vil = smoothstep(24, 36, Math.hypot(x - VILLAGE.x, z - VILLAGE.z));
+  const ground = flat * vil + VILLAGE_Y * (1 - vil);
   // North of the Warden's circle the ground breaks: the Rift Basin. Ridged,
   // cracked, sinking toward a crater; flat and pale where the Choir waits.
   const db = Math.hypot(x - BASIN_C.x, z - BASIN_C.z);
@@ -198,6 +205,12 @@ export const BASIN_R = 70;
 export const CHOIR_C = { x: 0, z: 304 };
 /** The settlement of the Changed, deep in the Blackwood. */
 export const SETTLEMENT = { x: -124, z: 104 };
+/** Lowmere: Meridian's staff village on the far west edge of the Blackwood,
+ *  emptied the night of the evacuation. Its ground is levelled and cleared. */
+export const VILLAGE = { x: -150, z: 30 };
+/** the village floor's height, and how far the clearing reaches */
+export const VILLAGE_Y = 1.15;
+export const VILLAGE_CLEAR = 31;
 
 export const AMBULANCE = { minX: -1.35, maxX: 1.35, minZ: -3.25, maxZ: 3.25 };
 export const BEACON = new THREE.Vector3(-12.5, 0, 33);
@@ -788,6 +801,23 @@ export class World {
     this.beaconLight = bea.light;
     this.beaconMat = bea.mat;
     this.buildForest();
+    // nothing lies on Lowmere's floors (taken up after placing: the rest stays put)
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    const im4 = new THREE.Matrix4();
+    for (const o of this.scene.children) {
+      const im = o as THREE.InstancedMesh;
+      if (!im.isInstancedMesh) continue;
+      let hit = false;
+      for (let i = 0; i < im.count; i++) {
+        im.getMatrixAt(i, im4);
+        const e = im4.elements;
+        if (Math.hypot(e[12] - VILLAGE.x, e[14] - VILLAGE.z) < VILLAGE_CLEAR - 5) {
+          im.setMatrixAt(i, zero);
+          hit = true;
+        }
+      }
+      if (hit) im.instanceMatrix.needsUpdate = true;
+    }
     this.buildStation();
     // The station's own fire, by the collapsed tent: no flame left, the bed
     // still faintly alive. Whoever kept it left not long ago.
@@ -1812,15 +1842,18 @@ export class World {
     // hold them, so they stay unplanted (the rand() calls keep the forest in place)
     bulbs.count = 0;
     // nothing grows in the pond (filtered after placing, so the rest of the forest keeps its places)
-    const dry = (x: number, z: number) => pondDist(x, z) > POND.r + 1.5;
+    const dry = (x: number, z: number) => pondDist(x, z) > POND.r + 1.5 && Math.hypot(x - VILLAGE.x, z - VILLAGE.z) > VILLAGE_CLEAR;
     this.forest = new Forest(spots.filter((t) => dry(t.x, t.z)));
+    for (let i = this.treeSpots.length - 1; i >= 0; i--) if (!dry(this.treeSpots[i].x, this.treeSpots[i].z)) this.treeSpots.splice(i, 1);
     this.scene.add(this.forest.group);
     this.near = new NearField(heightAt, (x, z) => {
       const f = floorFx(x, z);
       const drift = smoothstep(-0.35, 0.55, Math.sin(x * 0.045 + Math.sin(z * 0.03) * 2) * Math.cos(z * 0.052 - x * 0.012) + Math.sin(x * 0.17 + z * 0.11) * 0.25);
       const grow = (1 - f.dirt) * (1 - f.scorch) * (1 - f.choir) * (1 - f.basin * 0.9) * (0.5 + 0.5 * drift) * (Math.hypot(x, z - 20) < WORLD_RADIUS + 10 ? 1 : 0);
       const pd = pondDist(x, z);
-      return { grow: grow * THREE.MathUtils.smoothstep(pd, POND.r - 0.5, POND.r + 1.5), dark: x < BLACKWOOD_X, wild: free(x, z) && pd > POND.r + 2.5 };
+      const vd = Math.hypot(x - VILLAGE.x, z - VILLAGE.z);
+      const vk = vd < VILLAGE_CLEAR + 4 ? villageGrow(x - VILLAGE.x, z - VILLAGE.z) : 1;
+      return { grow: grow * vk * THREE.MathUtils.smoothstep(pd, POND.r - 0.5, POND.r + 1.5), dark: x < BLACKWOOD_X, wild: free(x, z) && pd > POND.r + 2.5 };
     });
     this.scene.add(this.near.group);
 

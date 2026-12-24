@@ -12,7 +12,7 @@ import { rumble } from "./controls";
 import { Person } from "./people";
 
 /** Story stages that are open country between set pieces. */
-const ROAMING = new Set(["pylons", "changed", "road", "basin"]);
+const ROAMING = new Set(["pylons", "changed", "village", "road", "basin"]);
 /** Nowhere near the places people live or the fights the story stages. */
 const CLEAR: [THREE.Vector3 | { x: number; z: number }, number][] = [
   [CAMP, 34],

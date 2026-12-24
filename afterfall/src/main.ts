@@ -48,6 +48,8 @@ import { LINKS } from "./token";
 import { initMap, mapUpdate } from "./map";
 import { regionAt, regionsUpdate } from "./regions";
 import { threats } from "./threats";
+import { _village, village } from "./village";
+village.threat = (k) => threats.force(k);
 import { FILES, renderFilesCount } from "./files";
 import { _quests as sideQuests } from "./sidequests";
 import { footingAt, type Underfoot } from "./footing";
@@ -980,6 +982,7 @@ requestAnimationFrame(() =>
   director: _director,
   road: _road,
   towers: _towers,
+  village: _village,
   signsFresh: () => signs.freshCount,
   get stage() {
     return state.mode === "night" ? `night:${night.n}:${night.phase}` : story.stage;

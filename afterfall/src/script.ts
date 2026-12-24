@@ -1258,6 +1258,142 @@ export const HOLLOW_CALLS: Line[][] = [
   [["HOLLOW", "Found. Found it. Don't let it go home.", HOL]],
 ];
 
+// ---------------------------------------------------------------- INTERLUDE: THE VILLAGE THAT WAITED
+// Between Teo's fire and the Long Road. Lowmere was Meridian's staff village on
+// this side; the night the trucks came, everyone boarded but one. Her evening
+// is still going round: the doors, the chairs, the radio reading the weather.
+const MARA = { name: "Echo · Mara Ashby", pitch: 1.02, rate: 0.95 };
+const SOL = { name: "Echo · Sol Halloran", pitch: 0.7, rate: 0.84 };
+const JUNE = { name: "Echo · June Halloran", pitch: 1.06, rate: 0.9 };
+const TEACH = { name: "Echo · Miss Dunne", pitch: 1.0, rate: 1.0 };
+export const VILLAGE_OPEN: Line[] = [
+  ["INES", "Before you walk anywhere. Your radio woman should hear this."],
+  ["INES", "West of here, past the black trees, there's a village. Lowmere. Meridian built it for their own people."],
+  ["TEO", "Nobody goes to Lowmere."],
+  ["INES", "The lights went out six years ago and the radio's still reading the weather. Every night. Same forecast."],
+  ["RHEA", "Lowmere. I know Lowmere. I flew the supply runs in."],
+  ["RHEA", "They emptied it in one night. My log just says the trucks went north."],
+  ["YOU", "North. Where you want me to go."],
+  ["RHEA", "...Yes."],
+  ["INES", "There'll be a register. Meridian wrote everything down. Even that."],
+  ["YOU", "Then I'll go and read it."],
+];
+export const VILLAGE_ARRIVE: Line[] = [
+  ["YOU", "Every door's open. Every one."],
+  ["YOU", "There's a table set in that one. Plates out. Like they just stood up."],
+  ["RHEA", "Six years, {name}. Nobody's sat at that table for six years."],
+];
+export const VILLAGE_CLOCK: Line[] = [["YOU", "Seven forty-two. Every clock in this place stopped at seven forty-two."]];
+export const VILLAGE_GEN_FOUND: Line[] = [
+  ["YOU", "Generator shed. The drum's full. Somebody topped it up on their way out."],
+  ["RHEA", "Who fills a generator on the night they leave?"],
+  ["YOU", "Someone who wanted the lights left on."],
+];
+export const VILLAGE_GEN_HUM: Line[] = [["HOLLOW", "Lights. Lights in the houses. Somebody's home.", { pitch: 0.6 }]];
+export const VILLAGE_LIT: Line[] = [
+  ["RADIO", "...good evening, Lowmere. Dry tonight. Cooler later. Wind from the north."],
+  ["RADIO", "Trucks leave the square at half past seven. One bag each, please. Wristbands on."],
+];
+export const WREN_FIRST: Line[] = [
+  ["WREN", "You came back."],
+  ["WREN", "Did you bring the others?"],
+  ["YOU", "Hey. It's all right. What's your name?"],
+  ["WREN", "Mum says I'm not to talk to the patients."],
+  ["RHEA", "{name}? Who are you talking to? I've only got one signal down there. Yours."],
+];
+export const VILLAGE_SEARCH: Line[] = [["YOU", "Three houses with a lamp in the window. She ran into one of them. I'll look in all three."]];
+export const MEM_ASHBY: Line[] = [
+  ["ECHO", "One bag, Wren. One. Put the rest back.", MARA],
+  ["WREN", "Biscuit doesn't count as a bag."],
+  ["ECHO", "Biscuit can't come where we're going, love.", MARA],
+  ["WREN", "Then where's he going to go?"],
+  ["ECHO", "Eat your tea. Half past seven, the trucks.", MARA],
+  ["WREN", "I'm not hungry."],
+];
+export const MEM_ASHBY_AFTER: Line[] = [["YOU", "Her plate's still full."]];
+export const MEM_HALLORAN: Line[] = [
+  ["ECHO", "Forty years in houses Meridian built. I'm not getting on their truck, June.", SOL],
+  ["ECHO", "It isn't their truck, Sol. It's the only truck.", JUNE],
+  ["ECHO", "North. They say the pickup's north. There's nothing north but that light.", SOL],
+  ["ECHO", "Then we'll go and look at the light together. Coat on.", JUNE],
+  ["ECHO", "Seven down. Somewhere better. Six letters.", SOL],
+  ["ECHO", "Leave it, love. Finish it when we're back.", JUNE],
+];
+export const MEM_HALLORAN_AFTER: Line[] = [["RHEA", "When we're back. They all thought they were coming back."]];
+export const MEM_SCHOOL: Line[] = [
+  ["ECHO", "Coats on. Line up by the door. Answer when I call you.", TEACH],
+  ["ECHO", "Abbott. Bell. Carter. Dunne.", TEACH],
+  ["ECHO", "Ashby. Wren Ashby?", TEACH],
+  ["ECHO", "...Has anybody seen Wren?", TEACH],
+  ["ECHO", "She said she was going to hide till it's finished.", { name: "Echo · a boy", pitch: 1.45, rate: 1.05 }],
+  ["ECHO", "Right. Hold hands. We'll find her on the way.", TEACH],
+];
+export const MEM_SCHOOL_AFTER: Line[] = [["RHEA", "They didn't find her. Did they."]];
+export const VILLAGE_BROADCAST: Line[] = [
+  ["RADIO", "...this is Lowmere clinic. This is Lowmere clinic. Wren Ashby, if you can hear this, come to the clinic."],
+  ["RADIO", "Your mum's left the lights on for you, sweetheart. Come to the clinic."],
+  ["YOU", "That's not the weather any more."],
+  ["RHEA", "The clinic. Go."],
+];
+export const VILLAGE_REGISTER: Line[] = [
+  ["YOU", "The register. 'Lowmere. Evacuation to the northern pickup. Departed nineteen thirty.'"],
+  ["YOU", "Sixty-four names. Every one ticked off. Except one."],
+  ["YOU", "'Ashby, Wren. Age eight. Not boarded. Searched nineteen forty. Not found. Trucks could not wait.'"],
+  ["YOU", "Under it, different ink. 'Lights left on. Generator full. Mum.'"],
+  ["RHEA", "I flew in there every month. There was a little girl who'd stand on the clinic roof and wave at the plane. Every single time."],
+  ["RHEA", "I never asked her name."],
+  ["YOU", "Wren. Her name was Wren."],
+];
+export const VILLAGE_CUPBOARD_SEE: Line[] = [["YOU", "The linen cupboard. It's been latched from the inside."]];
+export const VILLAGE_CUPBOARD: Line[] = [
+  ["YOU", "A blanket. A torch, flat. A dog's collar. Biscuit."],
+  ["YOU", "And a drawing. The trucks, and a lot of people. One small one at the back, waving."],
+  ["WREN", "Is it half past yet?"],
+  ["YOU", "...It's late, Wren."],
+  ["WREN", "Mum said she'd leave the lights on so I could find the trucks."],
+  ["WREN", "Are the lights still on?"],
+];
+export const VILLAGE_LEFT_ON: Line[] = [
+  ["YOU", "They're on. They'll stay on."],
+  ["WREN", "Then they'll come back. They have to, if the lights are on."],
+  ["WREN", "I'll wait here. I'm good at waiting."],
+  ["RHEA", "The mast on the clinic just came up on my board. I can hear Lowmere's radio from here."],
+  ["RHEA", "So can everything else out there, I'd think."],
+];
+export const VILLAGE_TURNED_OFF: Line[] = [
+  ["YOU", "It's bedtime, Wren. You've waited long enough."],
+  ["WREN", "Will you stay till I'm asleep?"],
+  ["YOU", "I'll stay."],
+  ["WREN", "Tell Mum I didn't hide on purpose. I just didn't want to leave Biscuit."],
+  ["RHEA", "{name}. Can you hear that? The clocks."],
+  ["YOU", "They've started again."],
+];
+export const VILLAGE_END: Line[] = [
+  ["RHEA", "Go back to Teo's fire. Get some warmth in you before the road."],
+  ["YOU", "Rhea. Sixty-four people walked north to that pickup."],
+  ["RHEA", "I know. When you get here, I'll tell you everything I know about it. I promise."],
+];
+export const VILLAGE_BACK: Line[] = [
+  ["TEO", "You went to Lowmere."],
+  ["YOU", "There was a girl. She's still waiting for the trucks."],
+  ["TEO", "There's always someone waiting. Sit. Eat something."],
+];
+export const LOW_DRAWING: Line[] = [["YOU", "A crayon drawing. A dog, a house, and a plane, very big. 'WREN, 8.'"]];
+export const LOW_CROSSWORD: Line[] = [["YOU", "A crossword, nearly done. Seven down, 'somewhere better'. He's written HEAVEN, then crossed it out."]];
+export const LOW_BOARD: Line[] = [["YOU", "'Evacuation tonight. Trucks from the square, half past seven. One bag each. Wristbands on. Do not wait for anyone.'"]];
+export const LOW_BAGS: Line[] = [["YOU", "Second bags. Packed anyway, and left by the door when they were told one each."]];
+export const LOW_RADIO_LOOP: Line[][] = [
+  [["RADIO", "...dry tonight, cooler later. Wind from the north..."]],
+  [["RADIO", "...trucks from the square at half past seven. Please be ready..."]],
+  [["RADIO", "...one bag each. Children, hold an adult's hand..."]],
+];
+export const LOW_RADIO_CLINIC: Line[][] = [
+  [["RADIO", "...Wren, sweetheart, come to the clinic..."]],
+  [["RADIO", "...this is Lowmere clinic. The lights are on..."]],
+];
+export const ROAD_LOWMERE_ON: Line[] = [["RHEA", "Lowmere's mast is carrying you. I can hear you better out here. So can they, I'd bet."]];
+export const ROAD_LOWMERE_OFF: Line[] = [["RHEA", "It's very dark out west tonight. Good. Let her sleep."]];
+
 // ---------------------------------------------------------------- INTERLUDE: THE LONG ROAD
 // Between Teo's fire and the Basin: one night on the old survey road, waking
 // Meridian's relay boxes so Rhea can hear you all the way to the door.

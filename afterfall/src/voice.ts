@@ -7,7 +7,7 @@
 
 import type { Line } from "./script";
 
-export type SpeakerId = "RHEA" | "YOU" | "PILOT" | "DEZ" | "HOLLOW" | "WARDEN" | "CHOIR" | "ECHO" | "INES" | "TEO" | "TRADER";
+export type SpeakerId = "RHEA" | "YOU" | "PILOT" | "DEZ" | "HOLLOW" | "WARDEN" | "CHOIR" | "ECHO" | "INES" | "TEO" | "TRADER" | "WREN" | "RADIO";
 
 interface Speaker {
   name: string;
@@ -35,6 +35,9 @@ const SPEAKERS: Record<SpeakerId, Speaker> = {
   INES: { name: "Ines", color: "#7fd3e0", pitch: 0.92, rate: 1.06, prefer: ["moira", "tessa", "fiona", ...FEMALE] },
   TRADER: { name: "The trader", color: "#c7b98f", pitch: 0.94, rate: 1.04, prefer: ["alex", "ryan", "guy", ...MALE] },
   TEO: { name: "Teo", color: "#c9b48e", pitch: 0.62, rate: 0.86, prefer: ["fred", "thomas", ...MALE] },
+  // Lowmere: the girl who hid, and the clinic's radio
+  WREN: { name: "Wren", color: "#e8d9b0", pitch: 1.55, rate: 0.95, prefer: ["samantha", "aria", "jenny", ...FEMALE], ghost: true },
+  RADIO: { name: "Lowmere radio", color: "#b9b2a2", pitch: 0.86, rate: 0.92, prefer: ["daniel", "guy", ...MALE], radio: true },
 };
 
 /** Silence between two lines of the same voice, and between two voices (ms). */

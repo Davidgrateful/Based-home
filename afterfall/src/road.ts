@@ -123,12 +123,17 @@ export const road = {
       paint(r);
     });
     walkSaid = done;
-    voice.static = STATIC[done];
+    voice.static = Math.max(0, STATIC[done] - (save.flags.villagePower === "on" ? 0.18 : 0));
     road.checkpoint = done > 0 ? relays[done - 1].pos.clone().add(new THREE.Vector3(-3, 0, -3)) : null;
     world.setMood("deep", undefined, resumed ? 1 : 0.03);
     sfx.ambienceTo(0.1, 4);
     objective();
-    if (!resumed && done === 0) await say(S.ROAD_OPEN);
+    if (!resumed && done === 0) {
+      await say(S.ROAD_OPEN);
+      // what you did in Lowmere carries out here
+      if (save.flags.villagePower === "on") await say(S.ROAD_LOWMERE_ON);
+      else if (save.flags.villagePower === "off") await say(S.ROAD_LOWMERE_OFF);
+    }
   },
 
   stop() {
@@ -213,7 +218,9 @@ export const road = {
     if (r.tune > 0.15 && waves === 0) {
       waves = 1;
       void say(S.ROAD_HUM);
-      enemies.spawnAround(r.pos, 2 + active, 16, 22, "hollow");
+      // Lowmere's lights draw one more out of the dark; a dark west, one fewer
+      const lowmere = save.flags.villagePower === "on" ? 1 : save.flags.villagePower === "off" ? -1 : 0;
+      enemies.spawnAround(r.pos, Math.max(1, 2 + active + lowmere), 16, 22, "hollow");
     }
     if (r.tune > 0.55 && waves === 1) {
       waves = 2;
@@ -255,7 +262,7 @@ async function woke(i: number) {
   const done = i + 1;
   save.flags.roadRelays = String(done);
   persist();
-  voice.static = STATIC[done];
+  voice.static = Math.max(0, STATIC[done] - (save.flags.villagePower === "on" ? 0.18 : 0));
   road.checkpoint = r.pos.clone().add(new THREE.Vector3(-3, 0, -3));
   toast(`Relay ${done}/3 awake`);
   objective();
