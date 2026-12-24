@@ -36,7 +36,7 @@ import {
 } from "./ctx";
 import { echoProgress } from "./echo";
 import { night, nightDebug, nightOnDeath, nightTarget, nightUpdate, renderShop, startLongNight } from "./night";
-import { playerName, resetSave, save } from "./save";
+import { persist, playerName, resetSave, save } from "./save";
 import { CHAPTER_NAMES, resumeStory, story, storyOnDeath, storyOnSummon, storySkip, storyTarget, storyUpdate, startStory, signs } from "./story";
 import { net, randomRoom } from "./net";
 import { LINKS } from "./token";
@@ -74,6 +74,7 @@ import { chapterTwo } from "./chapter2";
 import { supplies, survival } from "./survival";
 import { CATALOG, earn, PRICES, purchase, quote } from "./economy";
 import { tradingPost } from "./trade";
+import { achProgress, achTick, openAchievements, setUnlockSound } from "./achievements";
 import { countKill } from "./progress";
 
 // ------------------------------------------------------------------ hooks
@@ -283,6 +284,8 @@ function lockUpdate(dt: number) {
 }
 
 enemies.onNoise = (_at, r) => threats.noise(r);
+enemies.ngLevel = () => (state.mode === "story" ? Number(save.flags.ngRun ?? 0) : 0);
+setUnlockSound(() => sfx.pickup());
 enemies.onSlam = (e) => {
   boss.slam(e);
   sfx.from(e.pos, () => sfx.slam());
@@ -341,10 +344,17 @@ enemies.onMurmur = (e) => {
 
 // ------------------------------------------------------------------ main menu
 function renderMenu() {
-  const ch = typeof save.flags.chapter === "string" && !save.storyDone ? save.flags.chapter : "";
+  // a finished story leaves no chapter behind, so one here is a run in progress (a replay or New Game+ included)
+  const ch = typeof save.flags.chapter === "string" ? save.flags.chapter : "";
   $("btn-continue").hidden = !CHAPTER_NAMES[ch];
   const at = safeRooms.where(ch);
-  $("continue-sub").textContent = (CHAPTER_NAMES[ch] ?? "") + (at ? ` · ${at}` : "");
+  const ngRun = Number(save.flags.ngRun ?? 0);
+  $("continue-sub").textContent = (ngRun ? `New Game+ ${ngRun} · ` : "") + (CHAPTER_NAMES[ch] ?? "") + (at ? ` · ${at}` : "");
+  $("btn-ngplus").hidden = !save.storyDone;
+  const nextNg = Math.min(save.ngCleared + 1, 5);
+  $("ngplus-sub").textContent = `Cycle ${nextNg}. Keep your Memories; everything hits harder.`;
+  achTick(true);
+  $("achs-sub").textContent = achProgress();
   queueMicrotask(menuDesc);
   $("stat-best").textContent = save.bestNight ? `Night ${save.bestNight}` : "None";
   $("stat-loops").textContent = String(save.loops);
@@ -420,10 +430,21 @@ $("btn-continue").addEventListener("click", () =>
 );
 $("btn-story").addEventListener("click", () =>
   withSurvivor(() => {
+    delete save.flags.ngRun;
     leaveMenu();
     startStory();
   }),
 );
+$("btn-ngplus").addEventListener("click", () =>
+  withSurvivor(() => {
+    save.flags.ngRun = String(Math.min(save.ngCleared + 1, 5));
+    delete save.flags.chapter;
+    persist();
+    leaveMenu();
+    startStory();
+  }),
+);
+$("btn-achs").addEventListener("click", () => openAchievements(() => { renderMenu(); $("btn-achs").focus(); }));
 $("btn-night").addEventListener("click", () =>
   withSurvivor(() => {
     leaveMenu();
@@ -786,6 +807,8 @@ function tick(now?: number) {
   // in co-op the world keeps going while you're paused or down
   const simulate = state.mode !== "title" && !cine.active && (running || (net.active && state.mode === "night"));
   if (running) state.elapsed += dt;
+  // achievements: earned anywhere outside the menu (cutscenes and pauses included)
+  if (state.mode !== "title") achTick();
 
   if (input.tap("KeyP") && (photo.active || !state.paused)) togglePhoto();
   if (photo.active) {

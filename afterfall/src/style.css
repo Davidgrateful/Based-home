@@ -715,3 +715,19 @@ body.photo #weapon, body:has(.screen.show:not(#title)) #weapon { opacity: 0; }
 .mf-body p { margin: 0 0 10px; }
 .mf-sign { font: italic 600 17px/1.35 var(--display); color: #23377e; transform: rotate(-1deg); }
 .mf-hint { margin-top: 12px; font: 500 11px var(--ui); letter-spacing: 0.14em; text-transform: uppercase; color: #5d5a54; text-align: right; }
+
+/* ---- achievements: the banner and the list (achievements.ts) ---- */
+#ach { position: fixed; right: 28px; bottom: 28px; z-index: 60; display: grid; gap: 2px; min-width: 240px; max-width: min(340px, calc(100vw - 32px)); padding: 12px 16px 12px 14px; background: rgba(10, 11, 13, 0.88); border-left: 2px solid var(--accent); color: var(--ink); font: 400 13px var(--ui); transform: translateY(12px); opacity: 0; transition: opacity 0.4s, transform 0.4s; pointer-events: none; }
+#ach.show { opacity: 1; transform: none; }
+#ach .ach-k { font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); }
+#ach b { font-weight: 600; font-size: 15px; }
+#ach .ach-d { color: rgba(220, 222, 226, 0.7); }
+body.touch #ach { right: 12px; bottom: auto; top: 12px; }
+#achs { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: rgba(6, 7, 9, 0.84); opacity: 0; pointer-events: none; transition: opacity 0.4s; }
+#achs.show { opacity: 1; pointer-events: auto; }
+.ach-sheet { width: min(620px, 100%); }
+.ach-sheet ul { list-style: none; margin: 10px 0 6px; padding: 0; display: grid; }
+.ach-sheet li { display: grid; grid-template-columns: 22px minmax(0, 11em) minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 3px 2px; border-bottom: 1px solid rgba(40, 36, 30, 0.14); color: rgba(30, 28, 24, 0.45); font-size: 12px; line-height: 1.35; }
+.ach-sheet li.got { color: #1e1c18; }
+.ach-sheet .ach-mark { color: #a3281e; font-weight: 700; }
+.ach-sheet .ach-t { font-weight: 600; }

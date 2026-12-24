@@ -48,6 +48,7 @@ import { choose } from "./choice";
 import { evidenceInteracts, setDesignation } from "./history";
 import { fileInteracts } from "./files";
 import { bindStage, sideInteracts } from "./sidequests";
+import { bossFightStart, bossFightWon } from "./achievements";
 import { survival } from "./survival";
 import { restock, reward } from "./economy";
 import { tradingPost } from "./trade";
@@ -616,6 +617,7 @@ async function spawnBoss() {
   bossLow = boss.best >= 3;
   world.setMood("storm", undefined, 0.15); // he brings the weather with him
   const resumed = boss.best >= 2;
+  bossFightStart();
   const b = enemies.spawn("warden", ARENA.clone());
   story.boss = b;
   boss.start(b);
@@ -639,6 +641,7 @@ async function spawnBoss() {
 
 async function bossDefeated() {
   story.stage = "ending";
+  bossFightWon();
   boss.defeated();
   reward("warden");
   hud.bossBar.classList.remove("show");
@@ -848,6 +851,9 @@ async function finale() {
   story.stage = "done";
   save.storyDone = true;
   delete save.flags.chapter;
+  const ng = Number(save.flags.ngRun ?? 0);
+  if (ng) save.ngCleared = Math.max(save.ngCleared, ng);
+  delete save.flags.ngRun;
   persist();
   cine.end();
   story.onComplete();

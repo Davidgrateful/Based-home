@@ -284,6 +284,9 @@ export class EnemyManager {
   private colliders: Circle[];
   private boltMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0x6fe6ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 
+  /** The New Game+ cycle in play (0 outside one); set by main. */
+  ngLevel: () => number = () => 0;
+
   constructor(scene: THREE.Scene, colliders: Circle[]) {
     this.scene = scene;
     this.colliders = colliders;
@@ -293,8 +296,10 @@ export class EnemyManager {
     const e = new Enemy(kind, at, o);
     if (o.unaware) e.unaware = true;
     // the difficulty setting: tougher or softer bodies, harder or lighter blows
-    e.maxHp = e.hp = e.hp * this.difficulty.hp;
-    e.dmg *= this.difficulty.dmg;
+    // New Game+: each cycle hits harder and takes more to put down
+    const ng = this.ngLevel();
+    e.maxHp = e.hp = e.hp * this.difficulty.hp * (1 + 0.35 * ng);
+    e.dmg *= this.difficulty.dmg * (1 + 0.25 * ng);
     e.id = this.nextId++;
     const ground = heightAt(at.x, at.z);
     e.pos.y = o.rise === false ? ground : ground - 2 * e.scale;
