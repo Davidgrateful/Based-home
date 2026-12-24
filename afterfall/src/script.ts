@@ -1215,3 +1215,18 @@ export const VIGNETTE_SIT: Line[] = [
   ["ECHO", "Keep it lit for the next one. Somebody always comes. Somebody always needs the light.", P7],
 ];
 export const VIGNETTE_LEFT: Line[] = [["ECHO", "Oh. Of course. Go on, then. It's warm when you get back.", P7]];
+
+// ------------------------------------------------------------------ the director's extras (director.ts)
+const HOL = { pitch: 0.62, rate: 0.82, fx: "far", radio: false } as const;
+/** A patrol that has learned your hiding place, talking itself into checking. */
+export const HOLLOW_CHECKING: Line[] = [["HOLLOW", "...the green. The green place. Again. Look. Look in the green.", HOL]];
+/** Her voice, out of the trees. */
+export const RADIO_ODD: Line[] = [["RHEA", "{name}? ...{name}, can you hear me? I'm on the other set. The old one.", { fx: "far", radio: false }]];
+/** The handset. What's on it depends on how many times you've woken here. */
+export const OLD_HANDSET = (loops: number): Line[] => [
+  ["YOU", "An old handset. Battery nearly gone. It's playing on a loop."],
+  ["RHEA", "If you find this one, it means you lost the other radio again. That's all right. You always do.", { radio: true }],
+  loops > 0
+    ? ["RHEA", "Last time you told me to leave a set out here for you. So here it is. Hi. I've missed you.", { radio: true }]
+    : ["RHEA", "I'll leave this one out here in case. I don't know why I think you'll need it. I just do.", { radio: true }],
+];

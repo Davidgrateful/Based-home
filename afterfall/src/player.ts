@@ -1,6 +1,7 @@
 // Player controller: first-person while trapped in the ambulance, then a
 // third-person over-the-shoulder camera once outside.
 
+import { motion } from "./motion";
 import * as THREE from "three";
 import { buildAxe, buildPlayerModel, DEFAULT_LOOK, type Humanoid, type Look } from "./models";
 import { Person } from "./people";
@@ -604,14 +605,14 @@ export class Player {
     // shake as a smooth tremor (layered sines), not per-frame static; a faint
     // handheld sway at a sprint
     this.camT += dt;
-    const tr = this.shake * 0.5 + this.sprintCam * 0.025;
+    const tr = (this.shake * 0.5 + this.sprintCam * 0.025) * motion.k;
     if (tr > 0.001) {
       const t = this.camT;
       camera.position.x += (Math.sin(t * 37.1) + Math.sin(t * 23.7) * 0.6) * tr * 0.35;
       camera.position.y += (Math.sin(t * 41.3 + 1.3) + Math.sin(t * 19.9) * 0.6) * tr * 0.35;
       camera.position.z += (Math.sin(t * 31.7 + 2.1) + Math.sin(t * 27.3) * 0.6) * tr * 0.35;
     }
-    if (this.firstPerson && moving) camera.position.y += Math.sin(this.walk * 2) * 0.03;
+    if (this.firstPerson && moving) camera.position.y += Math.sin(this.walk * 2) * 0.03 * motion.k;
     const look = head.clone().addScaledVector(dir, 10).addScaledVector(camRight, side);
     // keep the target in the frame with you: aim partway toward it, at its chest
     if (this.focusK > 0.01) look.lerp(this.focusAt.clone().setY(this.focusAt.y + 1.1), 0.35 * this.focusK);

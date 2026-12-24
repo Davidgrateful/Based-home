@@ -2,6 +2,7 @@
 // wrecked medevac plane, the ambulance the player wakes up in, alien forest,
 // resonance pylons and the Warden's arena.
 
+import { motion } from "./motion";
 import * as THREE from "three";
 import { PAPER, paperSheet } from "./grime";
 import { surface } from "./surface";
@@ -2668,7 +2669,7 @@ export class World {
     // the strike flickers: bright, a dip, bright again, then gone
     const f = this.flash;
     this.flash = Math.max(0, f - dt * 3.2);
-    const bolt = f > 0 ? f * (0.55 + 0.45 * Math.sign(Math.sin(f * 40))) : 0;
+    const bolt = (f > 0 ? f * (0.55 + 0.45 * Math.sign(Math.sin(f * 40))) : 0) * (motion.k < 1 ? 0.35 : 1);
     this.skyMat.uniforms.uFlash.value = bolt;
     if (bolt > 0) this.hemi.intensity += bolt * 2.2;
     for (const m of this.moonVis) {

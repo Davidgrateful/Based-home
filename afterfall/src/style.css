@@ -747,3 +747,9 @@ body.touch #ach { right: 12px; bottom: auto; top: 12px; }
 .cs-echoes { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; max-height: 150px; overflow-y: auto; }
 .cs-echoes li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 12px var(--ui); color: var(--ink); }
 .cs-echoes .btn { padding: 3px 10px; font-size: 11px; }
+
+/* ---- Reduced motion (settings.ts): softer flashes, no picture slips ---- */
+body.calm #flash.go { animation: flash-calm 2.6s ease-out; }
+@keyframes flash-calm { 0% { opacity: 0 } 20% { opacity: 0.35 } 100% { opacity: 0 } }
+body.calm.echoing #game { animation: none; }
+body.calm #hit, body.calm .hit { animation-duration: 0.6s; }

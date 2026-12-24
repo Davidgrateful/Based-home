@@ -2,6 +2,7 @@
 // kept in this browser and applied the moment you change it, except graphics
 // quality, which needs the page to load again.
 
+import { motion } from "./motion";
 import type { Sfx } from "./audio";
 import type { Music } from "./music";
 import type { Voice } from "./voice";
@@ -50,6 +51,8 @@ export interface Settings {
   voices: number;
   difficulty: Difficulty;
   rumble: boolean;
+  /** damp camera shake, sway and flashes */
+  calm: boolean;
   /** action code → the physical key it's on now (only the ones you changed) */
   binds: Record<string, string>;
 }
@@ -67,6 +70,7 @@ const DEFAULTS: Settings = {
   voices: 1,
   difficulty: "normal",
   rumble: true,
+  calm: typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches,
   binds: {},
 };
 
@@ -127,6 +131,8 @@ function apply() {
   padSettings.lookSens = settings.padSens;
   padSettings.invertY = settings.invertY;
   padSettings.rumble = settings.rumble;
+  motion.k = settings.calm ? 0.2 : 1;
+  document.body.classList.toggle("calm", settings.calm);
   const d = DIFF[settings.difficulty];
   sys.enemies.difficulty.hp = d.hp;
   sys.enemies.difficulty.dmg = d.dmg;
@@ -265,6 +271,7 @@ function build() {
         choice<Difficulty>("Difficulty", (Object.keys(DIFF) as Difficulty[]).map((k) => [k, DIFF[k].label]), () => settings.difficulty, (v) => (settings.difficulty = v), (v) => DIFF[v].note),
         slider("Subtitle size", () => settings.subs, (v) => (settings.subs = v), 0.8, 1.6, 0.1, (v) => `${Math.round(v * 100)}%`),
         toggle("Vibration", () => settings.rumble, (v) => (settings.rumble = v)),
+        toggle("Reduced motion", () => settings.calm, (v) => (settings.calm = v)),
       ],
     ],
     [
