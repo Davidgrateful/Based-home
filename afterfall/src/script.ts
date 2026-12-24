@@ -1236,3 +1236,58 @@ export const HOLLOW_CALLS: Line[][] = [
   [["HOLLOW", "...a person. A person! Wake. Wake up.", HOL]],
   [["HOLLOW", "Found. Found it. Don't let it go home.", HOL]],
 ];
+
+// ---------------------------------------------------------------- INTERLUDE: THE LONG ROAD
+// Between Teo's fire and the Basin: one night on the old survey road, waking
+// Meridian's relay boxes so Rhea can hear you all the way to the door.
+const NOAH = { name: "Noah", radio: true, pitch: 1.08, rate: 0.96 } as const;
+export const ROAD_OPEN: Line[] = [
+  ["TEO", "Not tonight. Nobody walks into the Basin in the dark."],
+  ["RHEA", "{name}? You're... breaking... I lost you for a whole minute just now."],
+  ["INES", "Her signal dies past the black trees. It always has."],
+  ["TEO", "Meridian ran a survey road east from here. Three relay boxes on it. Dead for years."],
+  ["INES", "Wake them up and she'll hear you all the way to the door."],
+  ["TEO", "They hum when they wake. Everything out there hears the hum."],
+  ["YOU", "Then I'll be quick about it."],
+];
+export const ROAD_RELAY_FOUND: Line[] = [["YOU", "Meridian relay. The casing's dry. If I crank the battery, it should wake."]];
+export const ROAD_HUM: Line[] = [["HOLLOW", "Something sings in the trees. Find the singing.", { pitch: 0.6 }]];
+export const ROAD_RELAY_1: Line[] = [
+  ["RHEA", "...there you are. {name}, I've got you again. Don't do that to me."],
+  ["YOU", "Two more boxes, then you've got me the whole way."],
+];
+export const ROAD_WALK_1: Line[] = [
+  ["RHEA", "Can I tell you something while you walk? It's easier when I can't see your face."],
+  ["RHEA", "Noah used to meet me off the night bus. Every night. Even when he'd worked a double."],
+  ["RHEA", "He said the dark's only scary if you're on your own in it."],
+  ["YOU", "You're not on your own in it."],
+  ["RHEA", "Neither are you. Keep walking."],
+];
+export const ROAD_RELAY_2: Line[] = [["RHEA", "Clearer. I can hear the leaves under your boots."]];
+export const ROAD_WALK_2: Line[] = [
+  ["YOU", "Rhea. Before the towers. Did you know it was him?"],
+  ["RHEA", "I knew they took him first. Patient One. I signed on with Meridian to find out where they'd put him."],
+  ["RHEA", "I just never thought I'd find him on the far end of a fight with you."],
+  ["YOU", "I'm sorry."],
+  ["RHEA", "You keep saying that. You didn't make him what he was. They did."],
+];
+export const ROAD_RELAY_3: Line[] = [
+  ["RHEA", "Full signal. {name}... wait. The box is playing something. A recording, stored on it."],
+  ["WARDEN", "Intake log. Subject one. State your name for the tape.", NOAH],
+  ["WARDEN", "Noah Vance. Do I hold this thing? Okay. Hi.", NOAH],
+  ["WARDEN", "If my sister asks, I'll be back for dinner. Tell her to save me the burnt bits.", NOAH],
+  ["RHEA", "{name}? It cut out on my end. Was that a voice?"],
+];
+export const ROAD_TAPE_PLAYED: Line[] = [
+  ["YOU", "It's him, Rhea. From before. Listen."],
+  ["WARDEN", "If my sister asks, I'll be back for dinner. Tell her to save me the burnt bits.", NOAH],
+  ["RHEA", "...He always ate the burnt bits. Every single time."],
+  ["RHEA", "Thank you. I mean it. Okay. Go, before I can't."],
+];
+export const ROAD_TAPE_KEPT: Line[] = [
+  ["YOU", "There's something on here for you. Not tonight. When you're out, I'll hand it to you myself."],
+  ["RHEA", "That's a promise, then. You have to come back to keep it."],
+];
+export const ROAD_END: Line[] = [["RHEA", "The Basin's ahead of you. Follow the white light. I'm right here."]];
+export const BASIN_ROAD_PLAYED: Line[] = [["RHEA", "Burnt bits. I keep thinking it. Sorry. Go on."]];
+export const BASIN_ROAD_KEPT: Line[] = [["RHEA", "You still owe me a recording. I haven't forgotten."]];

@@ -405,7 +405,7 @@ class TradingPost {
       void say(S.SURPLUS_FIRST);
     }
     // once the towers are waking, Rhea is close enough on the radio to hear him
-    const late = save.storyDone || ["pylons", "boss", "changed", "settlement", "basin", "choir", "finale"].includes(String(save.flags.chapter ?? ""));
+    const late = save.storyDone || ["pylons", "boss", "changed", "settlement", "road", "basin", "choir", "finale"].includes(String(save.flags.chapter ?? ""));
     if (station === "post" && late && !save.flags.dezKnown && !voice.busy) {
       save.flags.dezKnown = true;
       persist();

@@ -192,6 +192,7 @@ export const REWARDS = {
   tower: [5, "The tower shed shards as it woke."],
   warden: [20, "He'd been keeping them. All of them."],
   evidence: [2, "Someone left shards with it."],
+  road: [10, "The last relay had a Meridian float tin taped inside."],
 } as const;
 
 /** Take shards in. Every source goes through here. */
