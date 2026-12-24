@@ -7,6 +7,11 @@
 //   Scrap + Batteries → Rattle     wired tin and a buzzer: throw it, and what's
 //                                  hunting you goes to listen to it instead
 //   Scrap + Fuel      → 2 shells   for the flare gun
+//   Scrap + Food      → Snare      set at your feet; holds the first thing in
+//   Fuel + Batteries  → Firebomb   thrown: a pool of fire that burns and lights
+//   Food + Fuel       → Smoke tin  thrown: a cloud; what's hunting you loses you
+//
+// G (L3, the tin button on a phone) uses the quick tool without opening the case.
 //
 // Below the grid, the holster: every weapon you've found. Pick one to hold it,
 // or spend a scrap mending it.
@@ -19,11 +24,17 @@ import { save } from "./save";
 import { ECHOES } from "./script";
 import { replayEcho } from "./echo";
 import { arsenal, DEFS, WEAPON_ORDER, type WeaponId } from "./weapons";
+import { type ToolKind, toolsUpdate, useTool } from "./tools";
 
-type Kind = Res | "med" | "ration" | "rattle" | "flares" | "arrows";
+type Kind = Res | "med" | "ration" | "rattle" | "flares" | "arrows" | ToolKind;
+type Made = "ration" | "rattle" | ToolKind;
+const MADE = new Set<Kind>(["ration", "rattle", "snare", "firebomb", "smoke"]);
+const isMade = (k: Kind): k is Made => MADE.has(k);
 
 /** What you've made. Lives as long as your supplies do (until you go down). */
-export const crafted = { ration: 0, rattle: 0 };
+export const crafted: Record<Made, number> = { ration: 0, rattle: 0, snare: 0, firebomb: 0, smoke: 0 };
+/** What G uses: the last tool you made or used. */
+let quick: "rattle" | ToolKind = "rattle";
 
 const INFO: Record<Kind, { name: string; desc: string; icon: string }> = {
   food: { name: "Food", desc: "Tins without labels, a sleeve of crackers. Eat by the fire, or put it with water for a proper meal.", icon: "M8 10h16v14a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z M8 10q8-4 16 0 M11 15h10" },
@@ -35,6 +46,9 @@ const INFO: Record<Kind, { name: string; desc: string; icon: string }> = {
   ration: { name: "Ration", desc: "Food and water together, warm if you were lucky. Eaten anywhere, it puts real strength back.", icon: "M7 14h18l-2 10H9z M10 14q6-7 12 0 M12 10l1-3 M16 10V6 M20 10l-1-3" },
   flares: { name: "Flare shells", desc: "Fat orange shells for the flare gun. Scrap for the case, fuel for the charge.", icon: "M11 8h10v18H11z M11 13h10 M14 4h4v4h-4z M16 17v5" },
   arrows: { name: "Arrows", desc: "Straight shafts, fletched. If one doesn't break, you can pull it out of whatever it hit.", icon: "M6 26 24 8 M18 7h7v7 M6 26l2-6 M6 26l6-2" },
+  snare: { name: "Snare", desc: "A wire noose staked down beside a bait tin. Set it at your feet: the first thing that walks into it is held fast and cut. A Brute tears it out.", icon: "M16 22a7 4 0 1 0 0.01 0 M23 22V10 M21 10h4 M14 20h4v3h-4z" },
+  firebomb: { name: "Firebomb", desc: "A fuel tin with a battery spark taped to the cap. Thrown, it bursts into a pool of fire that burns what stands in it. The Thing won't cross it.", icon: "M11 12h10v14H11z M13 8h6v4h-6z M16 4c2 2-1 3 1 4 M14 18l2-3 2 3-2 3z" },
+  smoke: { name: "Smoke tin", desc: "Wax paper and a fuel tab, damped so it chokes instead of burning. Thrown, it rolls out a thick cloud. Whatever's hunting you near it loses you.", icon: "M11 16h10v10H11z M10 12q3-4 6-1t6-2 M9 8q3-3 6 0t7-1" },
   rattle: { name: "Rattle", desc: "A tin full of bolts with a buzzer wired in. Thrown, it rattles for a while, and what's hunting you goes to find it.", icon: "M11 9h10v16H11z M11 13h10 M11 21h10 M14 16l1 2 2-3 1 2 M21 6l3-2 M21 9l4 0" },
 };
 
@@ -43,24 +57,29 @@ const RECIPES: { a: Kind; b: Kind; make: Kind; how: string }[] = [
   { a: "water", b: "fuel", make: "med", how: "Boiled, and a dressing washed and wrung out." },
   { a: "scrap", b: "batteries", make: "rattle", how: "Wired, taped, shaken. It works." },
   { a: "scrap", b: "fuel", make: "flares", how: "Two shells, packed tight. Keep them dry." },
+  { a: "scrap", b: "food", make: "snare", how: "Wire twisted to a noose, a tin of crumbs for bait." },
+  { a: "fuel", b: "batteries", make: "firebomb", how: "Fuel in the tin, the spark taped to the cap. Careful." },
+  { a: "food", b: "fuel", make: "smoke", how: "Packed damp. It'll smoke, not burn." },
 ];
 
 const count = (k: Kind): number =>
-  k === "med" ? player.medkits : k === "ration" || k === "rattle" ? crafted[k] : k === "flares" || k === "arrows" ? arsenal.s[k] : supplies[k as Res];
-const cap = (k: Kind) => (k === "med" ? 9 : k === "ration" || k === "rattle" ? 3 : k === "flares" ? 9 : k === "arrows" ? 24 : carryCap());
+  k === "med" ? player.medkits : isMade(k) ? crafted[k] : k === "flares" || k === "arrows" ? arsenal.s[k] : supplies[k as Res];
+const cap = (k: Kind) => (k === "med" ? 9 : isMade(k) ? 3 : k === "flares" ? 9 : k === "arrows" ? 24 : carryCap());
 const take = (k: Kind) => {
   if (k === "flares" || k === "arrows") arsenal.addAmmo(k, -1);
   else if (k === "med") player.medkits--;
-  else if (k === "ration" || k === "rattle") crafted[k]--;
+  else if (isMade(k)) crafted[k]--;
   else supplies[k as Res]--;
 };
 const give = (k: Kind) => {
   if (k === "flares") arsenal.addAmmo("flares", 2);
   else if (k === "med") player.medkits++;
-  else if (k === "ration" || k === "rattle") crafted[k]++;
-  else supplies[k as Res]++;
+  else if (isMade(k)) {
+    crafted[k]++;
+    if (k !== "ration") quick = k;
+  } else supplies[k as Res]++;
 };
-const ORDER: Kind[] = ["med", "ration", "rattle", "flares", "arrows", "food", "water", "fuel", "scrap", "batteries"];
+const ORDER: Kind[] = ["med", "ration", "rattle", "firebomb", "smoke", "snare", "flares", "arrows", "food", "water", "fuel", "scrap", "batteries"];
 const slots = () => (carryCap() > 5 ? 12 : 8);
 
 let open = false;
@@ -199,10 +218,12 @@ function use(k: Kind) {
     player.stamina = 100;
     sfx.heal();
     toast("You eat. It helps.", 1600);
-  } else if (k === "rattle") {
-    crafted.rattle--;
+  } else if (k === "rattle" || k === "snare" || k === "firebomb" || k === "smoke") {
+    crafted[k]--;
+    quick = k;
     toggleCase(false);
-    throwRattle();
+    if (k === "rattle") throwRattle();
+    else useTool(k);
     return;
   }
   render();
@@ -255,7 +276,41 @@ const rattles: ((dt: number) => boolean)[] = [];
 /** Thrown things in flight or on the ground. Run every frame the world runs. */
 export function caseUpdate(dt: number) {
   for (let i = rattles.length - 1; i >= 0; i--) if (!rattles[i](dt)) rattles.splice(i, 1);
+  toolsUpdate(dt);
+  paintQuick();
 }
+
+// ------------------------------------------------------------------ the quick tool
+const QUICK: ("rattle" | ToolKind)[] = ["rattle", "firebomb", "smoke", "snare"];
+/** The tool G would use now: the last one, else any you're carrying. */
+function quickKind() {
+  if (crafted[quick] > 0) return quick;
+  return QUICK.find((k) => crafted[k] > 0) ?? null;
+}
+/** G: use the quick tool without opening the case. */
+export function useQuickTool() {
+  const k = quickKind();
+  if (!k) {
+    toast("No tools made. Combine supplies in the case (I).", 1800);
+    return;
+  }
+  crafted[k]--;
+  quick = k;
+  if (k === "rattle") throwRattle();
+  else useTool(k);
+}
+let quickEl: HTMLElement | null = null;
+let quickShown = "";
+function paintQuick() {
+  if (!quickEl) return;
+  const k = quickKind();
+  const text = k ? `${INFO[k].name} ×${crafted[k]}` : "";
+  if (text === quickShown) return;
+  quickShown = text;
+  quickEl.classList.toggle("show", !!k);
+  if (k) quickEl.innerHTML = `${svg(INFO[k].icon, 20)}<span>${text}</span><kbd>G</kbd>`;
+}
+export const hasQuickTool = () => !!quickKind();
 
 // ------------------------------------------------------------------ open / close
 export const caseOpen = () => open;
@@ -280,6 +335,9 @@ export function toggleCase(on = !open) {
 }
 
 export function initCase() {
+  quickEl = document.createElement("div");
+  quickEl.id = "quick-tool";
+  document.body.appendChild(quickEl);
   root = document.createElement("div");
   root.id = "case";
   root.className = "screen";

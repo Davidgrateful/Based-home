@@ -61,7 +61,7 @@ import { stealth } from "./stealth";
 import { boss } from "./boss";
 import { arsenal } from "./weapons";
 import { FarCull } from "./perf";
-import { caseOpen, caseUpdate, crafted, initCase, throwRattle } from "./inventory";
+import { caseOpen, caseUpdate, crafted, initCase, throwRattle, useQuickTool } from "./inventory";
 import { Reactive } from "./reactive";
 import { PUSH } from "./wind";
 import { CAMP, floorFx, OLD_CAMP, STATION, TRADE } from "./world";
@@ -847,6 +847,10 @@ function tick(now?: number) {
           sfx.heal();
           toast("Medkit used");
         }
+        healCd = 0.6;
+      }
+      if (input.tap("KeyG") && healCd <= 0) {
+        useQuickTool();
         healCd = 0.6;
       }
     }

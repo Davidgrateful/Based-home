@@ -25,6 +25,7 @@ export const ACTIONS: [code: string, label: string][] = [
   ["KeyF", "Attack"],
   ["KeyE", "Interact"],
   ["KeyQ", "Medkit"],
+  ["KeyG", "Quick tool"],
   ["Tab", "Lock on"],
   ["KeyI", "Case"],
   ["KeyM", "Map"],

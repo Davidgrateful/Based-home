@@ -338,7 +338,7 @@ class Survival {
   /** A new story: empty pockets, every spot full again. */
   reset() {
     for (const k of Object.keys(supplies) as Res[]) supplies[k] = 0;
-    crafted.ration = crafted.rattle = 0;
+    crafted.ration = crafted.rattle = crafted.snare = crafted.firebomb = crafted.smoke = 0;
     arsenal.reset();
     for (const s of this.spots) {
       s.taken = false;

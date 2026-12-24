@@ -753,3 +753,12 @@ body.calm #flash.go { animation: flash-calm 2.6s ease-out; }
 @keyframes flash-calm { 0% { opacity: 0 } 20% { opacity: 0.35 } 100% { opacity: 0 } }
 body.calm.echoing #game { animation: none; }
 body.calm #hit, body.calm .hit { animation-duration: 0.6s; }
+
+/* the quick tool: what G throws, sitting over the weapon panel */
+#quick-tool { position: fixed; right: 26px; bottom: 72px; z-index: 20; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: rgba(10, 11, 13, 0.5); border: 1px solid rgba(232, 226, 214, 0.12); color: var(--ink); font: 600 11px var(--ui); letter-spacing: 0.1em; text-transform: uppercase; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+#quick-tool.show { opacity: 1; }
+#quick-tool svg { color: #e0b04a; }
+#quick-tool kbd { font: 600 10px var(--ui); padding: 1px 5px; border: 1px solid rgba(232, 226, 214, 0.3); border-radius: 3px; }
+body:not(.playing) #quick-tool, body.photo #quick-tool { display: none; }
+#t-btns [data-act="tool"] { right: 222px; bottom: 126px; width: 46px; height: 46px; }
+body.touch #quick-tool kbd { display: none; }

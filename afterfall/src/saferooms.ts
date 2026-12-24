@@ -33,7 +33,7 @@ interface Rest {
   hp: number;
   med: number;
   sup: Record<Res, number>;
-  made: { ration: number; rattle: number };
+  made: { ration: number; rattle: number; snare?: number; firebomb?: number; smoke?: number };
   when: number;
 }
 
@@ -155,6 +155,9 @@ export class SafeRooms {
     for (const k of Object.keys(supplies) as Res[]) supplies[k] = Math.max(supplies[k], rest.sup[k] ?? 0);
     crafted.ration = rest.made?.ration ?? 0;
     crafted.rattle = rest.made?.rattle ?? 0;
+    crafted.snare = rest.made?.snare ?? 0;
+    crafted.firebomb = rest.made?.firebomb ?? 0;
+    crafted.smoke = rest.made?.smoke ?? 0;
     toast(`Back at ${r.name}.`, 2000);
     return true;
   }
