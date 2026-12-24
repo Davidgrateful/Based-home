@@ -1202,3 +1202,16 @@ export const SQ_LAST_BACK = (loops: number): Line[] =>
         ["TRADER", "You again. With a band. You brought me one last time too, didn't you? I can tell by your face.", OREN],
         ["TRADER", "Every time you come back, I've forgotten him again. Every time, you remember. Keep doing that.", OREN],
       ];
+
+// ------------------------------------------------------------------ the Echo at the fire (echo.ts)
+const P7 = { name: "Patient 0007", pitch: 1.18 } as const;
+/** She notices you. */
+export const VIGNETTE_NOTICE: Line[] = [["ECHO", "...You can see me? Nobody ever looks this way.", P7]];
+export const VIGNETTE_SIT: Line[] = [
+  ["ECHO", "This was my fire, first. Before the camp, before the plane. I lit it the night I came through.", P7],
+  ["YOU", "Patient seven."],
+  ["ECHO", "Is that what's left? A number by a fire. Well. Better than nothing by a fire.", P7],
+  ["ECHO", "They told me I'd be home by spring. I've seen so many springs here. None of them were mine.", P7],
+  ["ECHO", "Keep it lit for the next one. Somebody always comes. Somebody always needs the light.", P7],
+];
+export const VIGNETTE_LEFT: Line[] = [["ECHO", "Oh. Of course. Go on, then. It's warm when you get back.", P7]];

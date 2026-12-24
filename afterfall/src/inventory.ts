@@ -15,6 +15,9 @@ import { $, enemies, input, player, sfx, state, toast, TOUCH, world } from "./ct
 import { carryCap, supplies, type Res } from "./survival";
 import { net } from "./net";
 import { heightAt } from "./world";
+import { save } from "./save";
+import { ECHOES } from "./script";
+import { replayEcho } from "./echo";
 import { arsenal, DEFS, WEAPON_ORDER, type WeaponId } from "./weapons";
 
 type Kind = Res | "med" | "ration" | "rattle" | "flares" | "arrows";
@@ -149,6 +152,7 @@ function render() {
              </div>`
           : `<p class="cs-none">Nothing. Search what you find out there.</p>`
       }
+      ${save.echoes.length ? `<p class="kicker cs-hol">Echoes</p><ul class="cs-echoes">${[...save.echoes].sort((x, y) => x - y).map((id) => `<li><span>Patient ${ECHOES[id].patient}</span><button class="btn" data-echo="${id}">Replay</button></li>`).join("")}</ul>` : ""}
       <ul class="cs-recipes">${RECIPES.map((r) => `<li class="${count(r.a) && count(r.b) ? "have" : ""}">${INFO[r.a].name} + ${INFO[r.b].name} <span>→</span> ${INFO[r.make].name}</li>`).join("")}</ul>
       <p class="cs-hint">${hint}</p>
       <button class="cs-close" data-act="close" aria-label="Close">×</button>
@@ -281,7 +285,12 @@ export function initCase() {
   root.className = "screen";
   document.body.appendChild(root);
   root.addEventListener("click", (e) => {
-    const t = (e.target as HTMLElement).closest("[data-i],[data-act],[data-w]") as HTMLElement | null;
+    const t = (e.target as HTMLElement).closest("[data-i],[data-act],[data-w],[data-echo]") as HTMLElement | null;
+    if (t?.dataset.echo) {
+      toggleCase(false);
+      void replayEcho(Number(t.dataset.echo));
+      return;
+    }
     if (!t) return;
     const list = items();
     if (t.dataset.w) {

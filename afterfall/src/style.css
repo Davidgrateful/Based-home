@@ -742,3 +742,8 @@ body.touch #ach { right: 12px; bottom: auto; top: 12px; }
 .run-code input { width: 9ch; margin-left: 6px; padding: 5px 8px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.2); color: var(--ink); font: 13px var(--mono); text-transform: uppercase; }
 #code-msg { color: var(--dim, rgba(220, 222, 226, 0.6)); font-size: 12px; }
 @media (max-width: 560px) { .run-report { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---- the case: Echo replays (inventory.ts) ---- */
+.cs-echoes { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; max-height: 150px; overflow-y: auto; }
+.cs-echoes li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 12px var(--ui); color: var(--ink); }
+.cs-echoes .btn { padding: 3px 10px; font-size: 11px; }
