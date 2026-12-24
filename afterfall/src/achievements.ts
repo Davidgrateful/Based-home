@@ -2,6 +2,7 @@
 // ("ach:<id>"). Most are read off the save once a second; the Warden's two
 // are told to us by the fight. Story ones stay hidden until earned, so the
 // list on the title screen doesn't give anything away.
+import { sideProgress } from "./sidequests";
 import { save, persist, MEMORIES } from "./save";
 import { FILES } from "./files";
 import { ECHOES } from "./script";
@@ -15,7 +16,7 @@ interface Ach {
   check?: () => boolean;
 }
 
-const sideDone = () => ["teo", "ines", "dez"].filter((id) => save.flags["sq:" + id] === "done").length;
+const sideDone = () => sideProgress().filter((q) => q.step === "done").length;
 const filesFound = () => FILES.filter((f) => save.flags["mf:" + f.id]).length;
 const deaths = () => Number(save.flags.deaths ?? 0);
 
@@ -25,7 +26,7 @@ export const ACHIEVEMENTS: Ach[] = [
   { id: "files", name: "Paper trail", desc: "Find all ten Meridian files.", check: () => filesFound() >= FILES.length },
   { id: "echoes", name: "Whole again", desc: "Find every Echo.", check: () => save.echoes.length >= ECHOES.length },
   { id: "teo", name: "Teodor", desc: "Give Teo his name back.", secret: true, check: () => save.flags["sq:teo"] === "done" },
-  { id: "side", name: "Good neighbour", desc: "Finish all three side stories.", check: () => sideDone() >= 3 },
+  { id: "side", name: "Good neighbour", desc: "Finish every side story.", check: () => sideDone() >= sideProgress().length },
   { id: "warden", name: "Riboflavin", desc: "Reach Noah.", secret: true },
   { id: "untouched", name: "Steady hands", desc: "Beat the Warden without falling once in the fight.", secret: true },
   { id: "ending", name: "Patient 10001", desc: "See the story through.", secret: true, check: () => save.storyDone },

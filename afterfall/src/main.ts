@@ -570,7 +570,7 @@ document.addEventListener("pointerlockchange", () => {
   if (photo.active && !input.locked && !TOUCH) photo.exit(camera);
   if (caseOpen()) return; // the case unlocks the mouse itself
   if (tradingPost.open) return; // the post pauses the world itself; leaving it resumes
-  const overlay = $("shop").classList.contains("show") || $("end").classList.contains("show");
+  const overlay = $("shop").classList.contains("show") || $("end").classList.contains("show") || $("choice").classList.contains("show");
   const playing = state.mode !== "title" && !cine.active && !overlay;
   state.paused = !input.locked && playing;
   $("pause").classList.toggle("show", state.paused);

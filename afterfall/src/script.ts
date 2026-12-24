@@ -1114,3 +1114,91 @@ export const RHEA_TRUST_2: Line[] = [
   ["RHEA", "...That's a lie. I think about a kitchen. A window. Somebody else's turn to keep watch."],
   ["RHEA", "If there's an after, {name}, I'd like you to be in it. Even if you don't remember why."],
 ];
+
+// ------------------------------------------------------------------ more side stories (sidequests.ts)
+const MAREN = { name: "Maren", pitch: 0.96, rate: 0.92 } as const;
+const OREN = { name: "Oren", pitch: 0.88, rate: 0.95 } as const;
+
+// The Empty Chair
+export const SQ_CHAIR_ASK: Line[] = [
+  ["INES", "That chair's for Abel. Don't sit in it.", MAREN],
+  ["INES", "He went for wood and didn't come back. But I hear him at night, out past the north stones. He calls my name.", MAREN],
+  ["INES", "They won't go. They say it isn't him. You go. Please. Tell me what's out there.", MAREN],
+];
+export const SQ_CHAIR_FOUND: Line[] = [
+  ["YOU", "A cairn. Old. Moss on every stone. A band on top: Patient 2107. Abel."],
+  ["YOU", "He's been here a long time. Many fires. Whatever calls her name, it isn't him."],
+];
+export const SQ_CHAIR_TRUTH: Line[] = [
+  ["YOU", "I found him, Maren. Under stones. It's been years. The voice isn't Abel."],
+  ["INES", "...I know. I think I knew. I just wanted someone else to say it.", MAREN],
+  ["INES", "He used to work the towers before we came down. He said they weren't built to send. They were built to listen.", MAREN],
+  ["INES", "Take that with you. He'd want it used.", MAREN],
+];
+export const SQ_CHAIR_KIND: Line[] = [
+  ["YOU", "I didn't find him. Just trees."],
+  ["INES", "Then he's still out there. Good. I'll keep his chair warm.", MAREN],
+  ["INES", "Sit with me a while? Not in his. In yours.", MAREN],
+];
+
+// Patient 4382
+export const SQ_4382_ASK: Line[] = [
+  ["INES", "You read bands now? Then find mine on the wall. Four three eight two."],
+  ["INES", "I took it off the day I stopped counting days. I want to see if I can still look at it."],
+];
+export const SQ_4382_FOUND: Line[] = [["YOU", "Four three eight two. Bottom row, nearly white. Somebody tied a thread through it, twice."]];
+export const SQ_4382_BACK: Line[] = [
+  ["INES", "That's the one. The thread was my daughter's. She was six. She'll be... I don't know what she'll be."],
+  ["INES", "Everyone here asks the same thing: if a door opened, would you go?"],
+  ["INES", "I would. And I'm scared she'd look at me like a stranger. Like a number. That's why I stay and light the lamps."],
+  ["INES", "Keep it for me a while. If you go home, someone should carry it."],
+];
+
+// Nine Years of Silence
+export const DEZ_JOURNAL = [
+  "DEZ REYES — LOG, IN PENCIL",
+  "Day 3: Radio works. Nobody answers. Okafor says batteries for a year if we're careful.",
+  "Day 90: Okafor rigged a relay at the mast. Went to test the far side. Asked me to come. I said I was tired.",
+  "Day 91: Lit the fire high all night.",
+  "Year 2: Built the table. Trading keeps the hands busy. Stopped saying the date. Started saying his name instead.",
+  "Year 6: A woman on the channel. Vance. She talks to someone in a bed like they can hear. I answer every night. She never hears. Maybe that's fair.",
+  "Year 9: If anyone reads this: wire the relay. Tell her it wasn't her fault. Tell me it wasn't mine.",
+];
+export const SQ_DEZ9_ASK: Line[] = [
+  ["TRADER", "You wired the relay. She talks to me now. Every night. I don't know what to do with that.", { name: "Dez" }],
+  ["TRADER", "My log's under the table. Read it, if you want. Then tell me if I've earned the right to keep talking to her.", { name: "Dez" }],
+];
+export const SQ_DEZ9_FOUND: Line[] = [
+  ["TRADER", "Year one. This is Reyes on the mast. Okafor, if you can hear this, the fire's lit.", { name: "Dez", radio: true }],
+  ["TRADER", "Year four. Okafor. ...Just checking the channel.", { name: "Dez", radio: true }],
+  ["TRADER", "Year seven. Vance, it's Reyes. You can't hear me. I'll say it anyway. Goodnight.", { name: "Dez", radio: true }],
+];
+export const SQ_DEZ9_BACK: Line[] = [
+  ["YOU", "You kept the fire lit for him. Every night. For nine years."],
+  ["TRADER", "He asked me to come with him. I said I was tired. That's the whole story. Nine years of it.", { name: "Dez" }],
+  ["YOU", "You told Rhea it wasn't her fault. Try saying it to yourself."],
+  ["TRADER", "...It wasn't my fault. Huh. Sounds stupid out loud. Okafor would've laughed at me.", { name: "Dez" }],
+];
+
+// The Last Wristband
+export const SQ_LAST_ASK: Line[] = [
+  ["TRADER", "I lost my brother's band near where you came down. By the stones. Bring it back and I'll owe you.", OREN],
+];
+/** What you find there depends on how many times the world has reset. */
+export const SQ_LAST_FOUND = (loops: number): Line[] =>
+  loops === 0
+    ? [["YOU", "His brother's band, in the moss. And under it another one. Ten thousand and one. Mine. I'm wearing mine."]]
+    : [
+        ["YOU", "His brother's band. And under it, one of mine. Ten thousand and one, scratched with a tally: " + (loops + 1) + "."],
+        ["YOU", "I've been here before. I left it for myself."],
+      ];
+export const SQ_LAST_BACK = (loops: number): Line[] =>
+  loops === 0
+    ? [
+        ["TRADER", "A band? I didn't... my brother? I had a brother?", OREN],
+        ["TRADER", "Keep it. It sounds like somebody I'd have liked. I'm sorry. Things go, here.", OREN],
+      ]
+    : [
+        ["TRADER", "You again. With a band. You brought me one last time too, didn't you? I can tell by your face.", OREN],
+        ["TRADER", "Every time you come back, I've forgotten him again. Every time, you remember. Keep doing that.", OREN],
+      ];

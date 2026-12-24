@@ -224,7 +224,7 @@ export function knownPatients(): { no: string; where: string }[] {
 }
 
 let noteT = 0;
-function showNote(lines: string[]) {
+export function showNote(lines: string[]) {
   const el = $("note");
   el.innerHTML = lines.map((l) => `<p>${l}</p>`).join("");
   el.classList.remove("show");
