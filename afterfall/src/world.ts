@@ -9,7 +9,8 @@ import { surface } from "./surface";
 import { buildPond, POND, pondCarve, pondDist } from "./pond";
 import { wind as WIND, WIND_DECL, windUniforms } from "./wind";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { buildAircraft, wreckPieces, type Aircraft } from "./aircraft";
+import { buildAircraft, FUSE, section, wreckPieces, type Aircraft } from "./aircraft";
+import { addSolid, underSolid } from "./solids";
 import { Forest, SHADOW_LAYER, type TreeSpot } from "./flora";
 import { NearField, placeProps, type Placed } from "./props";
 import { buildAmbulance } from "./ambulance";
@@ -893,26 +894,84 @@ export class World {
     aft.position.z = -(-4.6 + 3.6) / 2;
     const aftH = place(aft, -21, 30, Math.PI / 2, 1.55, 0.12);
     this.cameraBlockers.push(aftH);
-    for (let i = -4; i <= 4; i += 3) this.colliders.push({ x: -21 + i, z: 30, r: 2.4 });
+    // its structure, in the fuselage's own frame: a floor you can stand on,
+    // the hull either side, the stretcher bays and cabinets down the walls
+    {
+      const r = FUSE.r;
+      const floorY = -r * 0.42 + 0.025;
+      const z0 = -4.6;
+      const z1 = 3.6;
+      const zc = (z0 + z1) / 2;
+      const len = z1 - z0;
+      const fw = r * 0.8;
+      addSolid(aft, fw * 2, floorY + r, len, 0, (floorY - r) / 2, zc, { footing: "metal" });
+      for (const side of [-1, 1]) addSolid(aft, r - fw, r * 2, len, side * (fw + (r - fw) / 2), 0, zc, { footing: "metal" });
+      for (let z = z0 + 0.25 + 1.2; z <= z1 - 0.25 - 1.0; z += 2.15)
+        for (const side of [-1, 1]) {
+          addSolid(aft, 0.62, 0.69, 1.95, side * r * 0.5, floorY + 0.345, z, { footing: "metal" }); // a stretcher
+          addSolid(aft, 0.6, 0.7, 0.42, side * r * 0.74, floorY + 0.35, z + 1.25, { footing: "metal" }); // its cabinet
+        }
+      // a floor panel torn loose at the open end, bent down to the dirt: the way in
+      const rampLen = 1.82;
+      const ramp = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 0.05, rampLen),
+        new THREE.MeshStandardMaterial({ color: 0x4a4744, roughness: 0.7, metalness: 0.5 }),
+      );
+      ramp.position.set(0, floorY - 0.31 - 0.025, z1 + 0.85);
+      ramp.rotation.x = 0.35;
+      ramp.castShadow = ramp.receiveShadow = true;
+      aft.add(ramp);
+      for (let k = -0.6; k <= 0.61; k += 0.4) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.04, 0.05), ramp.material);
+        rib.position.set(0, 0.035, k);
+        ramp.add(rib);
+      }
+      addSolid(aft, 1.5, 0.05, rampLen, ramp.position.x, ramp.position.y, ramp.position.z, { rot: [0.35, 0, 0], footing: "metal" });
+    }
     // the nose and cockpit, broken off and slewed round
     const nose = W.piece(3.6, 12);
     nose.position.z = -(3.6 + 12) / 2;
     const noseH = place(nose, -0.5, 37, Math.PI / 2 - 0.12, 1.5, -0.08);
     this.cameraBlockers.push(noseH);
-    for (let i = -5; i <= 5; i += 3) this.colliders.push({ x: -0.5 + Math.cos(0.12) * i, z: 37 + Math.sin(0.12) * i, r: 2.3 });
+    // the hull in slices, following its taper (the torn end is closed by the first)
+    const hull = (parent: THREE.Object3D, a: number, b: number, n: number) => {
+      for (let i = 0; i < n; i++) {
+        const za = a + ((b - a) * i) / n;
+        const zb = a + ((b - a) * (i + 1)) / n;
+        const sa = section(za);
+        const sb = section(zb);
+        const r = Math.max(sa.r, sb.r) * 0.96;
+        addSolid(parent, r * 2, r * 2, Math.abs(zb - za), 0, (sa.y + sb.y) / 2, (za + zb) / 2, { footing: "metal" });
+      }
+    };
+    hull(nose, 3.6, 12, 6);
     // the tail with its fin, nose-down in the dirt
     place(W.tail, -30.5, 30.5, Math.PI / 2 + 0.3, 0.6, -0.3);
-    this.colliders.push({ x: -31, z: 30.5, r: 2.4 });
+    hull(W.tail, FUSE.tail, -6.2, 5);
     // a wing, torn off at the root
     const wingH = place(W.wing, -27.5, 18.5, 0.35 + Math.PI, 0.25, 0.08);
     wingH.scale.setScalar(1.2);
-    for (let i = -6; i <= 6; i += 2.5) this.colliders.push({ x: -22 + Math.cos(0.35) * i, z: 20.5 - Math.sin(0.35) * i, r: 1.4 });
+    // the wing in four spans, its top where the skin is: you can climb on it
+    {
+      const span = 8.6;
+      const dih = THREE.MathUtils.degToRad(3);
+      for (let j = 0; j < 4; j++) {
+        const f0 = j / 4;
+        const f1 = (j + 1) / 4;
+        const c = THREE.MathUtils.lerp(3.9, 1.25, (f0 + f1) / 2);
+        const leA = -3.3 * f0;
+        const teB = -3.3 * f1 - THREE.MathUtils.lerp(3.9, 1.25, f1);
+        const sp = (span * (f0 + f1)) / 2;
+        const t = 0.1 * c;
+        addSolid(W.wing, (span / 4) * 1.02, t, leA - teB, sp * Math.cos(dih), sp * Math.sin(dih), (leA + teB) / 2, { rot: [0, 0, dih], footing: "metal" });
+      }
+    }
     // an engine, thrown clear
     place(W.engine, -16, 17.5, 1.1, 0.45, 0.4).scale.setScalar(1.2);
     this.colliders.push({ x: -16, z: 17.5, r: 1.5 });
 
     // fires: burning fuel, black smoke
-    for (const [x, z, s] of [[-15, 30, 1.4], [-16, 17.5, 1], [-1.8, 36, 1.1], [-3.5, 6, 0.5]] as const) {
+    for (const [x, z, s] of [[-13.6, 33.6, 1.4], [-16, 17.5, 1], [-1.8, 36, 1.1], [-3.5, 6, 0.5]] as const) {
       const fire = new Fire({ size: 1.8 * s, smoke: 2, light: 18 * s, lightRange: 22 });
       fire.group.position.set(x, heightAt(x, z) + 0.05, z);
       this.scene.add(fire.group);
@@ -1024,7 +1083,12 @@ export class World {
     bark.repeat.set(1, 2);
     const wood = std(0x6a5c4e, { roughness: 1, map: bark });
     const raw = std(0x8a7458, { roughness: 1 }); // broken wood, weathered a little
-    for (const [x, z, h, fall] of [[-33, 24.5, 2.8, 0.3], [-24, 41.5, 3.4, -0.2], [-15, 23, 2.2, 0.5], [-6, 42.5, 3, -0.4], [-28, 23, 1.6, 0.2]] as const) {
+    for (const [x0, z0, h, fall] of [[-33, 24.5, 2.8, 0.3], [-24, 41.5, 3.4, -0.2], [-15, 23, 2.2, 0.5], [-6, 42.5, 3, -0.4], [-28, 23, 1.6, 0.2]] as const) {
+      // nothing of the wreck may stand on a trunk: step it clear of the hull and the wing
+      let x: number = x0;
+      let z: number = z0;
+      const onWreck = (px: number, pz: number, pad: number) => underSolid(px, pz, pad, (q) => q.footing === "metal");
+      for (let k = 0; k < 40 && onWreck(x, z, 0.9); k++) z += 0.5;
       const g = new THREE.Group();
       const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.38, h, 9), wood);
       stump.position.y = h / 2;
@@ -1041,7 +1105,14 @@ export class World {
       at(g, x, z);
       const top = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.3, 7, 8), wood);
       top.rotation.set(Math.PI / 2, 0, fall);
-      at(top, x + 3.2, z + Math.sign(31 - z) * -1.5, 0.3).rotation.y = 1.4 + fall;
+      // its top thrown down beside it, never across the wreck
+      let tx = x + 3.2;
+      let tz = z + Math.sign(31 - z) * -1.5;
+      if (onWreck(tx, tz, 3.6)) {
+        tx = x - 3.2;
+        tz = z + Math.sign(31 - z) * 1.5;
+      }
+      if (!onWreck(tx, tz, 3.6)) at(top, tx, tz, 0.3).rotation.y = 1.4 + fall;
       this.colliders.push({ x, z, r: 0.5 });
     }
     // a stretcher, folded in half against the ground
@@ -1842,7 +1913,9 @@ export class World {
     // hold them, so they stay unplanted (the rand() calls keep the forest in place)
     bulbs.count = 0;
     // nothing grows in the pond (filtered after placing, so the rest of the forest keeps its places)
-    const dry = (x: number, z: number) => pondDist(x, z) > POND.r + 1.5 && Math.hypot(x - VILLAGE.x, z - VILLAGE.z) > VILLAGE_CLEAR;
+    // nothing grows through the pond, Lowmere's clearing or the wreck lying on the ground
+    const wreck = (x: number, z: number) => underSolid(x, z, 0.7, (q) => q.footing === "metal");
+    const dry = (x: number, z: number) => pondDist(x, z) > POND.r + 1.5 && Math.hypot(x - VILLAGE.x, z - VILLAGE.z) > VILLAGE_CLEAR && !wreck(x, z);
     this.forest = new Forest(spots.filter((t) => dry(t.x, t.z)));
     for (let i = this.treeSpots.length - 1; i >= 0; i--) if (!dry(this.treeSpots[i].x, this.treeSpots[i].z)) this.treeSpots.splice(i, 1);
     this.scene.add(this.forest.group);

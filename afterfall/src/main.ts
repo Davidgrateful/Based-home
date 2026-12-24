@@ -49,6 +49,7 @@ import { initMap, mapUpdate } from "./map";
 import { regionAt, regionsUpdate } from "./regions";
 import { threats } from "./threats";
 import { _village, village } from "./village";
+import { solids, solidsDebug } from "./solids";
 village.threat = (k) => threats.force(k);
 import { FILES, renderFilesCount } from "./files";
 import { _quests as sideQuests } from "./sidequests";
@@ -983,6 +984,8 @@ requestAnimationFrame(() =>
   road: _road,
   towers: _towers,
   village: _village,
+  solids,
+  solidsDebug: () => solidsDebug(world.scene),
   signsFresh: () => signs.freshCount,
   get stage() {
     return state.mode === "night" ? `night:${night.n}:${night.phase}` : story.stage;

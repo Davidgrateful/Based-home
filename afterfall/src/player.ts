@@ -98,7 +98,7 @@ export class Input {
 }
 
 export interface Bounds {
-  groundAt(x: number, z: number): number;
+  groundAt(x: number, z: number, feet?: number): number;
   lowAhead?(p: THREE.Vector3, dirX: number, dirZ: number): { h?: number } | null;
   constrain(p: THREE.Vector3, r: number): void;
 }
@@ -314,7 +314,7 @@ export class Player {
     // the lie of the land: climbing costs speed and breath, a downhill runs a touch quicker
     const ax = this.pos.x + Math.sin(this.moveAngle) * 0.8;
     const az = this.pos.z + Math.cos(this.moveAngle) * 0.8;
-    const grade = this.airborne ? 0 : (bounds.groundAt(ax, az) - bounds.groundAt(this.pos.x, this.pos.z)) / 0.8;
+    const grade = this.airborne ? 0 : (bounds.groundAt(ax, az, this.pos.y) - bounds.groundAt(this.pos.x, this.pos.z, this.pos.y)) / 0.8;
     this.grade += (grade - this.grade) * Math.min(1, dt * 5);
     this.vaultT = Math.max(0, this.vaultT - dt);
     this.slopeMul += ((grade > 0 ? 1 - Math.min(0.35, grade * 0.9) : 1 + Math.min(0.08, -grade * 0.3)) - this.slopeMul) * Math.min(1, dt * 6);
@@ -399,16 +399,21 @@ export class Player {
       this.dashT = Math.min(0, this.dashT + dt);
     }
     const before = this.pos.clone();
-    this.pos.x += vel.x * dt;
-    this.pos.z += vel.z * dt;
-    bounds.constrain(this.pos, 0.45);
+    // in steps no longer than a hand's width, so a fast run on a slow frame
+    // can't carry you through a wall in one jump
+    const n = Math.min(8, Math.ceil((Math.hypot(vel.x, vel.z) * dt) / 0.12));
+    for (let i = 0; i < n; i++) {
+      this.pos.x += (vel.x * dt) / n;
+      this.pos.z += (vel.z * dt) / n;
+      bounds.constrain(this.pos, 0.45);
+    }
     // walked into something: lose the speed instead of grinding against it
     const moved = Math.hypot(this.pos.x - before.x, this.pos.z - before.z);
     const meant = Math.hypot(vel.x, vel.z) * dt;
     if (meant > 1e-4 && moved < meant * 0.35 && this.dashT === 0) this.spd *= Math.max(0, 1 - dt * 10);
 
     // jump + gravity
-    const ground = bounds.groundAt(this.pos.x, this.pos.z);
+    const ground = bounds.groundAt(this.pos.x, this.pos.z, this.pos.y);
     // a log or stump in the way at a run: vault it (or press jump at it at any pace)
     const low = !this.airborne && !this.frozen && !this.firstPerson && this.dashT === 0 && (this.spd > 5.6 || input.tap("Space")) && moving
       ? bounds.lowAhead?.(this.pos, Math.sin(this.moveAngle), Math.cos(this.moveAngle))

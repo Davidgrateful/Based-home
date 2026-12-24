@@ -308,7 +308,7 @@ export function airMats(): AirMats {
 
 // ------------------------------------------------------------------ fuselage
 /** Fuselage radius and centre-line height at a station z. */
-function section(z: number) {
+export function section(z: number) {
   const { r, nose, tail, noseStart, tailStart } = FUSE;
   if (z > noseStart) {
     const t = (nose - z) / (nose - noseStart); // 1 at the shoulder, 0 at the tip

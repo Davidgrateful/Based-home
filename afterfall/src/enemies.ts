@@ -8,10 +8,17 @@
 //   thing   — not a patient: a native. Territorial, fears firelight, lunges
 
 import * as THREE from "three";
+import { pushOut, solidTop } from "./solids";
 import { Person, type Pose } from "./people";
 import { buildHandOrb, buildWardenBlade } from "./bodies";
 import { buildHumanoid, buildSpear, buildThing, type Humanoid } from "./models";
 import { type Circle, glowTexture, heightAt } from "./world";
+
+/** the ground under an enemy: terrain, or a floor it's on */
+const groundUnder = (x: number, z: number, feet: number) => {
+  const t = heightAt(x, z);
+  return Math.max(t, solidTop(x, z, Math.max(feet, t)));
+};
 
 export type EnemyKind = "hollow" | "runner" | "brute" | "shaman" | "warden" | "thing";
 /** A stalker's mind: watch, hide, follow, stalk, test you, attack, back off, look for you. */
@@ -580,7 +587,7 @@ export class EnemyManager {
     }
     for (const e of this.list) {
       const m = e.model;
-      const ground = heightAt(e.pos.x, e.pos.z);
+      const ground = groundUnder(e.pos.x, e.pos.z, e.pos.y);
       // nearest standing survivor
       let player = targets[0];
       let best = Infinity;
@@ -642,7 +649,7 @@ export class EnemyManager {
         let dy = e.netYaw - e.yaw;
         dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         e.yaw += dy * Math.min(1, dt * 10);
-        e.pos.y = e.state === "spawn" ? Math.min(ground, e.pos.y + dt * 2.6 * e.scale) : heightAt(e.pos.x, e.pos.z);
+        e.pos.y = e.state === "spawn" ? Math.min(ground, e.pos.y + dt * 2.6 * e.scale) : groundUnder(e.pos.x, e.pos.z, e.pos.y);
         if (e.state === "slamUp" && e.ring) {
           const k = 1 - Math.max(0, e.timer) / 1.3;
           e.ring.position.set(e.pos.x, ground + 0.1, e.pos.z);
@@ -893,8 +900,13 @@ export class EnemyManager {
           vx -= (pdx / pd) * 3;
           vz -= (pdz / pd) * 3;
         }
-        e.pos.x += vx * dt;
-        e.pos.z += vz * dt;
+        // in short steps against walls and hulls, so a lunge can't pass through one
+        const ns = Math.min(6, Math.ceil((Math.hypot(vx, vz) * dt) / 0.12));
+        for (let i = 0; i < ns; i++) {
+          e.pos.x += (vx * dt) / ns;
+          e.pos.z += (vz * dt) / ns;
+          pushOut(e.pos, 0.32 * e.scale, e.pos.y - e.lift);
+        }
         for (const c of this.colliders) {
           const cx = e.pos.x - c.x;
           const cz = e.pos.z - c.z;
@@ -905,7 +917,9 @@ export class EnemyManager {
             e.pos.z = c.z + (cz / d) * min;
           }
         }
-        if (e.state !== "spawn") e.pos.y = heightAt(e.pos.x, e.pos.z) + e.lift;
+        // walls, hulls, furniture: they can't walk through them either
+        pushOut(e.pos, 0.32 * e.scale, e.pos.y - e.lift);
+        if (e.state !== "spawn") e.pos.y = groundUnder(e.pos.x, e.pos.z, e.pos.y - e.lift) + e.lift;
       }
 
       // animation

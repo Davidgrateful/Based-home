@@ -23,6 +23,11 @@ import * as S from "./script";
 import { VILLAGE, VILLAGE_Y } from "./world";
 import { BUILDINGS, type Building } from "./lowmere";
 import { Person, track, untrack } from "./people";
+import { addSolid } from "./solids";
+
+/** furniture and fittings you can't walk through (building or village frame) */
+const block = (p: THREE.Object3D, w: number, h: number, d: number, x: number, y: number, z: number, ry = 0) =>
+  addSolid(p, w, h, d, x, y, z, { rot: [0, ry, 0], footing: "wood" });
 
 const OBJ = "INTERLUDE · THE VILLAGE THAT WAITED";
 type Phase = "walk" | "dark" | "spinning" | "lit" | "broadcast" | "register" | "cupboard" | "return" | "done";
@@ -686,6 +691,7 @@ function table(p: THREE.Object3D, x: number, z: number, w = 1.3, d = 0.85, ry = 
   t.position.set(x, 0, z);
   t.rotation.y = ry;
   p.add(t);
+  block(p, w, 0.78, d, x, 0.39, z, ry);
   return t;
 }
 function chair(p: THREE.Object3D, x: number, z: number, ry: number, fallen = false) {
@@ -733,6 +739,7 @@ function bed(p: THREE.Object3D, x: number, z: number, ry: number, w = 0.95, l = 
   b.position.set(x, 0, z);
   b.rotation.y = ry;
   p.add(b);
+  block(p, w + 0.06, 0.56, l + 0.1, x, 0.28, z, ry);
   return b;
 }
 function radio(p: THREE.Object3D, x: number, y: number, z: number, ry: number) {
@@ -930,15 +937,21 @@ function build() {
     if (sh.door) doors[b.id] = sh.door;
     blockers.push(...sh.blockers);
     statics.add(sh.g);
-    // walls as rows of small posts, so people and Hollow both stop at them
+    // the structure: walls (with the doorway left open), the floor you stand
+    // on, the porch deck and its posts, the door itself where it hangs
     for (const [x0, z0, x1, z1] of sh.walls) {
       const len = Math.hypot(x1 - x0, z1 - z0);
-      const n = Math.max(1, Math.round(len / 0.42));
-      for (let i = 0; i <= n; i++) {
-        const k = i / n;
-        const p = bw(b, x0 + (x1 - x0) * k, z0 + (z1 - z0) * k);
-        world.colliders.push({ x: p.x, z: p.z, r: 0.26 });
-      }
+      addSolid(sh.g, len + T, b.h, T, (x0 + x1) / 2, b.h / 2, (z0 + z1) / 2, { rot: [0, Math.atan2(-(z1 - z0), x1 - x0), 0] });
+    }
+    addSolid(sh.g, b.w, 0.36, b.d, 0, 0.06 - 0.18, 0, { footing: b.id === "gen" ? "rock" : "wood" });
+    if (b.id !== "gen") {
+      const pw = b.id === "clinic" ? 4.2 : Math.min(b.w - 1, 3.4);
+      addSolid(sh.g, pw, 0.3, 1.7, 0, 0.09 - 0.15, b.d / 2 + 0.85);
+      for (const sx of [-1, 1]) addSolid(sh.g, 0.14, 2.35, 0.14, (sx * (pw - 0.2)) / 2, 1.18, b.d / 2 + 1.6);
+    }
+    if (sh.door) {
+      const dw = b.id === "gen" ? 1.3 : 1.1;
+      addSolid(sh.door, dw - 0.04, 2.08, 0.06, dw / 2, 1.04, 0);
     }
     furnish(b, sh.g, clock);
   }
@@ -977,6 +990,7 @@ function furnish(b: Building, g: THREE.Group, clock: THREE.Texture) {
     chair(g, -0.6, 0.45, Math.PI, true);
     // stove and pipe, sideboard, the lamp on it
     box(g, 0.7, 0.85, 0.6, M.black, -inX + 0.4, 0.425, -inZ + 0.4);
+    block(g, 0.7, 0.85, 0.6, -inX + 0.4, 0.425, -inZ + 0.4);
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, b.h - 0.9, 8), M.black);
     pipe.position.set(-inX + 0.4, 0.85 + (b.h - 0.9) / 2, -inZ + 0.4);
     g.add(pipe);
@@ -985,6 +999,7 @@ function furnish(b: Building, g: THREE.Group, clock: THREE.Texture) {
     kettle.position.set(-inX + 0.35, 0.93, -inZ + 0.35);
     g.add(kettle);
     box(g, 1.4, 0.8, 0.45, M.wood, inX - 0.9, 0.4, -inZ + 0.25);
+    block(g, 1.4, 0.8, 0.45, inX - 0.9, 0.4, -inZ + 0.25);
     roomOf("ashby", [inX - 0.55, 0.8, -inZ + 0.25]);
     radio(g, inX - 1.3, 0.8, -inZ + 0.25, 0);
     wallClock(g, 0.6, 1.95, -inZ + 0.01, 0, clock);
@@ -1013,8 +1028,10 @@ function furnish(b: Building, g: THREE.Group, clock: THREE.Texture) {
       a.position.set(x, 0, z);
       a.rotation.y = ry;
       g.add(a);
+      block(g, 0.8, 0.9, 0.78, x, 0.45, z, ry);
     }
     box(g, 0.6, 0.5, 0.45, M.wood, -0.15, 0.25, -inZ + 0.35);
+    block(g, 0.6, 0.5, 0.45, -0.15, 0.25, -inZ + 0.35);
     radio(g, -0.15, 0.5, -inZ + 0.35, 0);
     roomOf("halloran", [0.35, 0.5, -inZ + 0.3]);
     const low = table(g, -0.1, 0.1, 0.7, 0.5);
@@ -1058,6 +1075,7 @@ function furnish(b: Building, g: THREE.Group, clock: THREE.Texture) {
   if (b.id === "clinic") {
     // reception: the counter, the register open on it, the PA set behind
     box(g, 2.6, 1.0, 0.6, M.trim, -1.6, 0.5, -0.3);
+    block(g, 2.7, 1.05, 0.7, -1.6, 0.52, -0.3);
     box(g, 2.7, 0.05, 0.7, M.oak, -1.6, 1.02, -0.3);
     const reg = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46), new THREE.MeshStandardMaterial({ map: registerTex(), roughness: 0.95 }));
     reg.rotation.x = -Math.PI / 2;
@@ -1065,6 +1083,7 @@ function furnish(b: Building, g: THREE.Group, clock: THREE.Texture) {
     reg.position.set(-1.6, 1.05, -0.3);
     g.add(reg);
     box(g, 1.2, 0.75, 0.55, M.wood, -2.6, 0.375, -inZ + 0.35);
+    block(g, 1.2, 0.75, 0.55, -2.6, 0.375, -inZ + 0.35);
     radio(g, -2.85, 0.75, -inZ + 0.35, 0).scale.setScalar(1.3);
     const mic = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.22, 8), M.black);
     mic.position.set(-2.3, 0.86, -inZ + 0.35);
@@ -1079,6 +1098,8 @@ function furnish(b: Building, g: THREE.Group, clock: THREE.Texture) {
     curtain.position.set(2.0, 1.4, 0.6);
     g.add(curtain);
     box(g, 0.9, 1.9, 0.4, M.white, inX - 0.5, 0.95, -inZ + 0.25);
+    block(g, 0.9, 1.9, 0.4, inX - 0.5, 0.95, -inZ + 0.25);
+    block(g, 1.1, 2.2, 0.64, 0.55, 1.1, -inZ + 0.33); // the linen cupboard
     box(g, 0.02, 1.7, 0.36, M.metal, inX - 0.95, 0.95, -inZ + 0.25);
     // the linen cupboard, tall, by the back wall: her door
     // an open carcass: back, sides, top, floor (she has to fit in it)
@@ -1128,10 +1149,13 @@ function furnish(b: Building, g: THREE.Group, clock: THREE.Texture) {
     table(g, 0, -0.5, 1.1, 0.75);
     chair(g, 0.4, -1.1, 0);
     box(g, 1.2, 0.8, 0.45, M.wood, -inX + 0.8, 0.4, -inZ + 0.25);
+    block(g, 1.2, 0.8, 0.45, -inX + 0.8, 0.4, -inZ + 0.25);
   }
   if (b.id === "gen") {
     // the generator: an engine on skids, a flywheel, the fuel drum
     box(g, 1.2, 0.12, 0.7, M.dark, 0, 0.06, -0.3);
+    block(g, 1.4, 0.75, 0.8, 0.1, 0.37, -0.3);
+    block(g, 0.65, 0.9, 0.65, -0.95, 0.45, -0.6);
     const eng = new THREE.Mesh(new RoundedBoxGeometry(0.9, 0.6, 0.55, 2, 0.05), std(0x3a5a3a, { roughness: 0.6, metalness: 0.4 }));
     eng.position.set(0, 0.42, -0.3);
     g.add(eng);
@@ -1202,6 +1226,8 @@ function street(p: THREE.Group) {
   note.position.set(-1.4, 1.45, -16.44);
   p.add(note);
   box(p, 1.6, 1.0, 0.05, M.wood, -1.4, 1.45, -16.5);
+  block(p, 1.8, 2.0, 0.16, -1.4, 1.0, -16.5);
+  block(p, 1.9, 0.6, 1.3, 1.8, 0.3, -15.05); // the bags
   for (let i = 0; i < 7; i++) suitcase(p, 1.2 + (i % 3) * 0.6, (i > 4 ? 0.38 : 0) + 0, -15.5 + Math.floor(i / 3) * 0.45, (i * 0.7) % 1.2 - 0.4, M.cloth[i % 5], 0.9 + (i % 2) * 0.2);
   box(p, 0.12, 4.2, 0.12, M.metal, 4.2, 2.1, -18.5);
   const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.3, 0.55, 12, 1, true), M.metal);
@@ -1222,6 +1248,11 @@ function street(p: THREE.Group) {
       box(p, 0.05, 0.8 + ((z * 7) % 0.1), 0.07, M.trim, fx, 0.4, z);
     }
     box(p, 0.04, 0.06, b.w, M.trim, fx, 0.6, b.z);
+    for (const sz of [-1, 1]) {
+      const a = b.z + sz * 0.7;
+      const e = b.z + sz * (b.w / 2);
+      block(p, 0.1, 0.85, Math.abs(e - a), fx, 0.42, (a + e) / 2);
+    }
   }
   // a washing line behind the Ashbys', still pegged out
   const ash = B("ashby");
