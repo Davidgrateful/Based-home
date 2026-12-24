@@ -14,6 +14,7 @@ import { stealth } from "./stealth";
 import { arsenal } from "./weapons";
 import * as THREE from "three";
 import { evidenceInteracts } from "./history";
+import { fileInteracts } from "./files";
 import {
   $,
   applyMemories,
@@ -565,7 +566,7 @@ export function nightUpdate(dt: number) {
   }
 
   if (!state.dead) {
-    runInteractions([...stealth.interacts(), ...arsenal.interacts(), ...interacts(), ...evidenceInteracts()]);
+    runInteractions([...stealth.interacts(), ...arsenal.interacts(), ...interacts(), ...evidenceInteracts(), ...fileInteracts()]);
     pickupShards();
   }
 

@@ -705,3 +705,13 @@ body.photo #weapon, body:has(.screen.show:not(#title)) #weapon { opacity: 0; }
   opacity: 0; transition: opacity 0.35s; pointer-events: none; z-index: 30;
 }
 #soundcue.show { opacity: 1; }
+
+/* a Meridian file (files.ts): the registry's paper, one document at a time */
+#mfile { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; padding: 16px; background: rgba(6, 7, 9, 0.82); opacity: 0; pointer-events: none; transition: opacity 0.4s; }
+#mfile.show { opacity: 1; pointer-events: auto; }
+.mf-sheet { width: min(560px, 100%); transform: rotate(0.5deg); }
+.mf-no { font: 500 11px var(--ui); letter-spacing: 0.14em; text-transform: uppercase; color: #5d5a54; }
+.mf-title { margin: 6px 0 12px; font: 600 20px/1.25 var(--ui); letter-spacing: 0.02em; text-wrap: balance; }
+.mf-body p { margin: 0 0 10px; }
+.mf-sign { font: italic 600 17px/1.35 var(--display); color: #23377e; transform: rotate(-1deg); }
+.mf-hint { margin-top: 12px; font: 500 11px var(--ui); letter-spacing: 0.14em; text-transform: uppercase; color: #5d5a54; text-align: right; }

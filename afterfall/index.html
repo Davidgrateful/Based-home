@@ -96,6 +96,7 @@
           <span class="inv-med">Medkits <b id="medkits">2</b></span>
           <span>Shards <b id="shards">0</b></span>
           <span>Echoes <b id="echo-count">0/12</b></span>
+          <span>Files <b id="file-count">0/10</b></span>
         </div>
         <div id="supplies" hidden>
           <span data-r="med">Medkits <b>0</b></span>
@@ -155,6 +156,20 @@
     <!-- A decision (choice.ts). -->
     <div id="choice"><div class="choice-box"><p id="choice-prompt"></p><button id="choice-a" class="choice-opt"></button><button id="choice-b" class="choice-opt"></button></div></div>
 
+    <!-- A Meridian file, picked up off the ground (files.ts). -->
+    <div id="mfile">
+      <div class="rec-sheet mf-sheet">
+        <div class="rec-head">
+          <span>Meridian Institute</span>
+          <span class="mf-kind"></span>
+          <span class="rec-stamp">Restricted</span>
+        </div>
+        <div class="mf-no"></div>
+        <h3 class="mf-title"></h3>
+        <div class="mf-body"></div>
+        <div class="mf-hint"></div>
+      </div>
+    </div>
     <!-- The registry found beside the fire pit (records.ts). -->
     <div id="records">
       <div class="rec-sheet">

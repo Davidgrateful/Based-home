@@ -43,6 +43,7 @@ import { LINKS } from "./token";
 import { initMap, mapUpdate } from "./map";
 import { regionAt, regionsUpdate } from "./regions";
 import { threats } from "./threats";
+import { FILES, renderFilesCount } from "./files";
 import { footingAt, type Underfoot } from "./footing";
 import type { Enemy } from "./enemies";
 import { heightAt } from "./world";
@@ -349,6 +350,7 @@ function renderMenu() {
   $("stat-echoes").textContent = echoProgress();
   $("stat-bank").textContent = String(save.bank);
   $("echo-count").textContent = echoProgress();
+  renderFilesCount();
   $("night-sub").textContent = save.bestNight
     ? `Best: night ${save.bestNight}. ${save.loops} loop${save.loops === 1 ? "" : "s"} so far.`
     : save.storyDone
@@ -937,6 +939,7 @@ requestAnimationFrame(() =>
 (window as unknown as Record<string, unknown>).__afterfall = {
   boss,
   threats,
+  files: FILES,
   signsFresh: () => signs.freshCount,
   get stage() {
     return state.mode === "night" ? `night:${night.n}:${night.phase}` : story.stage;

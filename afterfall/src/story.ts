@@ -46,6 +46,7 @@ import { ARENA, BEACON, BLACKWOOD_X, CAMP, CHOIR_C, heightAt, PYLONS, SETTLEMENT
 import { CHOIR_CASE, CHOIR_PIT, inBasin, inChoir, WALL_POS } from "./farlands";
 import { choose } from "./choice";
 import { evidenceInteracts, setDesignation } from "./history";
+import { fileInteracts } from "./files";
 import { survival } from "./survival";
 import { restock, reward } from "./economy";
 import { tradingPost } from "./trade";
@@ -1129,7 +1130,8 @@ export function storyUpdate(dt: number) {
   const echo = echoInteract();
   const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
   const quiet = [...stealth.interacts(), ...arsenal.interacts()];
-  runInteractions(echo ? [...quiet, ...interacts, ...sv, ...evidenceInteracts(), echo] : [...quiet, ...interacts, ...sv, ...evidenceInteracts()]);
+  const finds = [...evidenceInteracts(), ...fileInteracts()];
+  runInteractions(echo ? [...quiet, ...interacts, ...sv, ...finds, echo] : [...quiet, ...interacts, ...sv, ...finds]);
   survival.update(dt, story.stage);
   if (story.stage === "night1") remembers.update(dt);
   base.update(dt);
