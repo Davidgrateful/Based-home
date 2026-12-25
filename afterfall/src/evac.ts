@@ -85,7 +85,7 @@ function build() {
 /** Standing at the rail, or sat down at last against the parapet. */
 function pose() {
   if (!rosa) return;
-  if (save.flags.evacRosa === "told") {
+  if (save.flags.evacRosa === "told" || save.flags.overEnd === "rosa") {
     rosa.setBase("sit", 1, 0);
     rosa.root.position.set(ROSA.x + 0.45, ROSA.y - 0.42, ROSA.z);
     rosa.root.rotation.y = Math.PI / 2; // back to the rail, looking east: home
@@ -95,6 +95,8 @@ function pose() {
 let list: Interact[] | null = null;
 
 export const evac = {
+  /** Rosa sits down (when the Overpass ends with Sam beside her). */
+  repose: () => pose(),
   interacts(): Interact[] {
     if (list) return list;
     list = [

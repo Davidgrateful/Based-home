@@ -58,6 +58,7 @@ import { FILES, renderFilesCount } from "./files";
 import { _quests as sideQuests } from "./sidequests";
 import { evac, evacSpots } from "./evac";
 import { farm, farmSpots } from "./farm";
+import { overpass, overSpots } from "./overpass";
 import { drive_ } from "./drive";
 import { footingAt, type Underfoot } from "./footing";
 import type { Enemy } from "./enemies";
@@ -1002,6 +1003,8 @@ requestAnimationFrame(() =>
   evacSpots,
   farm,
   farmSpots,
+  overpass,
+  overSpots,
   drive: drive_,
   solids,
   solidsDebug: () => solidsDebug(world.scene),

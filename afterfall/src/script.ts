@@ -1658,6 +1658,93 @@ export const FARM_UNCHAIN: Line[] = [
 ];
 export const FARM_END: Line[] = [["RHEA", "Somewhere west, Ellie's grown up. I hope she comes home one day and the radio's still on."]];
 
+// ---------------------------------------------------------------- STORY: THE OVERPASS
+const SAM_V = { name: "Sam", pitch: 1.08, rate: 1.02 };
+const ROSA_V = { name: "Rosa", pitch: 0.95, rate: 0.75 };
+export const OVER_ARRIVE: Line[] = [
+  ["RHEA", "Under the bridge. Someone lives down here."],
+  ["YOU", "Tarp, crates, water jugs. Footprints in the dust, fresh ones."],
+  ["RHEA", "And Rosa's standing right over our heads. Twenty feet of air and a slab of concrete."],
+];
+export const OVER_ALARM: Line[] = [
+  ["RHEA", "Cans on a string. We just rang somebody's doorbell."],
+  ["RHEA", "There. Out on the shoulder, past the pier. A boy. Don't reach for anything."],
+];
+export const OVER_WARY: Line[] = [
+  ["TEO", "That's my camp. Get out of it.", SAM_V],
+  ["YOU", "We're not here to take anything."],
+  ["TEO", "Everybody says that. Then they take things.", SAM_V],
+  ["RHEA", "He isn't running. He's waiting to see what we do. Something's keeping him here."],
+];
+export const OVER_WALL_PAGE = [
+  "<b>The abutment wall, in chalk.</b>",
+  "Tally marks in gates of five, row under row, until the wall runs out of room. Nine years of days.",
+  "Across the bottom, in big yellow capitals from a small hand: DAD SAYS STAY UNDER THE BRIDGE.",
+  "A school bus. Over it, MISS ROSA, and an arrow pointing straight up through the deck.",
+  "On the right, a growth chart. SAM 7 at the height of your belt. A line every birthday in yellow chalk, until SAM 13. After that the hand is neater and the chalk is white.",
+  "SAM 16 is a hair below SAM 15.",
+];
+export const OVER_WALL: Line[] = [
+  ["YOU", "He's counting days. She's counting children. Twenty feet apart."],
+  ["RHEA", "Sixteen's lower than fifteen. Not enough to eat."],
+  ["RHEA", "And the arrow. He knows exactly who's up there."],
+];
+export const OVER_NOTE_PAGE = [
+  "<b>A school exercise book. On the cover: SAMUEL OSEI, YEAR 2. Inside, a man's handwriting.</b>",
+  "Oct 14. Found him at the overpass, thank God. A Meridian man put a tag on him, wrote RELEASED TO FATHER, and told us to wait here for a westbound bus.",
+  "Oct 16. No bus. The checkpoint isn't letting anyone west. We're staying under the bridge. It's dry and you can see both ways.",
+  "Nov 2. The bus driver is still up on the bridge. Rosa, from Sam's school. She isn't right any more, but she doesn't come down. She stands at the rail and counts. Sam took his school bag up and left it at her feet so she'd see his tag and know he'd been collected. She kept it. She still stops at thirty.",
+  "Day 214. My hands have started. The way the radio said. I know what comes after.",
+  "Sam. I'm going to walk west until I can't. Don't follow me. Stay under the bridge. Count the days, so you know how long you've been brave. Water from the culvert, tins in the crates, the cans on the line at night.",
+  "If anyone ever comes who knows Miss Rosa's name, you can trust them. She'd never let a bad person near her bus.",
+  "<b>— Dad</b>",
+];
+export const OVER_NOTE: Line[] = [
+  ["YOU", "He walked away so he wouldn't be here when it happened."],
+  ["RHEA", "And left his son one rule. Rosa's name."],
+  ["RHEA", "The boy on the shoulder. Go and say it to him."],
+];
+export const OVER_TRUST: Line[] = [
+  ["YOU", "Sam? We know Rosa. Miss Rosa Alvarez. She drove your bus."],
+  ["TEO", "...Say it again.", SAM_V],
+  ["YOU", "Rosa Alvarez."],
+  ["TEO", "Dad said. He said if anyone ever said her name.", SAM_V],
+  ["TEO", "Nobody ever did. Nine years.", SAM_V],
+  ["RHEA", "Hi, Sam. Can we sit with you a while?"],
+];
+export const OVER_NOT_YET: Line[] = [
+  ["TEO", "Is she all right? Up there?", SAM_V],
+  ["YOU", "I don't know yet."],
+  ["TEO", "Then don't tell me anything till you do. She's got my bag. Dad said she'd keep it safe.", SAM_V],
+  ["RHEA", "Her bag. On the bridge. We should go and see Rosa first."],
+];
+export const OVER_ASK: Line[] = [
+  ["TEO", "You went up there. You saw her.", SAM_V],
+  ["YOU", "She's still got your bag. Your tag's still clipped to it."],
+  ["TEO", "I wave every morning. She never looks down.", SAM_V],
+];
+export const OVER_ROSA: Line[] = [
+  ["TEO", "Hi, Miss Rosa. It's Sam. Row nine.", SAM_V],
+  ["HOLLOW", "...twenty-nine. Thirty...", ROSA_V],
+  ["HOLLOW", "...thirty-one.", ROSA_V],
+  ["RHEA", "She's sitting down. First time in nine years."],
+  ["TEO", "I can stay up here a bit. Can't I? I'll stay with her a bit.", SAM_V],
+];
+export const OVER_ROSA_SAT: Line[] = [
+  ["TEO", "Hi, Miss Rosa. It's Sam. Row nine.", SAM_V],
+  ["RHEA", "She sat down when we told her. Now she can see it was true."],
+  ["HOLLOW", "...thirty-one.", ROSA_V],
+  ["TEO", "I'll stay up here a bit.", SAM_V],
+];
+export const OVER_VALLEY: Line[] = [
+  ["YOU", "There's a settlement up in the valley. A fire, food, people who'll ask your name and remember it."],
+  ["TEO", "Dad went west.", SAM_V],
+  ["YOU", "I know. This is north. Tell them Rosa sent you."],
+  ["TEO", "...I'll leave the chalk. In case somebody else comes.", SAM_V],
+  ["RHEA", "Go on. We'll tell her you went."],
+];
+export const OVER_END: Line[] = [["RHEA", "Nine years, twenty feet apart, and both of them counting."]];
+
 // ------------------------------------------------------------------ side story: fix the ambulance
 export const AMB_LOOK: Line[] = [
   ["YOU", "Battery's flat. Front left wheel's snapped on the hub. And the tank's bone dry."],

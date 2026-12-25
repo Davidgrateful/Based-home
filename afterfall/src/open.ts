@@ -155,10 +155,14 @@ export function shapeOuter(x: number, z: number, g: number) {
   const cd = countyDist(x, z);
   if (cd < 16) {
     const k = 1 - smooth(5, 16, cd);
-    // ramps rise toward the bridge; under the deck the highway stays clear
+    // ramps rise toward the bridge; under the deck the highway stays clear.
+    // The step up to the deck is buried mid-way into the abutment block (its
+    // face is at HW_BED + 3), so the ground mesh's slope across it stays
+    // inside the concrete and the shoulder in front of the wall stays flat.
+    const UNDER = HW_BED + 7.5;
     const ramp = smooth(150, 26, dz);
-    const target = dz < HW_BED + 3 ? highwayY(x) : highwayY(OVERPASS_X) + OVERPASS_H * ramp;
-    h += (target - h) * k * (dz < HW_BED + 3 ? 0 : 1);
+    const target = dz < UNDER ? highwayY(x) : highwayY(OVERPASS_X) + OVERPASS_H * ramp;
+    h += (target - h) * k * (dz < UNDER ? 0 : 1);
   }
   return h;
 }

@@ -196,6 +196,7 @@ export const REWARDS = {
   watch: [12, "A biscuit tin under the cot: shards, counted out in tens."],
   evac: [10, "The bus driver's float tin, under the seat: shards, and a sheet of gold stars."],
   farm: [12, "June's tin on the dresser: shards, and a fresh card of batteries."],
+  overpass: [12, "Kofi's tin from the crate: the shards he saved, and a stub of yellow chalk."],
 } as const;
 
 /** Take shards in. Every source goes through here. */
