@@ -9,6 +9,9 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { Pass, FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { BLOOM_LAYER, gfx, gfxFrame, installGfx } from "./gfx";
 
 /** A look per place: shadows tinted (lift), highlights tinted (gain), saturation, contrast, vignette. */
 interface Grade {
@@ -115,29 +118,209 @@ export interface PostLook {
 const TMP = new THREE.Vector3();
 const FWD = new THREE.Vector3();
 
-export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, low: boolean) {
-  if (low) {
-    return { render: () => renderer.render(scene, camera), setSize: (_w: number, _h: number) => {}, look: (_dt: number, _l: PostLook) => {} };
+/**
+ * Step 6: bloom from light sources only. The things that give off light
+ * (the bloom layer) are drawn again, on their own, with no lights at all, so
+ * only their emissive colour shows, depth-tested against the frame they're
+ * in: a lamp behind a wall stays behind the wall. That image feeds the bloom.
+ * Below step 6 it's the old way: everything bright enough blooms.
+ */
+class EmissiveBloom extends Pass {
+  bloom: UnrealBloomPass;
+  private rts = new Map<THREE.Texture, THREE.WebGLRenderTarget>();
+  private w = 1;
+  private h = 1;
+  constructor(private scene: THREE.Scene, private camera: THREE.Camera, w: number, h: number) {
+    super();
+    this.needsSwap = false;
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.42, 0.4, 0.82);
+    this.w = w;
+    this.h = h;
   }
-  const composer = new EffectComposer(renderer);
+  /** a colour target sharing the frame's own depth */
+  private target(depth: THREE.DepthTexture) {
+    let rt = this.rts.get(depth);
+    if (!rt) {
+      rt = new THREE.WebGLRenderTarget(this.w, this.h, { type: THREE.HalfFloatType, depthBuffer: true });
+      rt.depthTexture = depth;
+      this.rts.set(depth, rt);
+    }
+    if (rt.width !== this.w || rt.height !== this.h) rt.setSize(this.w, this.h);
+    return rt;
+  }
+  setSize(w: number, h: number) {
+    this.w = w;
+    this.h = h;
+    this.bloom.setSize(w, h);
+    for (const rt of this.rts.values()) rt.setSize(w, h);
+  }
+  render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget, dt: number, mask: boolean) {
+    if (gfx.level < 6 || !readBuffer.depthTexture) {
+      this.bloom.threshold = 0.82;
+      this.bloom.strength = 0.42;
+      this.bloom.render(renderer, writeBuffer, readBuffer, dt, mask);
+      return;
+    }
+    const rt = this.target(readBuffer.depthTexture);
+    const cam = this.camera;
+    const mask0 = cam.layers.mask;
+    const bg = this.scene.background;
+    const auto = renderer.autoClear;
+    const cc = renderer.getClearColor(new THREE.Color());
+    const ca = renderer.getClearAlpha();
+    cam.layers.set(BLOOM_LAYER);
+    this.scene.background = null;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(rt);
+    renderer.setClearColor(0x000000, 1);
+    renderer.clear(true, false, false);
+    const sm = renderer.shadowMap.autoUpdate;
+    const mw = this.scene.matrixWorldAutoUpdate;
+    renderer.shadowMap.autoUpdate = false; // nothing lit here: no shadow maps
+    this.scene.matrixWorldAutoUpdate = false; // already done for this frame
+    renderer.render(this.scene, cam);
+    renderer.shadowMap.autoUpdate = sm;
+    this.scene.matrixWorldAutoUpdate = mw;
+    cam.layers.mask = mask0;
+    this.scene.background = bg;
+    renderer.autoClear = auto;
+    renderer.setClearColor(cc, ca);
+    // lights give off far more than the 0.82 a lit wall reaches: a lower
+    // threshold, and a touch more strength, as nothing else competes now
+    this.bloom.threshold = 0.18;
+    this.bloom.strength = 0.62;
+    this.bloom.render(renderer, writeBuffer, rt, dt, mask);
+    // the bloom of the lights, alone, laid over the frame
+    this.add.material.uniforms.tDiffuse.value = this.bloom.renderTargetsHorizontal[0].texture;
+    renderer.setRenderTarget(readBuffer);
+    renderer.autoClear = false; // a quad drawn over the frame, not a fresh frame
+    this.add.render(renderer);
+    renderer.autoClear = auto;
+  }
+  private add = new FullScreenQuad(
+    new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: "uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tDiffuse, vUv); }",
+      blending: THREE.AdditiveBlending,
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+    }),
+  ) as FullScreenQuad & { material: THREE.ShaderMaterial };
+}
+
+/** Step 7's light meter: the frame, before tone mapping, shrunk to 32 x 18,
+ *  read back without stalling (the answer arrives a frame or two later). */
+class LumaMeter extends Pass {
+  avg: number | null = null;
+  private rt = new THREE.WebGLRenderTarget(32, 18, { depthBuffer: false });
+  private buf = new Uint8Array(32 * 18 * 4);
+  private busy = false;
+  private t = 0;
+  private quad = new FullScreenQuad(
+    new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      // 0..4 linear, square-root coded so the darks keep their steps
+      fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+        void main(){ float l = dot(texture2D(tDiffuse, vUv).rgb, vec3(0.2126, 0.7152, 0.0722));
+          gl_FragColor = vec4(vec3(sqrt(clamp(l / 4.0, 0.0, 1.0))), 1.0); }`,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  ) as FullScreenQuad & { material: THREE.ShaderMaterial };
+  constructor() {
+    super();
+    this.needsSwap = false;
+  }
+  render(renderer: THREE.WebGLRenderer, _w: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget, dt: number) {
+    this.t -= dt;
+    if (gfx.level < 7 || this.busy || this.t > 0) return;
+    this.t = 0.25;
+    this.quad.material.uniforms.tDiffuse.value = readBuffer.texture;
+    renderer.setRenderTarget(this.rt);
+    this.quad.render(renderer);
+    this.busy = true;
+    renderer
+      .readRenderTargetPixelsAsync(this.rt, 0, 0, 32, 18, this.buf)
+      .then(() => {
+        // log-average, as a camera meter (and the eye) weighs a scene
+        let s = 0;
+        const n = 32 * 18;
+        for (let i = 0; i < n; i++) {
+          const v = this.buf[i * 4] / 255;
+          s += Math.log(v * v * 4 + 1e-4);
+        }
+        this.avg = Math.exp(s / n);
+      })
+      .catch(() => {})
+      .finally(() => (this.busy = false));
+  }
+}
+
+export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, low: boolean) {
+  installGfx({ low, high: !low && renderer.shadowMap.enabled, exposure: renderer.toneMappingExposure });
+  if (low) {
+    return {
+      render: () => renderer.render(scene, camera),
+      setSize: (_w: number, _h: number) => {},
+      look: (dt: number, l: PostLook) => gfxFrame(dt, scene, camera, renderer, l, null),
+    };
+  }
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType });
+  rt.depthTexture = new THREE.DepthTexture(size.x, size.y);
+  rt.depthTexture.type = THREE.UnsignedIntType;
+  const composer = new EffectComposer(renderer, rt);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(innerWidth, innerHeight);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.42, 0.4, 0.82);
-  composer.addPass(bloom);
+  // step 4: ambient occlusion from the frame's own depth (no second pass of
+  // the scene), worked out at half resolution and smoothed
+  // (built without it first: handed a depth texture straight away, r186's
+  // constructor reads a normal target it never made)
+  const ao = new GTAOPass(scene, camera, size.x / 2, size.y / 2);
+  ao.setGBuffer(rt.depthTexture);
+  ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.6, thickness: 1.2, distanceFallOff: 1, scale: 1.1, samples: 10, screenSpaceRadius: false });
+  ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 10 });
+  ao.blendIntensity = 0.85;
+  const aoSize = ao.setSize.bind(ao);
+  ao.setSize = (w: number, h: number) => aoSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
+  const aoRender = ao.render.bind(ao);
+  ao.render = (r: THREE.WebGLRenderer, wb: THREE.WebGLRenderTarget, rb: THREE.WebGLRenderTarget, d: number, m: boolean) => {
+    const dep = rb.depthTexture;
+    if (dep && ao.depthTexture !== dep) {
+      ao.depthTexture = dep;
+      ao.gtaoMaterial.uniforms.tDepth.value = dep;
+      ao.pdMaterial.uniforms.tDepth.value = dep;
+    }
+    aoRender(r, wb, rb, d, m);
+  };
+  // bloom is worked out before the AO (it needs the frame's depth, which is
+  // still in the buffer then) and added after it
+  const bloomP = new EmissiveBloom(scene, camera, size.x, size.y);
+  composer.addPass(bloomP);
+  composer.addPass(ao);
+  const meter = new LumaMeter();
+  composer.addPass(meter);
   composer.addPass(new OutputPass());
   const finish = new ShaderPass(FinishShader);
   composer.addPass(finish);
+  gfx.onLevel.push((n) => (ao.enabled = n >= 4));
   const u = finish.uniforms as typeof FinishShader.uniforms;
   const cur: Grade = { ...GRADES.none, lift: [...GRADES.none.lift], gain: [...GRADES.none.gain] };
   let t = 0;
   return {
     render: () => composer.render(),
     setSize: (w: number, h: number) => {
+      composer.setPixelRatio(renderer.getPixelRatio()); // follows the dynamic resolution
       composer.setSize(w, h);
-      bloom.resolution.set(w / 2, h / 2);
       u.uAspect.value = w / h;
     },
     /** Called every frame: ease toward the look of where you are and the light you're in. */
     look: (dt: number, l: PostLook) => {
+      gfxFrame(dt, scene, camera, renderer, l, meter.avg);
       t += dt;
       u.uTime.value = t % 100;
       const g = GRADES[l.region ?? "none"] ?? GRADES.none;

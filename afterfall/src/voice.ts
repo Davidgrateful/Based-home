@@ -166,6 +166,9 @@ export class Voice {
   }
 
   /** Queue lines; resolves when they have all been spoken (or interrupted). */
+  /** Tests only: lines pass at a tenth of reading speed, silently. */
+  testFast = false;
+
   say(lines: Line[]): Promise<void> {
     const t = this.token;
     this.queue = this.queue.then(async () => {
@@ -177,7 +180,7 @@ export class Voice {
         if (this.lastSpeaker) {
           const since = performance.now() - this.lastEnd;
           const gap = (line[0] === this.lastSpeaker ? GAP_SAME : GAP_TURN) - since;
-          if (gap > 0) await new Promise((r) => setTimeout(r, gap));
+          if (gap > 0) await new Promise((r) => setTimeout(r, this.testFast ? gap / 10 : gap));
           if (t !== this.token) return;
         }
         await this.speakOne(line, t);
@@ -344,8 +347,8 @@ export class Voice {
   private speakTts(line: string, s: Speaker, pitch: number, rate: number, finish: () => void) {
     {
       // Reading-speed fallback; also caps engines whose onend never fires.
-      const ms = Math.max(1600, line.length * 60) / rate;
-      const canSpeak = !this.muted && "speechSynthesis" in window && this.voices.length > 0;
+      const ms = (Math.max(1600, line.length * 60) / rate) * (this.testFast ? 0.1 : 1);
+      const canSpeak = !this.testFast && !this.muted && "speechSynthesis" in window && this.voices.length > 0;
       if (!canSpeak) {
         setTimeout(finish, ms);
         return;

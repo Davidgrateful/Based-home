@@ -190,6 +190,7 @@ function buildProps(scene: THREE.Scene) {
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.3), new THREE.MeshStandardMaterial({ color: 0xc8462e, roughness: 0.7 }));
       box.position.y = 0.11;
       const cross = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.004, 0.035), new THREE.MeshBasicMaterial({ color: 0xf2f2ee }));
+      cross.userData.noGlow = true;
       cross.position.y = 0.223;
       const cross2 = cross.clone();
       cross2.rotation.y = Math.PI / 2;

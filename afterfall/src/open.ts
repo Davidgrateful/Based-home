@@ -40,6 +40,35 @@ export const LANE: [number, number][] = [
   [-534, -362],
   [-540, -344],
 ];
+/** The story sites out in the world (stories 4 onward): each is graded to a
+ *  level pad of radius r, cleared of trees, beaten earth in the middle. */
+export const SITES = {
+  lookout: { x: -720, z: 260, r: 20 },
+  quarry: { x: 560, z: -220, r: 34 },
+  transmitter: { x: 700, z: 400, r: 28 },
+  chapel: { x: -330, z: 640, r: 26 },
+  motel: { x: 640, z: -528, r: 30 },
+  orchard: { x: -300, z: -430, r: 36 },
+  medevac: { x: 380, z: 640, r: 22 },
+  gym: { x: -120, z: -740, r: 30 },
+  boathouse: { x: -560, z: 520, r: 18 },
+  sawmill: { x: 760, z: 60, r: 30 },
+  substation: { x: -700, z: -100, r: 26 },
+  hospital: { x: 300, z: -400, r: 30 },
+  drivein: { x: -640, z: -520, r: 44 },
+  railyard: { x: 520, z: 160, r: 40 },
+  observatory: { x: -760, z: 820, r: 24 },
+  barracks: { x: -300, z: -690, r: 30 },
+  longtable: { x: 130, z: -470, r: 26 },
+} as const;
+/** The lake beside the boathouse: a bowl, the water level a little under the pad. */
+export const LAKE = { x: -560, z: 470, r: 46, depth: 4.5 } as const;
+export const siteDist = (x: number, z: number) => {
+  let best = Infinity;
+  for (const s of Object.values(SITES)) best = Math.min(best, Math.hypot(x - s.x, z - s.z) - s.r);
+  return best;
+};
+
 /** Where a county road crosses the highway on an overpass (its x). */
 export const OVERPASS_X = 230;
 export const OVERPASS_H = 7.2;
@@ -126,6 +155,13 @@ export const overpassY = () => highwayY(OVERPASS_X) + OVERPASS_H;
 /** The farmyard's level ground. */
 export const farmY = () => grade(FARM.x + 12, FARM.z + 8) + edgeRise(FARM.x, FARM.z);
 
+/** A site's pad height. */
+export function siteY(k: keyof typeof SITES) {
+  const s = SITES[k];
+  return grade(s.x, s.z) + edgeRise(s.x, s.z);
+}
+export const lakeLevel = () => siteY("boathouse") - 0.9;
+
 /** The valley's height in, the world's height out. */
 export function shapeOuter(x: number, z: number, g: number) {
   const w = smooth(10, 170, outsideCore(x, z));
@@ -146,6 +182,20 @@ export function shapeOuter(x: number, z: number, g: number) {
   }
   const yd = yardDist(x, z);
   if (yd < 80) h += (farmY() - h) * (1 - smooth(52, 80, yd));
+  // story sites: level pads easing back into the land over 22 m
+  for (const k in SITES) {
+    const st = SITES[k as keyof typeof SITES];
+    const d = Math.hypot(x - st.x, z - st.z);
+    if (d < st.r + 22) h += (siteY(k as keyof typeof SITES) - h) * (1 - smooth(st.r, st.r + 22, d));
+  }
+  // the lake: a bowl under the water line, shelving from the shore
+  const ld2 = Math.hypot(x - LAKE.x, z - LAKE.z);
+  if (ld2 < LAKE.r + 10) {
+    const floor = lakeLevel() - LAKE.depth * (1 - smooth(0, LAKE.r, ld2));
+    const k = 1 - smooth(LAKE.r - 6, LAKE.r + 10, ld2);
+    h += (Math.min(h, floor + 0.6) - h) * k;
+    if (ld2 < LAKE.r - 4) h = Math.min(h, floor);
+  }
   // the highway: a level bed, then the county road's embankments up to the overpass
   const dz = Math.abs(z - HW_Z);
   if (dz < HW_BED + 14) {
@@ -177,6 +227,7 @@ export function forestDensity(x: number, z: number) {
   if (!inWorld(x, z, 20) || valleyOwns(x, z)) return 0;
   if (Math.abs(z - HW_Z) < HW_BED + 6) return 0;
   if (accessDist(x, z).d < 7 || countyDist(x, z) < 9 || laneDist(x, z) < 6 || yardDist(x, z) < 85) return 0;
+  if (siteDist(x, z) < 26 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 8) return 0;
   const patch = smooth(-0.2, 0.55, Math.sin(x * 0.009 + Math.sin(z * 0.006) * 2.2) * Math.cos(z * 0.011 - x * 0.004) + Math.sin(x * 0.027 + z * 0.019) * 0.35);
   const farm = 1 - smooth(160, 420, Math.hypot(x + 540, z + 330));
   return patch * (1 - farm * 0.85);
@@ -191,7 +242,9 @@ export function outerGrow(x: number, z: number) {
   const la = smooth(1.8, 3.5, laneDist(x, z));
   // the yard is beaten earth; grass comes back past the fences
   const ya = smooth(20, 34, yardDist(x, z));
-  return hw * tr * co * la * ya;
+  const si = smooth(-6, 8, siteDist(x, z));
+  const lk = smooth(LAKE.r - 2, LAKE.r + 3, Math.hypot(x - LAKE.x, z - LAKE.z));
+  return hw * tr * co * la * ya * si * lk;
 }
 
 /** A tint for the ground outside the valley (r, g, b multipliers on the floor). */

@@ -59,6 +59,8 @@ import { _quests as sideQuests } from "./sidequests";
 import { evac, evacSpots } from "./evac";
 import { farm, farmSpots } from "./farm";
 import { overpass, overSpots } from "./overpass";
+import { kit, TALES } from "./storykit";
+import { gfx } from "./gfx";
 import { drive_ } from "./drive";
 import { footingAt, type Underfoot } from "./footing";
 import type { Enemy } from "./enemies";
@@ -1005,6 +1007,10 @@ requestAnimationFrame(() =>
   farmSpots,
   overpass,
   overSpots,
+  kit,
+  voice,
+  TALES,
+  gfx,
   drive: drive_,
   solids,
   solidsDebug: () => solidsDebug(world.scene),

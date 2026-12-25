@@ -65,6 +65,8 @@ import { RELAYS, road } from "./road";
 import { watch } from "./watch";
 import { farm } from "./farm";
 import { overpass } from "./overpass";
+import { kit } from "./storykit";
+import "./tales";
 import { evac } from "./evac";
 import { drive_ } from "./drive";
 import { bindVillageStage, village } from "./village";
@@ -1128,7 +1130,8 @@ export async function storyPlayerDown() {
   // ones at the last place you made it to
   const home = ["first", "records", "ch2"].includes(story.stage);
   const shelter = base.built("shelter") ? base.slots.find((s) => s.p.id === "shelter")!.pos : null;
-  const wake = home ? (shelter ? shelter.clone().add(new THREE.Vector3(0, 0, -1.4)) : CAMP.clone().add(new THREE.Vector3(-1.6, 0, -2.6))) : checkpoint;
+  const kw = kit.wake(); // a story fight out in the world, or the last fire you sat at near here
+  const wake = kw ? kw : home ? (shelter ? shelter.clone().add(new THREE.Vector3(0, 0, -1.4)) : CAMP.clone().add(new THREE.Vector3(-1.6, 0, -2.6))) : checkpoint;
   player.pos.copy(wake);
   player.pos.y = bounds.groundAt(wake.x, wake.z);
   player.yaw = Math.atan2(CAMP.x - wake.x, CAMP.z - wake.z) || player.yaw;
@@ -1236,12 +1239,13 @@ export function storyUpdate(dt: number) {
   const echo = echoInteract();
   const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...(story.stage === "road" ? road.interacts() : []), ...(story.stage === "watch" ? watch.interacts() : []), ...(story.stage === "village" ? village.interacts() : []), ...(story.stage === "pylons" ? towers.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
   const quiet = [...stealth.interacts(), ...arsenal.interacts()];
-  const finds = [...evidenceInteracts(), ...fileInteracts(), ...sideInteracts(world.scene), ...(state.exited ? evac.interacts() : []), ...(state.exited ? drive_.interacts() : []), ...(state.exited ? farm.interacts() : []), ...(state.exited ? overpass.interacts() : []), ...rheaInteracts(), ...vignetteInteracts(), ...directorInteracts()];
+  const finds = [...evidenceInteracts(), ...fileInteracts(), ...sideInteracts(world.scene), ...(state.exited ? evac.interacts() : []), ...(state.exited ? drive_.interacts() : []), ...(state.exited ? farm.interacts() : []), ...(state.exited ? overpass.interacts() : []), ...kit.interacts(), ...rheaInteracts(), ...vignetteInteracts(), ...directorInteracts()];
   runInteractions(echo ? [...quiet, ...interacts, ...sv, ...finds, echo] : [...quiet, ...interacts, ...sv, ...finds]);
   survival.update(dt, story.stage);
   evac.update(dt);
   farm.update(dt);
   overpass.update(dt);
+  kit.update(dt);
   if (story.stage === "night1") remembers.update(dt);
   base.update(dt);
   tradingPost.update(dt);

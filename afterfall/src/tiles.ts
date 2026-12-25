@@ -7,7 +7,7 @@
 
 import * as THREE from "three";
 import { Forest, type TreeSpot } from "./flora";
-import { accessDist, CORE, countyDist, laneDist, yardDist, forestDensity, HALF, HW_HALF, HW_Z, inCore, outerTint, smooth, Z0 } from "./open";
+import { accessDist, CORE, countyDist, laneDist, siteDist, yardDist, forestDensity, HALF, HW_HALF, HW_Z, inCore, outerTint, smooth, Z0 } from "./open";
 import { Q_LOW } from "./quality";
 import { floorFx, heightAt } from "./world";
 
@@ -115,7 +115,8 @@ export class OuterWorld {
       const county = 1 - smooth(3, 6, countyDist(x, z));
       const lane = 1 - smooth(1.6, 3.2, laneDist(x, z));
       const yard = (1 - smooth(14, 30, yardDist(x, z))) * 0.9;
-      fx.set([Math.max(f.dirt, track, shoulder * 0.85, county * 0.8, lane, yard), f.scorch, f.choir], i * 3);
+      const site = (1 - smooth(-14, 2, siteDist(x, z))) * 0.85;
+      fx.set([Math.max(f.dirt, track, shoulder * 0.85, county * 0.8, lane, yard, site), f.scorch, f.choir], i * 3);
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.setAttribute("fx", new THREE.BufferAttribute(fx, 3));

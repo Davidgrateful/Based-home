@@ -1029,3 +1029,32 @@ export class Highway {
     }
   }
 }
+
+/** One car at real measurements, for set dressing elsewhere: "sedan" |
+ *  "hatch" | "suv" | "pickup". Origin at the middle of the footprint, on the
+ *  ground, nose toward +x. `burnt` chars it. The caller adds the solid. */
+export function carMesh(kind: "sedan" | "hatch" | "suv" | "pickup", color: number, burnt = false) {
+  const T = TYPES.find((t) => t.name === kind)!;
+  const g = new THREE.Group();
+  const W = T.w;
+  const bodyMat = new THREE.MeshStandardMaterial({ color: burnt ? 0x1d1a18 : color, roughness: burnt ? 0.95 : 0.42, metalness: burnt ? 0.1 : 0.35 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: burnt ? 0x0c0c0c : 0x1a232c, roughness: 0.18, metalness: 0.2 });
+  const trimMat = std(0x121314, { roughness: 0.9 });
+  const add = (geo: THREE.BufferGeometry, m: THREE.Material) => {
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+    return mesh;
+  };
+  add(extrude(T.body, W - 0.1, 0.05), bodyMat);
+  add(extrude(T.glass, W - 0.26, 0.03), glassMat);
+  const [r0, r1, ry] = T.roof;
+  add(new THREE.BoxGeometry(r1 - r0, 0.07, W - 0.22).translate((r0 + r1) / 2, ry + 0.02, 0), bodyMat);
+  add(new THREE.BoxGeometry(T.len + 0.06, 0.2, W + 0.02).translate(0, T.wheel - 0.02, 0), trimMat);
+  for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.16, 0.24, W + 0.04).translate((s * T.len) / 2 + s * 0.02, T.wheel + 0.12, 0), trimMat);
+  if (T.bed) add(new THREE.BoxGeometry(T.bed[1] - T.bed[0], 0.04, W - 0.2).translate((T.bed[0] + T.bed[1]) / 2, T.bed[2] + 0.005, 0), trimMat);
+  const tyre = new THREE.CylinderGeometry(T.wheel, T.wheel, 0.24, 14).rotateX(Math.PI / 2);
+  const axF = T.len / 2 - T.fo;
+  for (const wx of [axF, axF - T.wb]) for (const sz of [-1, 1]) add(tyre.clone().translate(wx, T.wheel, sz * (W / 2 - 0.12)), trimMat);
+  return { group: g, len: T.len, w: W, h: T.h };
+}

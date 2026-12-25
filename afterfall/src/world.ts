@@ -2775,6 +2775,7 @@ export class World {
     const mood = this.zoneMood ? (MOODS[this.zoneMood] as Mood) : this.mood;
     this.moodFog.set(mood.fog);
     this.moodDensity = mood.density;
+    this.fogBoostNow = this.fogBoost + this.fogExtra; // a region's own fog cuts in too
     this.hemi.intensity = mood.hemi * lift(mood.hemi);
     this.sun.intensity = mood.sun * lift(mood.hemi);
     (this.skyMat.uniforms.uTint.value as THREE.Vector3).set(...mood.tint);

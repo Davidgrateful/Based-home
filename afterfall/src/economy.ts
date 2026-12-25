@@ -197,6 +197,23 @@ export const REWARDS = {
   evac: [10, "The bus driver's float tin, under the seat: shards, and a sheet of gold stars."],
   farm: [12, "June's tin on the dresser: shards, and a fresh card of batteries."],
   overpass: [12, "Kofi's tin from the crate: the shards he saved, and a stub of yellow chalk."],
+  lookout: [14, "Hale's tin from the cab: shards, and a brass compass from the fire finder."],
+  quarry: [16, "Marta's share of the quarry store: shards and a box of shotgun shells."],
+  transmitter: [14, "Abel's emergency fund, taped under the shelter console."],
+  chapel: [14, "The collection plate, still full. Ruth says it was always for this."],
+  motel: [14, "The office coffee can: Nadia's tips from the diner, every one."],
+  orchard: [12, "Pearl pays in honey and shards, and won't hear otherwise."],
+  medevac: [16, "The flight bag: shards, and a pilot's pair of wings."],
+  gym: [14, "Coach's cash box from the concession stand."],
+  boathouse: [12, "Sully's tackle box: lures, line, and a fold of shards."],
+  sawmill: [14, "The Dunnings' payroll tin, split down the middle for once."],
+  substation: [14, "Gus's line kit: shards and a pair of rubber gloves."],
+  hospital: [16, "Dr. Varga's locker: shards and a full surgical kit."],
+  drivein: [14, "The box office till: shards and a roll of tickets."],
+  railyard: [14, "Pia's treasure tin, given over with great ceremony."],
+  observatory: [16, "Dr. Haddad's grant money, finally spent on something that matters."],
+  barracks: [16, "The post safe: shards, and Hanna's spare sidearm."],
+  longtable: [20, "Everyone chips in. It's more than you've ever held."],
 } as const;
 
 /** Take shards in. Every source goes through here. */

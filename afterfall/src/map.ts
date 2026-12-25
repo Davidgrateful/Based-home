@@ -9,7 +9,7 @@ import { save } from "./save";
 import { regionAt, REGIONS } from "./regions";
 import { CASE_POS } from "./signs";
 import { ARENA, BASIN_C, BASIN_R, BEACON, CAMP, CHOIR_C, DEAD_TREE, heightAt, MAST, OLD_CAMP, PYLONS, SHED, SCAR, SETTLEMENT, STATION, TRADE, VILLAGE, WORLD_RADIUS } from "./world";
-import { ACCESS, FARM, forestDensity, HALF, LANE, HW_HALF, HW_Z, inCore, inWorld, OVERPASS_X, PLACES, Z0 } from "./open";
+import { ACCESS, FARM, forestDensity, HALF, LANE, HW_HALF, HW_Z, inCore, inWorld, OVERPASS_X, PLACES, SITES, Z0 } from "./open";
 import { BUS_X, BUS_Z, CHECKPOINT_X, VAN_X, VAN_Z } from "./highway";
 import { LOW } from "./ctx";
 import { designation, EVIDENCE, evidenceFound, knownPatients, LANDMARKS, landmarkFound } from "./history";
@@ -312,6 +312,26 @@ interface Mark {
 }
 
 const near = (x: number, z: number) => () => discovered(x, z);
+const SITE_NAMES = {
+  lookout: "Fire lookout",
+  quarry: "Quarry",
+  transmitter: "Cole Hill relay",
+  chapel: "Chapel",
+  motel: "Bluebird Motor Court",
+  orchard: "Orchard",
+  medevac: "Helicopter",
+  gym: "High school",
+  boathouse: "Boathouse",
+  sawmill: "Sawmill",
+  substation: "Substation",
+  hospital: "St. Brendan's",
+  drivein: "Starlite drive-in",
+  railyard: "Harlow Junction",
+  observatory: "Observatory",
+  barracks: "Post 9",
+  longtable: "Long table",
+} as const;
+
 const MARKS: Mark[] = [
   { get x() { return world.ambulance.position.x; }, get z() { return world.ambulance.position.z; }, label: "Ambulance", kind: "warm", known: () => true },
   { x: BUS_X, z: BUS_Z, label: "School bus", kind: "plain" },
@@ -319,6 +339,8 @@ const MARKS: Mark[] = [
   { x: CHECKPOINT_X, z: HW_Z, label: "Checkpoint 3", kind: "danger" },
   { x: OVERPASS_X, z: HW_Z, label: "Overpass", kind: "plain" },
   { x: FARM.x, z: FARM.z, label: "Farmhouse", kind: "plain" },
+  // the story sites out in the open country, pencilled in once you've been near; inked once their story's done
+  ...(Object.keys(SITE_NAMES) as (keyof typeof SITE_NAMES)[]).map((k) => ({ x: SITES[k].x, z: SITES[k].z, label: SITE_NAMES[k], get kind() { return save.flags[k] === "done" ? ("warm" as const) : ("plain" as const); } })),
   { x: CAMP.x, z: CAMP.z, label: "Fire", kind: "fire", lit: () => world.campfire.lit, known: () => !save.flags["camp:shelter"] },
   { x: CAMP.x, z: CAMP.z, label: "Camp", kind: "fire", lit: () => world.campfire.lit, known: () => !!save.flags["camp:shelter"] },
   { x: -12, z: 30, label: "Crash site", kind: "crash", known: () => true },

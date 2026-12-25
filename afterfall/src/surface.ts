@@ -68,6 +68,7 @@ function maps(set: SurfSet): Maps {
 }
 
 export function surface<M extends THREE.MeshStandardMaterial>(m: M, set: SurfSet, o: SurfOpts = {}): M {
+  m.userData.surf = true; // its own maps: gfx.ts leaves it alone
   const t = maps(set);
   const a = AVG[set];
   const u = {

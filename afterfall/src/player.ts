@@ -133,6 +133,8 @@ export class Player {
   danger = false;
   private tension = 0;
   frozen = false;
+  /** Sitting (at a fire, on a bench): frozen, in the sitting clip. Story code sets it. */
+  seated: false | "sit" | "sitTalk" = false;
   attackT = 0; // >0 while swinging
   attackCd = 0;
   combo = 0;
@@ -520,7 +522,8 @@ export class Player {
     const sw = Math.sin(this.walk) * Math.min(1, stride / 4) * 0.8;
     if (m instanceof Person) {
       // real clips, blended by speed; the lean and the landing are added on top
-      m.locomote(dt, this.airborne || this.frozen ? 0 : stride, { combat: this.hasAxe, airborne: this.airborne && this.pos.y - ground > 0.25, crouch: this.crouchK });
+      if (this.seated) m.setBase(this.seated, 0.8, 0.5);
+      else m.locomote(dt, this.airborne || this.frozen ? 0 : stride, { combat: this.hasAxe, airborne: this.airborne && this.pos.y - ground > 0.25, crouch: this.crouchK });
       m.body.rotation.set(this.firstPerson ? 0 : this.bodyPitch, 0, this.firstPerson ? 0 : this.lean);
       // on a slope the downhill foot reaches further: settle the hips a little
       m.body.position.y = 0.95 - this.landDip * 0.09 - Math.min(0.07, Math.abs(this.grade) * 0.09);
