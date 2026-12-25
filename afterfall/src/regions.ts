@@ -5,7 +5,7 @@ import { rheaRegion } from "./rhea";
 import { $, cine, farlands, persist, sfx, state, world } from "./ctx";
 import { inBasin, inChoir } from "./farlands";
 import { save } from "./save";
-import { HW_Z } from "./open";
+import { FARM, HW_Z } from "./open";
 import { ARENA, BASIN_C, BLACKWOOD_X, CHOIR_C, OLD_CAMP, PYLONS, SCAR, SETTLEMENT, STATION, VILLAGE } from "./world";
 
 export interface Region {
@@ -30,6 +30,7 @@ export const REGIONS: Region[] = [
   { id: "settlement", no: "08", name: "The Hollow Settlement", line: "The Changed keep a fire here.", label: [SETTLEMENT.x, SETTLEMENT.z - 24], locked: () => !farlands.live },
   { id: "basin", no: "09", name: "The Rift Basin", line: "Down is a suggestion here.", label: [BASIN_C.x, BASIN_C.z - 30], locked: () => !world.basinOpen },
   { id: "highway", no: "12", name: "The Evacuation Road", line: "Everyone left the same night.", label: [0, HW_Z - 26] },
+  { id: "farm", no: "13", name: "Brandt Farm", line: "The radio's still on.", label: [FARM.x + 10, FARM.z - 30] },
   { id: "village", no: "11", name: "Lowmere", line: "Every clock has stopped.", label: [VILLAGE.x, VILLAGE.z - 36] },
   { id: "choir", no: "10", name: "The White Light", line: "", label: [CHOIR_C.x, CHOIR_C.z + 14], locked: () => !save.regions.includes("choir") },
 ];
@@ -39,6 +40,7 @@ const byId = (id: string) => REGIONS.find((r) => r.id === id)!;
 export function regionAt(x: number, z: number): Region | null {
   if (inChoir(x, z)) return byId("choir");
   if (Math.abs(z - HW_Z) < 45) return byId("highway");
+  if (Math.hypot(x - FARM.x - 12, z - FARM.z - 8) < 60) return byId("farm");
   if (inBasin(x, z)) return byId("basin");
   if (farlands.live && Math.hypot(x - SETTLEMENT.x, z - SETTLEMENT.z) < 26) return byId("settlement");
   // the scar is a wound in the Fallsite's edge: it wins where they overlap

@@ -212,6 +212,17 @@ export function underSolid(x: number, z: number, pad = 0, only?: (s: Solid) => b
 }
 
 /** Remove every solid (a fresh world). */
+/** Take one solid out again (a door slid open). */
+export function removeSolid(s: Solid) {
+  const i = solids.indexOf(s);
+  if (i < 0) return;
+  solids.splice(i, 1);
+  for (const l of grid.values()) {
+    const j = l.indexOf(s);
+    if (j >= 0) l.splice(j, 1);
+  }
+}
+
 export function clearSolids() {
   solids.length = 0;
   grid.clear();

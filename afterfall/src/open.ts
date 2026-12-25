@@ -28,6 +28,18 @@ export const ACCESS: [number, number][] = [
   [58, -560],
   [60, HW_Z],
 ];
+/** The Brandt farm, out on the south-west farmland: the house's front door
+ *  faces south, down its own lane to the highway. */
+export const FARM = { x: -540, z: -330 } as const;
+/** The farm lane, from the highway up to the yard. */
+export const LANE: [number, number][] = [
+  [-468, HW_Z],
+  [-474, -560],
+  [-492, -480],
+  [-516, -410],
+  [-534, -362],
+  [-540, -344],
+];
 /** Where a county road crosses the highway on an overpass (its x). */
 export const OVERPASS_X = 230;
 export const OVERPASS_H = 7.2;
@@ -54,6 +66,15 @@ function segDist(x: number, z: number, ax: number, az: number, bx: number, bz: n
   const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
   return { d: Math.hypot(x - ax - dx * t, z - az - dz * t), t };
 }
+/** Distance to the farm lane. */
+export function laneDist(x: number, z: number) {
+  if (Math.abs(x - FARM.x) > 140 || z > FARM.z + 40 || z < HW_Z - 20) return Infinity;
+  let best = Infinity;
+  for (let i = 1; i < LANE.length; i++) best = Math.min(best, segDist(x, z, LANE[i - 1][0], LANE[i - 1][1], LANE[i][0], LANE[i][1]).d);
+  return best;
+}
+/** Distance from the middle of the farmyard. */
+export const yardDist = (x: number, z: number) => Math.hypot(x - FARM.x - 12, z - FARM.z - 8);
 /** Distance to the service track, and how far along it (0 at the valley, 1 at the highway). */
 export function accessDist(x: number, z: number) {
   let best = Infinity;
@@ -102,6 +123,8 @@ export function highwayY(x: number) {
 }
 /** The overpass deck height. */
 export const overpassY = () => highwayY(OVERPASS_X) + OVERPASS_H;
+/** The farmyard's level ground. */
+export const farmY = () => grade(FARM.x + 12, FARM.z + 8) + edgeRise(FARM.x, FARM.z);
 
 /** The valley's height in, the world's height out. */
 export function shapeOuter(x: number, z: number, g: number) {
@@ -115,6 +138,14 @@ export function shapeOuter(x: number, z: number, g: number) {
     const bed = grade(x, z) + edgeRise(x, z);
     h += (bed - h) * k;
   }
+  // the farm lane follows the lie of the land; the yard is levelled
+  const ld = laneDist(x, z);
+  if (ld < 9) {
+    const k = 1 - smooth(2.5, 9, ld);
+    h += (grade(x, z) + edgeRise(x, z) - h) * k;
+  }
+  const yd = yardDist(x, z);
+  if (yd < 80) h += (farmY() - h) * (1 - smooth(52, 80, yd));
   // the highway: a level bed, then the county road's embankments up to the overpass
   const dz = Math.abs(z - HW_Z);
   if (dz < HW_BED + 14) {
@@ -141,7 +172,7 @@ export const valleyOwns = (x: number, z: number) => Math.hypot(x, z - 20) < 208 
 export function forestDensity(x: number, z: number) {
   if (!inWorld(x, z, 20) || valleyOwns(x, z)) return 0;
   if (Math.abs(z - HW_Z) < HW_BED + 6) return 0;
-  if (accessDist(x, z).d < 7 || countyDist(x, z) < 9) return 0;
+  if (accessDist(x, z).d < 7 || countyDist(x, z) < 9 || laneDist(x, z) < 6 || yardDist(x, z) < 85) return 0;
   const patch = smooth(-0.2, 0.55, Math.sin(x * 0.009 + Math.sin(z * 0.006) * 2.2) * Math.cos(z * 0.011 - x * 0.004) + Math.sin(x * 0.027 + z * 0.019) * 0.35);
   const farm = 1 - smooth(160, 420, Math.hypot(x + 540, z + 330));
   return patch * (1 - farm * 0.85);
@@ -153,7 +184,10 @@ export function outerGrow(x: number, z: number) {
   const hw = smooth(HW_HALF + 2, HW_HALF + 7, Math.abs(z - HW_Z));
   const tr = smooth(2.5, 5, accessDist(x, z).d);
   const co = smooth(3.5, 7, countyDist(x, z));
-  return hw * tr * co;
+  const la = smooth(1.8, 3.5, laneDist(x, z));
+  // the yard is beaten earth; grass comes back past the fences
+  const ya = smooth(20, 34, yardDist(x, z));
+  return hw * tr * co * la * ya;
 }
 
 /** A tint for the ground outside the valley (r, g, b multipliers on the floor). */

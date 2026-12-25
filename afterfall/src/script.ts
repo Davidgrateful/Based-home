@@ -1579,6 +1579,85 @@ export const EVAC_TELL: Line[] = [
 ];
 export const EVAC_END: Line[] = [["RHEA", "Everyone left the same night. Not everyone stopped trying to get someone home."]];
 
+// ---------------------------------------------------------------- STORY: THE FARMHOUSE
+const JUNE_V = { name: "June", pitch: 1.0, rate: 0.7 };
+export const FARM_ARRIVE: Line[] = [
+  ["RHEA", "A farm. House, barn, two bins. No lights. But listen."],
+  ["YOU", "Is that a radio?"],
+  ["RHEA", "Nine years on batteries. Somebody's been changing them."],
+];
+export const FARM_DOG: Line[] = [
+  ["RHEA", "Stop. There's a dog at the barn doors."],
+  ["YOU", "She's old. Look at her muzzle."],
+  ["RHEA", "She'd have been a pup when this started. Don't reach for those doors. Not yet."],
+];
+export const FARM_DOG_BLOCKS: Line[] = [["RHEA", "She won't let you near them. Get down to her level first."]];
+export const FARM_DOG_KNEEL: Line[] = [
+  ["YOU", "Hey. Hey, girl. I'm not here to hurt anyone."],
+  ["RHEA", "Tag says Piper. She's sniffing your hand."],
+  ["RHEA", "There it goes. The tail. She's decided about you."],
+];
+export const FARM_RADIO: Line[] = [
+  ["RADIO", "...an emergency broadcast for Lowmere County. All residents leave now, westbound on the interstate."],
+  ["RADIO", "Do not go back for livestock. Do not go back for animals. Do not go back for anyone who is sick."],
+  ["RADIO", "...this is an emergency broadcast for Lowmere County..."],
+  ["YOU", "It's a tape. Somebody recorded it off the air and set it to loop."],
+  ["RHEA", "Somebody wanted to keep hearing the thing they decided not to do."],
+];
+export const FARM_RADIO_LOOP: Line[] = [["RADIO", "...do not go back for anyone who is sick. This is an emergency broadcast for Lowmere County..."]];
+export const FARM_RADIO_OFF: Line[] = [["RHEA", "The quiet's worse."]];
+export const FARM_RADIO_ON: Line[] = [["RHEA", "Leave it on. It's not ours to stop."]];
+export const FARM_LETTER_PAGE = [
+  "<b>Ellie —</b>",
+  "The school bus will take you to Grandma's in Harlow. Miss Alvarez has your name on her list. Do what she says and don't let go of your bag.",
+  "Your dad's sick. Not the flu. He knows who I am most of the day, and the rest of the day he's frightened of himself. The radio says don't go back for anyone who's sick. I'm not going anywhere, so it doesn't apply.",
+  "He's in the barn, where I can reach him. Piper won't leave the doors. I've tried.",
+  "There's a key on the hook by the stove. If you come home and the radio's off, don't use it. If it's still on, I'm still changing the batteries, and I'm still me.",
+  "Love you past the silos.",
+  "<b>— Mum</b>",
+];
+export const FARM_LETTER: Line[] = [
+  ["YOU", "She put her daughter on Rosa's bus."],
+  ["RHEA", "Thirty of them got off that bus safe. Ellie was one of the thirty."],
+  ["RHEA", "And the radio's on."],
+];
+export const FARM_KEY: Line[] = [
+  ["YOU", "The key's still on the hook."],
+  ["RHEA", "The radio's still on. That's what she said to look for."],
+];
+export const FARM_KEY_QUIET: Line[] = [
+  ["YOU", "The radio's off. She said not to use it if it was off."],
+  ["RHEA", "We turned it off. Not her. Put it back on before we go in."],
+];
+export const FARM_LOCKED: Line[] = [
+  ["YOU", "Chained. Padlocked. The lock's been oiled."],
+  ["RHEA", "Someone opens this. Often. The key's in the house."],
+];
+export const FARM_LOCKED_AGAIN: Line[] = [["RHEA", "Padlocked. The key's in the house, on a hook."]];
+export const FARM_OPEN: Line[] = [
+  ["RHEA", "Slowly. Let them see us."],
+  ["HOLLOW", "...past the silos...", JUNE_V],
+  ["YOU", "She's humming."],
+];
+export const FARM_BARN: Line[] = [
+  ["RHEA", "There's a box of batteries on the bale next to her. Half of them used."],
+  ["YOU", "Hollow don't change batteries."],
+  ["RHEA", "This one does. Every week, for nine years. And she feeds him."],
+  ["YOU", "And him?"],
+  ["RHEA", "He's sitting where she can reach him. The chain's for the other part of the day. I don't think there's another part any more."],
+  ["HOLLOW", "...Walt. Someone's here.", JUNE_V],
+];
+export const FARM_LEAVE: Line[] = [
+  ["YOU", "We'll close it up and leave the radio on."],
+  ["RHEA", "Then she's still her. That was the deal she made."],
+];
+export const FARM_UNCHAIN: Line[] = [
+  ["YOU", "There. No more chain."],
+  ["RHEA", "He's not getting up. He's just leaning on her."],
+  ["RHEA", "And there goes Piper. Nine years holding a door. She can put it down now."],
+];
+export const FARM_END: Line[] = [["RHEA", "Somewhere west, Ellie's grown up. I hope she comes home one day and the radio's still on."]];
+
 // ------------------------------------------------------------------ side story: fix the ambulance
 export const AMB_LOOK: Line[] = [
   ["YOU", "Battery's flat. Front left wheel's snapped on the hub. And the tank's bone dry."],

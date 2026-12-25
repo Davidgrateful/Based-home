@@ -9,7 +9,7 @@ import { save } from "./save";
 import { regionAt, REGIONS } from "./regions";
 import { CASE_POS } from "./signs";
 import { ARENA, BASIN_C, BASIN_R, BEACON, CAMP, CHOIR_C, DEAD_TREE, heightAt, MAST, OLD_CAMP, PYLONS, SHED, SCAR, SETTLEMENT, STATION, TRADE, VILLAGE, WORLD_RADIUS } from "./world";
-import { ACCESS, forestDensity, HALF, HW_HALF, HW_Z, inCore, inWorld, OVERPASS_X, PLACES, Z0 } from "./open";
+import { ACCESS, FARM, forestDensity, HALF, LANE, HW_HALF, HW_Z, inCore, inWorld, OVERPASS_X, PLACES, Z0 } from "./open";
 import { BUS_X, BUS_Z, CHECKPOINT_X, VAN_X, VAN_Z } from "./highway";
 import { LOW } from "./ctx";
 import { designation, EVIDENCE, evidenceFound, knownPatients, LANDMARKS, landmarkFound } from "./history";
@@ -318,6 +318,7 @@ const MARKS: Mark[] = [
   { x: VAN_X, z: VAN_Z, label: "News van", kind: "plain" },
   { x: CHECKPOINT_X, z: HW_Z, label: "Checkpoint 3", kind: "danger" },
   { x: OVERPASS_X, z: HW_Z, label: "Overpass", kind: "plain" },
+  { x: FARM.x, z: FARM.z, label: "Farmhouse", kind: "plain" },
   { x: CAMP.x, z: CAMP.z, label: "Fire", kind: "fire", lit: () => world.campfire.lit, known: () => !save.flags["camp:shelter"] },
   { x: CAMP.x, z: CAMP.z, label: "Camp", kind: "fire", lit: () => world.campfire.lit, known: () => !!save.flags["camp:shelter"] },
   { x: -12, z: 30, label: "Crash site", kind: "crash", known: () => true },
@@ -404,6 +405,9 @@ function draw() {
   g.lineWidth = Math.max(1, 4 / mpp);
   g.beginPath();
   ACCESS.forEach(([ax, az], i) => (i ? g.lineTo(sx(ax), sz(az)) : g.moveTo(sx(ax), sz(az))));
+  g.stroke();
+  g.beginPath();
+  LANE.forEach(([ax, az], i) => (i ? g.lineTo(sx(ax), sz(az)) : g.moveTo(sx(ax), sz(az))));
   g.stroke();
 
   // unsurveyed ground: hatched dark paper through a feathered mask

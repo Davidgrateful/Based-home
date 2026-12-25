@@ -57,6 +57,7 @@ village.threat = (k) => threats.force(k);
 import { FILES, renderFilesCount } from "./files";
 import { _quests as sideQuests } from "./sidequests";
 import { evac, evacSpots } from "./evac";
+import { farm, farmSpots } from "./farm";
 import { drive_ } from "./drive";
 import { footingAt, type Underfoot } from "./footing";
 import type { Enemy } from "./enemies";
@@ -999,6 +1000,8 @@ requestAnimationFrame(() =>
   highway,
   evac,
   evacSpots,
+  farm,
+  farmSpots,
   drive: drive_,
   solids,
   solidsDebug: () => solidsDebug(world.scene),
