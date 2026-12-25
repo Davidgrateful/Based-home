@@ -1,6 +1,7 @@
 // Shared game context: renderer, world, actors, HUD helpers and run state.
 // Modes (story.ts, night.ts) and the main loop all import from here.
 
+import { glyph } from "./controls";
 import * as THREE from "three";
 import { Sfx } from "./audio";
 import { Cine } from "./cinematic";
@@ -16,6 +17,7 @@ import { Q_HIGH, Q_LOW } from "./quality";
 import { TokenLink } from "./token";
 import { Voice } from "./voice";
 import { AMBULANCE, BASIN_C, BASIN_R, heightAt, World, WORLD_RADIUS } from "./world";
+import { pushOut, solidTop } from "./solids";
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -116,9 +118,13 @@ export const bounds = {
     }
     return null;
   },
-  groundAt(x: number, z: number) {
+  /** What you stand on at (x, z): the terrain, or a floor / deck / wreck
+   *  under you that's no more than a step above `feet` (default: the terrain,
+   *  so low floors count and roofs don't). */
+  groundAt(x: number, z: number, feet?: number) {
     if (x > AMBULANCE.minX && x < AMBULANCE.maxX && z > AMBULANCE.minZ && z < AMBULANCE.maxZ) return 0.36;
-    return heightAt(x, z);
+    const t = heightAt(x, z);
+    return Math.max(t, solidTop(x, z, feet ?? t));
   },
   constrain(p: THREE.Vector3, r: number) {
     if (!state.exited) {
@@ -128,6 +134,7 @@ export const bounds = {
       p.z = THREE.MathUtils.clamp(p.z, AMB_IN.minZ, doorway ? 8 : AMB_IN.maxZ);
       return;
     }
+    pushOut(p, r * 0.72, p.y);
     const lift = p.y - heightAt(p.x, p.z);
     for (const c of world.colliders) {
       if (c.h !== undefined && lift > c.h * 0.6) continue; // up and over it
@@ -291,7 +298,7 @@ export function runInteractions(list: Interact[]) {
   hud.prompt.classList.toggle("show", !!near);
   if (near) {
     const label = typeof near.label === "function" ? near.label() : near.label;
-    hud.prompt.innerHTML = `<kbd>E</kbd> ${label}`;
+    hud.prompt.innerHTML = `<kbd data-key="KeyE">${glyph("KeyE")}</kbd> ${label}`;
     if (input.tap("KeyE")) {
       near.run();
       // a beat of acknowledgement: the prompt dips

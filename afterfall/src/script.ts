@@ -458,6 +458,27 @@ export const THING_FIRST: Line[] = [
 // ---------------------------------------------------------------- ACT II
 export const PYLON_TOUCH: Line[] = [["HOLLOW", "No! No, the towers wake him!"]];
 
+/** The three towers each wake a different way (towers.ts). Rhea's first word on each. */
+export const TOWER_INTRO_RES: Line[] = [
+  ["RHEA", "Three dishes round that one, and it's playing something. A recording."],
+  ["RHEA", "Turn the dishes till what they make sits on top of what it's playing. Then hold it."],
+];
+export const TOWER_INTRO_GRAV: Line[] = [
+  ["RHEA", "There are pieces missing from that tower. They're up in the air, {name}. Just hanging there."],
+  ["RHEA", "There's a box by the stones. Meridian built nothing without a switch. Try it."],
+];
+export const TOWER_INTRO_MEM: Line[] = [
+  ["RHEA", "Stones round that one, with times cut into them. Like watches that stopped."],
+  ["YOU", "Somebody wanted something remembered in order."],
+];
+export const TOWER_MEMORY_HINT: Line[] = [["RHEA", "They go dark when you get it wrong. Read the times."]];
+export const TOWER_MEMORY_DONE: Line[] = [
+  ["YOU", "I remember the plane. I was awake for some of it."],
+  ["RHEA", "...Some of it?"],
+  ["YOU", "The engines. Everyone bracing. Then grass."],
+  ["RHEA", "Hold on to that. Whatever they took, that part's yours."],
+];
+
 export const PYLON_LIT: Line[][] = [
   [
     ["RHEA", "It worked, the signal jumped! And there's something riding underneath it. Voices."],
@@ -512,6 +533,18 @@ export const WARDEN_LOW: Line[] = [
   ["RHEA", "Noah, it's Rhea. It's Ree. I signed the paper. They said they'd wake you."],
   ["WARDEN", "They did. Here. In the dark. And nobody talked to me. I counted so I'd hear a voice."],
   ["RHEA", "I flew forty transfers looking for you. I'm so sorry. I'm so sorry."],
+];
+/** Phase IV: he has stopped fighting; the rift hasn't. She talks him down. */
+export const WARDEN_REACH: Line[] = [
+  ["WARDEN", "Stop. Stop hitting. I can't count when you hit."],
+  ["RHEA", "Then don't count. Noah, listen to me. Just listen."],
+  ["WARDEN", "The ground won't let me. It wants the number. It always wants the number."],
+  ["RHEA", "{name}, get to him. Whatever it throws at you, get to him. He has to hear me up close."],
+  ["RHEA", "Noah. You used to make me read the cereal box out loud. Every word. Even the ingredients."],
+  ["WARDEN", "Riboflavin.", { rate: 0.8 }],
+  ["RHEA", "Riboflavin. You remember."],
+  ["WARDEN", "Ree. It's so loud in here."],
+  ["RHEA", "I know. I'm here now. I'm not leaving the bed."],
 ];
 export const WARDEN_DEATH: Line[] = [
   ["WARDEN", "Patient One. Discharged."],
@@ -738,8 +771,27 @@ export const OMENS: Omen[] = [
   { id: "iron", name: "IRON HOLLOW", text: "Brutes march tonight, and they're coming for the fire.", bias: "brute" },
   { id: "thin", name: "THIN SKY", text: "The rift is torn wide. Waves come faster.", waveGap: 0.6 },
   { id: "fog", name: "THE DROP FOG", text: "A white fog rolls in. You won't see them until they're close.", fog: 0.03, bias: "runner" },
+  // the blueprint's Omens (omens.ts): each with a tell, a rule and a way back
+  { id: "falsedawn", name: "FALSE DAWN", text: "Light comes early tonight. Don't trust it until the moons are gone." },
+  { id: "deadfreq", name: "DEAD FREQUENCY", text: "When the storm hits, Rhea's channel dies. Retune the radio at the fire." },
+  { id: "double", name: "THE DOUBLE", text: "Someone is walking your last route. It's you. Let it pass." },
+  { id: "ashfall", name: "ASHFALL", text: "Ash comes down like snow. Follow the firelight home." },
+  { id: "borrowed", name: "BORROWED VOICE", text: "A voice you trust will call from the wrong side of the fire. Don't go." },
+  { id: "cold", name: "COLD FIRE", text: "The fire burns pale and hungry. Bring it kindling from two caches." },
 ];
 
+export const OMEN_LINES: Record<"falseDawn" | "retuned" | "cold" | "coldFixed", Line[]> = {
+  falseDawn: [["RHEA", "{name}, look up. Both moons are still there. That isn't the sun. Get back to the fire."]],
+  retuned: [["RHEA", "{name}? There you are. I lost you for a while. I kept talking anyway."]],
+  cold: [["RHEA", "Your fire's the wrong colour. It's burning cold. Find it something dry, or it won't last the storm."]],
+  coldFixed: [["RHEA", "That's better. That's the orange I like."]],
+};
+/** Borrowed Voice: someone you trust, slightly wrong, from the wrong side. */
+export const BORROWED: Line[][] = [
+  [["RHEA", "{name}, I'm out here. Come away from the fire. It's safer in the dark.", { pitch: 1.03, rate: 0.9, fx: "far", radio: false }]],
+  [["INES", "Ten thousand and one. Over here. I've found a door.", { pitch: 0.97, rate: 0.88, fx: "far", radio: false }]],
+  [["TRADER", "Vance sent me. She says leave the fire and follow me.", { pitch: 0.95, rate: 0.88, fx: "far", radio: false, name: "Dez" }]],
+];
 export const FIRST_NIGHT_OMEN: Omen = { id: "first", name: "THE FIRST NIGHT", text: "Scavenge the wreckage. Get back to the fire before the storm." };
 export const WARDEN_OMEN: Omen = { id: "warden", name: "WARDEN'S ECHO", text: "Patient One won't stay dead. He's coming for the fire.", bias: "brute" };
 
@@ -755,6 +807,58 @@ export const DAWN_LINES: Line[][] = [
 export const MEM_CAIRN: Line[] = [["YOU", "That cairn wasn't here last time."], ["RHEA", "Last time?"], ["YOU", "Never mind."]];
 export const MEM_TREE: Line[] = [["YOU", "That tree was standing yesterday. Or whenever yesterday was."]];
 export const MEM_MAST: Line[] = [["RHEA", "{name}, the mast light's out. I can't find you without it."], ["YOU", "Then I'll find you."]];
+/** Back at the ambulance after a fall in the story: a new mark, freshly cut. */
+export const FRESH_MARK: Line[][] = [
+  [["YOU", "That one's new. Under the others. The metal's still bright."], ["RHEA", "{name}? You went quiet. Like you were somewhere else."]],
+  [["YOU", "Another one. Every time I wake up there's another one."]],
+  [["YOU", "Two of them now. Who's cutting them? I never see a knife."], ["RHEA", "Maybe you don't want to."]],
+  [["YOU", "I stopped asking who makes them. I just count."]],
+];
+// ---------------------------------------------------------------- side stories
+const DZ = { name: "Dez" };
+export const SQ_TEO_ASK: Line[] = [
+  ["TEO", "You read the wall. Good. Then read me something."],
+  ["TEO", "I can't remember what I was called before the number. All these years of fires, and that's the one thing that went."],
+  ["TEO", "The first of us nailed our bands to a post at the old camp. Mine was the one the sun never got to. Bring it here."],
+];
+export const SQ_TEO_FOUND: Line[] = [
+  ["YOU", "Zero zero three four. Still readable. And under it, scratched in with something sharp: T-E-O-D."],
+];
+export const SQ_TEO_BACK: Line[] = [
+  ["TEO", "Thirty-four."],
+  ["YOU", "There's more. Scratched in underneath. T, E, O, D."],
+  ["TEO", "Teodor. My mother called me Teodor when she was angry and Teo when she wasn't."],
+  ["TEO", "Hm. I'd decided I'd made the Teo up."],
+  ["TEO", "Keep the shards. I've no use for them. I've got a name."],
+];
+export const SQ_INES_ASK: Line[] = [
+  ["INES", "See the lamps by the gate? Every one came out of an emergency kit off a plane like yours."],
+  ["INES", "There's one more kit in your wreck. I've seen the red of it through the hull. I can't go back in there. You can."],
+];
+export const SQ_INES_FOUND: Line[] = [
+  ["YOU", "An emergency kit. Two lamps, flares, and a card in the lid: Inspected. R. Vance."],
+  ["RHEA", "I checked every kit on that plane myself. Twice. Bring her the lamps, {name}."],
+];
+export const SQ_INES_BACK: Line[] = [
+  ["INES", "Two more lamps. That's one for every year since Teo stopped counting."],
+  ["INES", "Your radio woman packed this? Tell her the lamps work. Tell her somebody's using them."],
+  ["RHEA", "I heard. ...Thank you, Ines."],
+];
+export const SQ_DEZ_ASK: Line[] = [
+  ["TRADER", "Nine years I've had a radio woman in my head, and never once got a word back to her.", DZ],
+  ["TRADER", "There's a relay box at the foot of the mast. Okafor rigged it on the first run. Wire it back up and I'll do the rest.", DZ],
+];
+export const SQ_DEZ_FOUND: Line[] = [
+  ["YOU", "The relay's wired. The light's green."],
+  ["RHEA", "{name}? Something just opened up on the band. A second channel. Who's on it?"],
+];
+export const SQ_DEZ_BACK: Line[] = [
+  ["TRADER", "Vance. It's Reyes. Can you hear me properly?", DZ],
+  ["RHEA", "Dez. I can hear you. I can actually hear you."],
+  ["TRADER", "I wanted to say it wasn't your fault. The windscreen. Any of it. You flew them because you were looking for him.", DZ],
+  ["RHEA", "...I know. I'm trying to know it."],
+  ["TRADER", "Try harder. That's from Okafor too. He'd have said it shorter.", DZ],
+];
 export const MEM_BANDS: Line[] = [["YOU", "Wristbands on the stones by the fire. Mine. More of them every time."]];
 // Escalation around the fire, one beat per night, slowly.
 export const MEM_SHAPE: Line[] = [["YOU", "Someone at the edge of the light again."], ["RHEA", "Same one?"], ["YOU", "I think it's always the same one."]];
@@ -992,3 +1096,355 @@ export const TRADER_KNOWS: Line[] = [
   ["YOU", "Last time?"],
   ["TRADER", "Hm? Never mind me."],
 ];
+
+// ------------------------------------------------------------------ Rhea, between the beats (rhea.ts)
+/** First time you walk into a place. */
+export const RHEA_REGION: Partial<Record<"blackwood" | "scar" | "station" | "oldcamp" | "towers" | "warden" | "settlement" | "basin", Line[]>> = {
+  blackwood: [["RHEA", "You've gone into the dark trees. I can hear it in your breathing. Keep talking to me if it gets bad."]],
+  scar: [["RHEA", "The signal goes funny around you. Is the ground blue there? Don't stand on the bright parts."]],
+  station: [["RHEA", "That's the old watch post. Someone sat up there for years writing things down. I never found out who."]],
+  oldcamp: [["RHEA", "The Old Camp. People lived there before the fire got hard to keep. Be gentle with their things."]],
+  towers: [["RHEA", "You hear that hum? That's the towers. They get louder when they're working. I don't know what for."]],
+  warden: [["RHEA", "{name}. Those are his stones. Please be careful. Please come back."]],
+  settlement: [["RHEA", "There's a fire there that isn't ours. They were people too. Most of them still are."]],
+  basin: [["RHEA", "You're breaking up. The basin eats radio. If I go quiet, it's not because I stopped."]],
+};
+/** A wristband in your hand. */
+export const RHEA_BAND: Line[][] = [
+  [["RHEA", "Another band? Read me the number. ...I'll write it down. Somebody should."]],
+  [["RHEA", "Every one of those was somebody's whole name, once. Now it's four digits."]],
+  [["RHEA", "You keep finding them. I keep hoping one of them is a name I know."]],
+];
+/** Back at the fire after a long time out. */
+export const RHEA_FIRE: Line[][] = [
+  [["RHEA", "You're back at the fire. I can hear it crackle. Good. Sit a minute."]],
+  [["RHEA", "There you are. I was counting. Don't make me count that high again."]],
+  [["RHEA", "Home, sort of. Warm your hands before you go out again."]],
+  [["RHEA", "I always know when you're back. You go quiet in a different way."]],
+];
+/** Optional talks, opened by trust. They change nothing but what you know. */
+export const RHEA_TRUST_1: Line[] = [
+  ["YOU", "Rhea. Why do you talk to people who can't answer?"],
+  ["RHEA", "Because my brother couldn't. A whole year. The nurses talked over him like he was furniture."],
+  ["RHEA", "So I promised. Every bed I ever sat next to, I talk. Just in case someone's in there, listening."],
+  ["RHEA", "...Someone was."],
+];
+export const RHEA_TRUST_2: Line[] = [
+  ["YOU", "What will you do, after?"],
+  ["RHEA", "After? I don't think about after. I think about the next fire."],
+  ["RHEA", "...That's a lie. I think about a kitchen. A window. Somebody else's turn to keep watch."],
+  ["RHEA", "If there's an after, {name}, I'd like you to be in it. Even if you don't remember why."],
+];
+
+// ------------------------------------------------------------------ more side stories (sidequests.ts)
+const MAREN = { name: "Maren", pitch: 0.96, rate: 0.92 } as const;
+const OREN = { name: "Oren", pitch: 0.88, rate: 0.95 } as const;
+
+// The Empty Chair
+export const SQ_CHAIR_ASK: Line[] = [
+  ["INES", "That chair's for Abel. Don't sit in it.", MAREN],
+  ["INES", "He went for wood and didn't come back. But I hear him at night, out past the north stones. He calls my name.", MAREN],
+  ["INES", "They won't go. They say it isn't him. You go. Please. Tell me what's out there.", MAREN],
+];
+export const SQ_CHAIR_FOUND: Line[] = [
+  ["YOU", "A cairn. Old. Moss on every stone. A band on top: Patient 2107. Abel."],
+  ["YOU", "He's been here a long time. Many fires. Whatever calls her name, it isn't him."],
+];
+export const SQ_CHAIR_TRUTH: Line[] = [
+  ["YOU", "I found him, Maren. Under stones. It's been years. The voice isn't Abel."],
+  ["INES", "...I know. I think I knew. I just wanted someone else to say it.", MAREN],
+  ["INES", "He used to work the towers before we came down. He said they weren't built to send. They were built to listen.", MAREN],
+  ["INES", "Take that with you. He'd want it used.", MAREN],
+];
+export const SQ_CHAIR_KIND: Line[] = [
+  ["YOU", "I didn't find him. Just trees."],
+  ["INES", "Then he's still out there. Good. I'll keep his chair warm.", MAREN],
+  ["INES", "Sit with me a while? Not in his. In yours.", MAREN],
+];
+
+// Patient 4382
+export const SQ_4382_ASK: Line[] = [
+  ["INES", "You read bands now? Then find mine on the wall. Four three eight two."],
+  ["INES", "I took it off the day I stopped counting days. I want to see if I can still look at it."],
+];
+export const SQ_4382_FOUND: Line[] = [["YOU", "Four three eight two. Bottom row, nearly white. Somebody tied a thread through it, twice."]];
+export const SQ_4382_BACK: Line[] = [
+  ["INES", "That's the one. The thread was my daughter's. She was six. She'll be... I don't know what she'll be."],
+  ["INES", "Everyone here asks the same thing: if a door opened, would you go?"],
+  ["INES", "I would. And I'm scared she'd look at me like a stranger. Like a number. That's why I stay and light the lamps."],
+  ["INES", "Keep it for me a while. If you go home, someone should carry it."],
+];
+
+// Nine Years of Silence
+export const DEZ_JOURNAL = [
+  "DEZ REYES — LOG, IN PENCIL",
+  "Day 3: Radio works. Nobody answers. Okafor says batteries for a year if we're careful.",
+  "Day 90: Okafor rigged a relay at the mast. Went to test the far side. Asked me to come. I said I was tired.",
+  "Day 91: Lit the fire high all night.",
+  "Year 2: Built the table. Trading keeps the hands busy. Stopped saying the date. Started saying his name instead.",
+  "Year 6: A woman on the channel. Vance. She talks to someone in a bed like they can hear. I answer every night. She never hears. Maybe that's fair.",
+  "Year 9: If anyone reads this: wire the relay. Tell her it wasn't her fault. Tell me it wasn't mine.",
+];
+export const SQ_DEZ9_ASK: Line[] = [
+  ["TRADER", "You wired the relay. She talks to me now. Every night. I don't know what to do with that.", { name: "Dez" }],
+  ["TRADER", "My log's under the table. Read it, if you want. Then tell me if I've earned the right to keep talking to her.", { name: "Dez" }],
+];
+export const SQ_DEZ9_FOUND: Line[] = [
+  ["TRADER", "Year one. This is Reyes on the mast. Okafor, if you can hear this, the fire's lit.", { name: "Dez", radio: true }],
+  ["TRADER", "Year four. Okafor. ...Just checking the channel.", { name: "Dez", radio: true }],
+  ["TRADER", "Year seven. Vance, it's Reyes. You can't hear me. I'll say it anyway. Goodnight.", { name: "Dez", radio: true }],
+];
+export const SQ_DEZ9_BACK: Line[] = [
+  ["YOU", "You kept the fire lit for him. Every night. For nine years."],
+  ["TRADER", "He asked me to come with him. I said I was tired. That's the whole story. Nine years of it.", { name: "Dez" }],
+  ["YOU", "You told Rhea it wasn't her fault. Try saying it to yourself."],
+  ["TRADER", "...It wasn't my fault. Huh. Sounds stupid out loud. Okafor would've laughed at me.", { name: "Dez" }],
+];
+
+// The Last Wristband
+export const SQ_LAST_ASK: Line[] = [
+  ["TRADER", "I lost my brother's band near where you came down. By the stones. Bring it back and I'll owe you.", OREN],
+];
+/** What you find there depends on how many times the world has reset. */
+export const SQ_LAST_FOUND = (loops: number): Line[] =>
+  loops === 0
+    ? [["YOU", "His brother's band, in the moss. And under it another one. Ten thousand and one. Mine. I'm wearing mine."]]
+    : [
+        ["YOU", "His brother's band. And under it, one of mine. Ten thousand and one, scratched with a tally: " + (loops + 1) + "."],
+        ["YOU", "I've been here before. I left it for myself."],
+      ];
+export const SQ_LAST_BACK = (loops: number): Line[] =>
+  loops === 0
+    ? [
+        ["TRADER", "A band? I didn't... my brother? I had a brother?", OREN],
+        ["TRADER", "Keep it. It sounds like somebody I'd have liked. I'm sorry. Things go, here.", OREN],
+      ]
+    : [
+        ["TRADER", "You again. With a band. You brought me one last time too, didn't you? I can tell by your face.", OREN],
+        ["TRADER", "Every time you come back, I've forgotten him again. Every time, you remember. Keep doing that.", OREN],
+      ];
+
+// ------------------------------------------------------------------ the Echo at the fire (echo.ts)
+const P7 = { name: "Patient 0007", pitch: 1.18 } as const;
+/** She notices you. */
+export const VIGNETTE_NOTICE: Line[] = [["ECHO", "...You can see me? Nobody ever looks this way.", P7]];
+export const VIGNETTE_SIT: Line[] = [
+  ["ECHO", "This was my fire, first. Before the camp, before the plane. I lit it the night I came through.", P7],
+  ["YOU", "Patient seven."],
+  ["ECHO", "Is that what's left? A number by a fire. Well. Better than nothing by a fire.", P7],
+  ["ECHO", "They told me I'd be home by spring. I've seen so many springs here. None of them were mine.", P7],
+  ["ECHO", "Keep it lit for the next one. Somebody always comes. Somebody always needs the light.", P7],
+];
+export const VIGNETTE_LEFT: Line[] = [["ECHO", "Oh. Of course. Go on, then. It's warm when you get back.", P7]];
+
+// ------------------------------------------------------------------ the director's extras (director.ts)
+const HOL = { pitch: 0.62, rate: 0.82, fx: "far", radio: false } as const;
+/** A patrol that has learned your hiding place, talking itself into checking. */
+export const HOLLOW_CHECKING: Line[] = [["HOLLOW", "...the green. The green place. Again. Look. Look in the green.", HOL]];
+/** Her voice, out of the trees. */
+export const RADIO_ODD: Line[] = [["RHEA", "{name}? ...{name}, can you hear me? I'm on the other set. The old one.", { fx: "far", radio: false }]];
+/** The handset. What's on it depends on how many times you've woken here. */
+export const OLD_HANDSET = (loops: number): Line[] => [
+  ["YOU", "An old handset. Battery nearly gone. It's playing on a loop."],
+  ["RHEA", "If you find this one, it means you lost the other radio again. That's all right. You always do.", { radio: true }],
+  loops > 0
+    ? ["RHEA", "Last time you told me to leave a set out here for you. So here it is. Hi. I've missed you.", { radio: true }]
+    : ["RHEA", "I'll leave this one out here in case. I don't know why I think you'll need it. I just do.", { radio: true }],
+];
+/** One Hollow waking the others: the words they have left. */
+export const HOLLOW_CALLS: Line[][] = [
+  [["HOLLOW", "Here. HERE. Warm one. Come.", HOL]],
+  [["HOLLOW", "...a person. A person! Wake. Wake up.", HOL]],
+  [["HOLLOW", "Found. Found it. Don't let it go home.", HOL]],
+];
+
+// ---------------------------------------------------------------- INTERLUDE: THE VILLAGE THAT WAITED
+// Between Teo's fire and the Long Road. Lowmere was Meridian's staff village on
+// this side; the night the trucks came, everyone boarded but one. Her evening
+// is still going round: the doors, the chairs, the radio reading the weather.
+const MARA = { name: "Echo · Mara Ashby", pitch: 1.02, rate: 0.95 };
+const SOL = { name: "Echo · Sol Halloran", pitch: 0.7, rate: 0.84 };
+const JUNE = { name: "Echo · June Halloran", pitch: 1.06, rate: 0.9 };
+const TEACH = { name: "Echo · Miss Dunne", pitch: 1.0, rate: 1.0 };
+export const VILLAGE_OPEN: Line[] = [
+  ["INES", "Before you walk anywhere. Your radio woman should hear this."],
+  ["INES", "West of here, past the black trees, there's a village. Lowmere. Meridian built it for their own people."],
+  ["TEO", "Nobody goes to Lowmere."],
+  ["INES", "The lights went out six years ago and the radio's still reading the weather. Every night. Same forecast."],
+  ["RHEA", "Lowmere. I know Lowmere. I flew the supply runs in."],
+  ["RHEA", "They emptied it in one night. My log just says the trucks went north."],
+  ["YOU", "North. Where you want me to go."],
+  ["RHEA", "...Yes."],
+  ["INES", "There'll be a register. Meridian wrote everything down. Even that."],
+  ["YOU", "Then I'll go and read it."],
+];
+export const VILLAGE_ARRIVE: Line[] = [
+  ["YOU", "Every door's open. Every one."],
+  ["YOU", "There's a table set in that one. Plates out. Like they just stood up."],
+  ["RHEA", "Six years, {name}. Nobody's sat at that table for six years."],
+];
+export const VILLAGE_CLOCK: Line[] = [["YOU", "Seven forty-two. Every clock in this place stopped at seven forty-two."]];
+export const VILLAGE_GEN_FOUND: Line[] = [
+  ["YOU", "Generator shed. The drum's full. Somebody topped it up on their way out."],
+  ["RHEA", "Who fills a generator on the night they leave?"],
+  ["YOU", "Someone who wanted the lights left on."],
+];
+export const VILLAGE_GEN_HUM: Line[] = [["HOLLOW", "Lights. Lights in the houses. Somebody's home.", { pitch: 0.6 }]];
+export const VILLAGE_LIT: Line[] = [
+  ["RADIO", "...good evening, Lowmere. Dry tonight. Cooler later. Wind from the north."],
+  ["RADIO", "Trucks leave the square at half past seven. One bag each, please. Wristbands on."],
+];
+export const WREN_FIRST: Line[] = [
+  ["WREN", "You came back."],
+  ["WREN", "Did you bring the others?"],
+  ["YOU", "Hey. It's all right. What's your name?"],
+  ["WREN", "Mum says I'm not to talk to the patients."],
+  ["RHEA", "{name}? Who are you talking to? I've only got one signal down there. Yours."],
+];
+export const VILLAGE_SEARCH: Line[] = [["YOU", "Three houses with a lamp in the window. She ran into one of them. I'll look in all three."]];
+export const MEM_ASHBY: Line[] = [
+  ["ECHO", "One bag, Wren. One. Put the rest back.", MARA],
+  ["WREN", "Biscuit doesn't count as a bag."],
+  ["ECHO", "Biscuit can't come where we're going, love.", MARA],
+  ["WREN", "Then where's he going to go?"],
+  ["ECHO", "Eat your tea. Half past seven, the trucks.", MARA],
+  ["WREN", "I'm not hungry."],
+];
+export const MEM_ASHBY_AFTER: Line[] = [["YOU", "Her plate's still full."]];
+export const MEM_HALLORAN: Line[] = [
+  ["ECHO", "Forty years in houses Meridian built. I'm not getting on their truck, June.", SOL],
+  ["ECHO", "It isn't their truck, Sol. It's the only truck.", JUNE],
+  ["ECHO", "North. They say the pickup's north. There's nothing north but that light.", SOL],
+  ["ECHO", "Then we'll go and look at the light together. Coat on.", JUNE],
+  ["ECHO", "Seven down. Somewhere better. Six letters.", SOL],
+  ["ECHO", "Leave it, love. Finish it when we're back.", JUNE],
+];
+export const MEM_HALLORAN_AFTER: Line[] = [["RHEA", "When we're back. They all thought they were coming back."]];
+export const MEM_SCHOOL: Line[] = [
+  ["ECHO", "Coats on. Line up by the door. Answer when I call you.", TEACH],
+  ["ECHO", "Abbott. Bell. Carter. Dunne.", TEACH],
+  ["ECHO", "Ashby. Wren Ashby?", TEACH],
+  ["ECHO", "...Has anybody seen Wren?", TEACH],
+  ["ECHO", "She said she was going to hide till it's finished.", { name: "Echo · a boy", pitch: 1.45, rate: 1.05 }],
+  ["ECHO", "Right. Hold hands. We'll find her on the way.", TEACH],
+];
+export const MEM_SCHOOL_AFTER: Line[] = [["RHEA", "They didn't find her. Did they."]];
+export const VILLAGE_BROADCAST: Line[] = [
+  ["RADIO", "...this is Lowmere clinic. This is Lowmere clinic. Wren Ashby, if you can hear this, come to the clinic."],
+  ["RADIO", "Your mum's left the lights on for you, sweetheart. Come to the clinic."],
+  ["YOU", "That's not the weather any more."],
+  ["RHEA", "The clinic. Go."],
+];
+export const VILLAGE_REGISTER: Line[] = [
+  ["YOU", "The register. 'Lowmere. Evacuation to the northern pickup. Departed nineteen thirty.'"],
+  ["YOU", "Sixty-four names. Every one ticked off. Except one."],
+  ["YOU", "'Ashby, Wren. Age eight. Not boarded. Searched nineteen forty. Not found. Trucks could not wait.'"],
+  ["YOU", "Under it, different ink. 'Lights left on. Generator full. Mum.'"],
+  ["RHEA", "I flew in there every month. There was a little girl who'd stand on the clinic roof and wave at the plane. Every single time."],
+  ["RHEA", "I never asked her name."],
+  ["YOU", "Wren. Her name was Wren."],
+];
+export const VILLAGE_CUPBOARD_SEE: Line[] = [["YOU", "The linen cupboard. It's been latched from the inside."]];
+export const VILLAGE_CUPBOARD: Line[] = [
+  ["YOU", "A blanket. A torch, flat. A dog's collar. Biscuit."],
+  ["YOU", "And a drawing. The trucks, and a lot of people. One small one at the back, waving."],
+  ["WREN", "Is it half past yet?"],
+  ["YOU", "...It's late, Wren."],
+  ["WREN", "Mum said she'd leave the lights on so I could find the trucks."],
+  ["WREN", "Are the lights still on?"],
+];
+export const VILLAGE_LEFT_ON: Line[] = [
+  ["YOU", "They're on. They'll stay on."],
+  ["WREN", "Then they'll come back. They have to, if the lights are on."],
+  ["WREN", "I'll wait here. I'm good at waiting."],
+  ["RHEA", "The mast on the clinic just came up on my board. I can hear Lowmere's radio from here."],
+  ["RHEA", "So can everything else out there, I'd think."],
+];
+export const VILLAGE_TURNED_OFF: Line[] = [
+  ["YOU", "It's bedtime, Wren. You've waited long enough."],
+  ["WREN", "Will you stay till I'm asleep?"],
+  ["YOU", "I'll stay."],
+  ["WREN", "Tell Mum I didn't hide on purpose. I just didn't want to leave Biscuit."],
+  ["RHEA", "{name}. Can you hear that? The clocks."],
+  ["YOU", "They've started again."],
+];
+export const VILLAGE_END: Line[] = [
+  ["RHEA", "Go back to Teo's fire. Get some warmth in you before the road."],
+  ["YOU", "Rhea. Sixty-four people walked north to that pickup."],
+  ["RHEA", "I know. When you get here, I'll tell you everything I know about it. I promise."],
+];
+export const VILLAGE_BACK: Line[] = [
+  ["TEO", "You went to Lowmere."],
+  ["YOU", "There was a girl. She's still waiting for the trucks."],
+  ["TEO", "There's always someone waiting. Sit. Eat something."],
+];
+export const LOW_DRAWING: Line[] = [["YOU", "A crayon drawing. A dog, a house, and a plane, very big. 'WREN, 8.'"]];
+export const LOW_CROSSWORD: Line[] = [["YOU", "A crossword, nearly done. Seven down, 'somewhere better'. He's written HEAVEN, then crossed it out."]];
+export const LOW_BOARD: Line[] = [["YOU", "'Evacuation tonight. Trucks from the square, half past seven. One bag each. Wristbands on. Do not wait for anyone.'"]];
+export const LOW_BAGS: Line[] = [["YOU", "Second bags. Packed anyway, and left by the door when they were told one each."]];
+export const LOW_RADIO_LOOP: Line[][] = [
+  [["RADIO", "...dry tonight, cooler later. Wind from the north..."]],
+  [["RADIO", "...trucks from the square at half past seven. Please be ready..."]],
+  [["RADIO", "...one bag each. Children, hold an adult's hand..."]],
+];
+export const LOW_RADIO_CLINIC: Line[][] = [
+  [["RADIO", "...Wren, sweetheart, come to the clinic..."]],
+  [["RADIO", "...this is Lowmere clinic. The lights are on..."]],
+];
+export const ROAD_LOWMERE_ON: Line[] = [["RHEA", "Lowmere's mast is carrying you. I can hear you better out here. So can they, I'd bet."]];
+export const ROAD_LOWMERE_OFF: Line[] = [["RHEA", "It's very dark out west tonight. Good. Let her sleep."]];
+
+// ---------------------------------------------------------------- INTERLUDE: THE LONG ROAD
+// Between Teo's fire and the Basin: one night on the old survey road, waking
+// Meridian's relay boxes so Rhea can hear you all the way to the door.
+const NOAH = { name: "Noah", radio: true, pitch: 1.08, rate: 0.96 } as const;
+export const ROAD_OPEN: Line[] = [
+  ["TEO", "Not tonight. Nobody walks into the Basin in the dark."],
+  ["RHEA", "{name}? You're... breaking... I lost you for a whole minute just now."],
+  ["INES", "Her signal dies past the black trees. It always has."],
+  ["TEO", "Meridian ran a survey road east from here. Three relay boxes on it. Dead for years."],
+  ["INES", "Wake them up and she'll hear you all the way to the door."],
+  ["TEO", "They hum when they wake. Everything out there hears the hum."],
+  ["YOU", "Then I'll be quick about it."],
+];
+export const ROAD_RELAY_FOUND: Line[] = [["YOU", "Meridian relay. The casing's dry. If I crank the battery, it should wake."]];
+export const ROAD_HUM: Line[] = [["HOLLOW", "Something sings in the trees. Find the singing.", { pitch: 0.6 }]];
+export const ROAD_RELAY_1: Line[] = [
+  ["RHEA", "...there you are. {name}, I've got you again. Don't do that to me."],
+  ["YOU", "Two more boxes, then you've got me the whole way."],
+];
+export const ROAD_WALK_1: Line[] = [
+  ["RHEA", "Can I tell you something while you walk? It's easier when I can't see your face."],
+  ["RHEA", "Noah used to meet me off the night bus. Every night. Even when he'd worked a double."],
+  ["RHEA", "He said the dark's only scary if you're on your own in it."],
+  ["YOU", "You're not on your own in it."],
+  ["RHEA", "Neither are you. Keep walking."],
+];
+export const ROAD_RELAY_2: Line[] = [["RHEA", "Clearer. I can hear the leaves under your boots."]];
+export const ROAD_WALK_2: Line[] = [
+  ["YOU", "Rhea. Before the towers. Did you know it was him?"],
+  ["RHEA", "I knew they took him first. Patient One. I signed on with Meridian to find out where they'd put him."],
+  ["RHEA", "I just never thought I'd find him on the far end of a fight with you."],
+  ["YOU", "I'm sorry."],
+  ["RHEA", "You keep saying that. You didn't make him what he was. They did."],
+];
+export const ROAD_RELAY_3: Line[] = [
+  ["RHEA", "Full signal. {name}... wait. The box is playing something. A recording, stored on it."],
+  ["WARDEN", "Intake log. Subject one. State your name for the tape.", NOAH],
+  ["WARDEN", "Noah Vance. Do I hold this thing? Okay. Hi.", NOAH],
+  ["WARDEN", "If my sister asks, I'll be back for dinner. Tell her to save me the burnt bits.", NOAH],
+  ["RHEA", "{name}? It cut out on my end. Was that a voice?"],
+];
+export const ROAD_TAPE_PLAYED: Line[] = [
+  ["YOU", "It's him, Rhea. From before. Listen."],
+  ["WARDEN", "If my sister asks, I'll be back for dinner. Tell her to save me the burnt bits.", NOAH],
+  ["RHEA", "...He always ate the burnt bits. Every single time."],
+  ["RHEA", "Thank you. I mean it. Okay. Go, before I can't."],
+];
+export const ROAD_TAPE_KEPT: Line[] = [
+  ["YOU", "There's something on here for you. Not tonight. When you're out, I'll hand it to you myself."],
+  ["RHEA", "That's a promise, then. You have to come back to keep it."],
+];
+export const ROAD_END: Line[] = [["RHEA", "The Basin's ahead of you. Follow the white light. I'm right here."]];
+export const BASIN_ROAD_PLAYED: Line[] = [["RHEA", "Burnt bits. I keep thinking it. Sorry. Go on."]];
+export const BASIN_ROAD_KEPT: Line[] = [["RHEA", "You still owe me a recording. I haven't forgotten."]];

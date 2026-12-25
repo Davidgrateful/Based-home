@@ -8,9 +8,17 @@
 //   thing   — not a patient: a native. Territorial, fears firelight, lunges
 
 import * as THREE from "three";
-import { Person } from "./people";
-import { buildClub, buildGreatAxe, buildHumanoid, buildSpear, buildStaff, buildThing, type Humanoid } from "./models";
+import { pushOut, solidTop } from "./solids";
+import { Person, type Pose } from "./people";
+import { buildHandOrb, buildWardenBlade } from "./bodies";
+import { buildHumanoid, buildSpear, buildThing, type Humanoid } from "./models";
 import { type Circle, glowTexture, heightAt } from "./world";
+
+/** the ground under an enemy: terrain, or a floor it's on */
+const groundUnder = (x: number, z: number, feet: number) => {
+  const t = heightAt(x, z);
+  return Math.max(t, solidTop(x, z, Math.max(feet, t)));
+};
 
 export type EnemyKind = "hollow" | "runner" | "brute" | "shaman" | "warden" | "thing";
 /** A stalker's mind: watch, hide, follow, stalk, test you, attack, back off, look for you. */
@@ -47,6 +55,8 @@ export interface SpawnOpts {
   dmgMul?: number;
   speedMul?: number;
   rise?: boolean;
+  /** Doesn't know you're there: patrols until it sees or hears you. */
+  unaware?: boolean;
 }
 
 const STATS: Record<EnemyKind, { hp: number; speed: number; range: number; dmg: number; scale: number; windup: number }> = {
@@ -81,10 +91,22 @@ export class Enemy {
   flinch = new THREE.Vector3();
   walk = Math.random() * 10;
   slamCount = 0;
+  /** Damage taken is multiplied by this (a boss's shield, or an opening). */
+  guard = 1;
+  /** While > 0 the body does nothing of its own (a boss kneeling, leaping). */
+  stunT = 0;
+  /** A held pose that overrides the AI's animation (the Warden kneeling). */
+  pose: Pose | null = null;
+  /** Height above the ground (a boss in the air). */
+  lift = 0;
+  /** Hits can't take hp below this (a boss whose last phase isn't a fight). */
+  floor = 0;
   summons = 0;
   castCd = 1.5 + Math.random();
   ring?: THREE.Mesh;
   orb?: THREE.MeshStandardMaterial;
+  /** What flares when it winds up (the Shaman's crystal). */
+  tell?: THREE.MeshStandardMaterial;
   bar: THREE.Group;
   barFill: THREE.Mesh;
   deadFor = 0;
@@ -100,6 +122,17 @@ export class Enemy {
   /** Stalker (Chapter One's Hollow): circles, hesitates, waits for an opening,
    *  rushes in, then backs off. Afraid of firelight. */
   stalk = false;
+  /** Doesn't know you're there yet (stealth): patrols near home. */
+  unaware = false;
+  /** 0..1: how sure it is something's out there. 1 and it comes. */
+  suspicion = 0;
+  /** runners: time into the sprint-and-listen cycle */
+  burst = Math.random() * 2;
+  /** Killed quietly from behind. */
+  silent = false;
+  /** Seconds since it last went from unaware to coming for you. */
+  alertT = 99;
+  patrolT = 0;
   courage = 0;
   committed = false;
   pausing = false;
@@ -135,19 +168,22 @@ export class Enemy {
     this.kind = kind;
     const st = STATS[kind];
     const looks: Record<Exclude<EnemyKind, "thing">, Parameters<typeof buildHumanoid>[0]> = {
-      hollow: { cloth: 0x3b2e24, skin: 0x8a6a52, pants: 0x2a221c, mask: 0xe8e0cc, eye: 0xff3a1a },
-      runner: { cloth: 0x6b6f78, skin: 0x9a7a62, pants: 0x3a3c44, mask: 0xf4efe2, eye: 0xffe040 },
-      brute: { cloth: 0x1f1a17, skin: 0x6a4a3a, pants: 0x151210, mask: 0xbfb49c, eye: 0xff3010, bones: true },
-      shaman: { cloth: 0x2a1640, skin: 0x7a6a70, pants: 0x1a1024, mask: 0xd8d0f0, eye: 0x5ee0ff },
-      warden: { cloth: 0x2a0d14, skin: 0x5a4a44, pants: 0x1a1214, mask: 0xd9cfb8, eye: 0xff1030, bones: true },
+      hollow: { cloth: 0x7a8a88, skin: 0x8a6a52, pants: 0x3a3a36, mask: 0xe8e0cc, eye: 0xff3a1a, role: "hollow" },
+      runner: { cloth: 0x6b6f78, skin: 0x9a7a62, pants: 0x3a3c44, mask: 0xf4efe2, eye: 0xffe040, role: "runner" },
+      brute: { cloth: 0x1f1a17, skin: 0x6a4a3a, pants: 0x151210, mask: 0xa8a49c, eye: 0xff3010, bones: true, role: "brute" },
+      shaman: { cloth: 0x2a1640, skin: 0x7a6a70, pants: 0x1a1024, mask: 0xe6e0d4, eye: 0x5ee0ff, role: "shaman" },
+      warden: { cloth: 0x2a0d14, skin: 0x5a4a44, pants: 0x1a1214, mask: 0xd9cfb8, eye: 0xff1030, bones: true, role: "warden" },
     };
-    this.model = kind === "thing" ? buildThing() : buildHumanoid(looks[kind]);
+    const look = kind === "thing" ? null : looks[kind];
+    this.model = look ? buildHumanoid(look) : buildThing();
+    this.tell = look?.tell;
     if (kind === "thing") {
       /* no weapon: it is the weapon */
-    } else if (kind === "warden") this.model.weapon.add(buildGreatAxe());
-    else if (kind === "brute") this.model.weapon.add(buildClub());
-    else if (kind === "shaman") {
-      const s = buildStaff();
+    } else if (kind === "warden") this.model.weapon.add(buildWardenBlade());
+    else if (kind === "brute" || kind === "runner" || kind === "hollow") {
+      /* the hands are the weapon now */
+    } else if (kind === "shaman") {
+      const s = buildHandOrb();
       this.model.weapon.add(s.group);
       this.orb = s.orbMat;
     } else this.model.weapon.add(buildSpear());
@@ -240,6 +276,10 @@ export class EnemyManager {
   onMurmur?: (e: Enemy) => void;
   /** how much noise you're making (0 still … 1 sprinting through dry needles); set by the game */
   playerNoise = 0;
+  /** How hard you are to see: crouched (0..1) and hidden in brush (0..1); set by the game. */
+  stealth = { crouch: 0, hidden: 0 };
+  /** An unaware one has seen you and is coming (and calls the others near it). */
+  onAlert?: (e: Enemy) => void;
   /** A native has noticed someone (first growl, first sighting line). */
   onNotice?: (e: Enemy) => void;
   onHitPlayer?: () => void;
@@ -255,6 +295,9 @@ export class EnemyManager {
   private colliders: Circle[];
   private boltMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0x6fe6ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 
+  /** The New Game+ cycle in play (0 outside one); set by main. */
+  ngLevel: () => number = () => 0;
+
   constructor(scene: THREE.Scene, colliders: Circle[]) {
     this.scene = scene;
     this.colliders = colliders;
@@ -262,6 +305,12 @@ export class EnemyManager {
 
   spawn(kind: EnemyKind, at: THREE.Vector3, o: SpawnOpts = {}) {
     const e = new Enemy(kind, at, o);
+    if (o.unaware) e.unaware = true;
+    // the difficulty setting: tougher or softer bodies, harder or lighter blows
+    // New Game+: each cycle hits harder and takes more to put down
+    const ng = this.ngLevel();
+    e.maxHp = e.hp = e.hp * this.difficulty.hp * (1 + 0.35 * ng);
+    e.dmg *= this.difficulty.dmg * (1 + 0.25 * ng);
     e.id = this.nextId++;
     const ground = heightAt(at.x, at.z);
     e.pos.y = o.rise === false ? ground : ground - 2 * e.scale;
@@ -286,7 +335,7 @@ export class EnemyManager {
 
   /** Living Hollow. Natives are wildlife, not a wave: they don't count. */
   get aliveCount() {
-    return this.list.filter((e) => e.alive && e.kind !== "thing").length;
+    return this.list.filter((e) => e.alive && e.kind !== "thing" && !e.unaware).length;
   }
 
   /** Quietly drop an enemy (wildlife that wandered out of range). */
@@ -319,6 +368,7 @@ export class EnemyManager {
       if (Math.abs(da) > arc && dist > 1.0) continue;
       e.flash = 0.15;
       e.provoked = true;
+      if (e.unaware) this.alert(e);
       if (e.stalk && apply) {
         // hurt, it backs off: it wants you, but it doesn't want this
         if (!e.classic) e.mind = "stalk";
@@ -331,7 +381,8 @@ export class EnemyManager {
         n++;
         continue;
       }
-      e.hp -= dmg;
+      dmg *= e.guard;
+      e.hp = Math.max(e.hp - dmg, e.floor);
       const k = e.kind === "warden" ? (heavy ? 3 : 1.5) : e.kind === "brute" ? (heavy ? 5 : 2) : heavy ? 13 : 7;
       e.knock.set(dx, 0, dz).normalize().multiplyScalar(k);
       // the blow lands from your side: the body snaps away from it, the big ones barely
@@ -350,8 +401,142 @@ export class EnemyManager {
     return n;
   }
 
-  private kill(e: Enemy) {
-    if (e.model instanceof Person) void e.model.play("die", 1.25, true);
+  /**
+   * Something from range: an arrow or a flare. An arrow that kills one that
+   * hadn't noticed you is silent; one that doesn't kill wakes it (and its mates).
+   */
+  shot(e: Enemy, dmg: number, from: THREE.Vector3, o: { silent?: boolean; heavy?: boolean } = {}) {
+    if (!e.alive) return;
+    e.flash = 0.15;
+    e.provoked = true;
+    const dx = e.pos.x - from.x;
+    const dz = e.pos.z - from.z;
+    dmg *= e.guard;
+    e.hp = Math.max(e.hp - dmg, e.floor);
+    const k = e.kind === "warden" ? 1 : e.kind === "brute" ? 2 : o.heavy ? 8 : 4;
+    e.knock.set(dx, 0, dz).normalize().multiplyScalar(k);
+    e.flinch.set(dx, 0, dz).normalize().multiplyScalar(e.kind === "warden" ? 0.06 : 0.3);
+    if (e.kind !== "brute" && e.kind !== "warden" && (e.state === "windup" || e.state === "chase")) {
+      e.state = "recover";
+      e.timer = o.heavy ? 0.7 : 0.4;
+    }
+    this.onHit?.(e, dmg, !!o.heavy);
+    if (e.hp <= 0) {
+      if (o.silent && e.unaware) {
+        e.silent = true;
+        e.unaware = false;
+      }
+      this.kill(e);
+      return;
+    }
+    if (e.unaware) this.alert(e);
+    if (e.model instanceof Person && (e.state === "chase" || e.state === "recover")) void e.model.play("hitChest", 1.1);
+  }
+
+  /** Something loud enough that every unaware thing nearby looks up. */
+  /** Anything loud (set by the game: the Unspoken listens too). */
+  onNoise?: (at: THREE.Vector3, r: number) => void;
+  noise(at: THREE.Vector3, r: number) {
+    this.onNoise?.(at, r);
+    for (const o of this.list) if (o.alive && o.unaware && Math.hypot(o.pos.x - at.x, o.pos.z - at.z) < r) o.suspicion = Math.max(o.suspicion, 0.9);
+  }
+
+  /** It knows. It comes, and anything near it that's also unaware comes too. */
+  alert(e: Enemy, spread = true) {
+    if (!e.unaware) return;
+    e.unaware = false;
+    e.suspicion = 1;
+    e.noticed = true;
+    e.alertT = 0;
+    this.onAlert?.(e);
+    if (!spread) return;
+    for (const o of this.list) if (o !== e && o.alive && o.unaware && Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < 14) this.alert(o, false);
+  }
+
+  /** Something unaware, close behind you can be taken quietly: the nearest one, or null. */
+  takedownTarget(p: THREE.Vector3) {
+    let best: Enemy | null = null;
+    let bd = 1.9;
+    for (const e of this.list) {
+      if (!e.alive || e.state !== "chase" || !e.model.root.visible || e.kind === "warden" || e.kind === "brute") continue;
+      // unaware, or a stalker that isn't looking your way
+      if (!e.unaware) continue;
+      const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z);
+      if (d > bd) continue;
+      // from behind: you're outside the front half of where it faces
+      let a = Math.atan2(p.x - e.pos.x, p.z - e.pos.z) - e.yaw;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      if (Math.abs(a) < 1.75) continue;
+      bd = d;
+      best = e;
+    }
+    return best;
+  }
+
+  /** The quiet kill. Nobody else hears it unless they're right there and looking. */
+  takedown(e: Enemy) {
+    e.silent = true;
+    e.unaware = false;
+    e.hp = 0;
+    this.kill(e);
+    for (const o of this.list) {
+      if (!o.alive || !o.unaware) continue;
+      const d = Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z);
+      let a = Math.atan2(e.pos.x - o.pos.x, e.pos.z - o.pos.z) - o.yaw;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      if (d < 9 && Math.abs(a) < 1) o.suspicion = Math.max(o.suspicion, d < 5 ? 1 : 0.6);
+    }
+  }
+
+  /**
+   * Unaware: walking a slow loop near where it was put. It sees in front of it,
+   * hears behind it, and doubt builds before it's sure: past half it stops and
+   * turns to look, at full it comes for you and calls the others.
+   */
+  private patrol(e: Enemy, dt: number, player: PlayerLike, dist: number) {
+    const toYou = Math.atan2(player.pos.x - e.pos.x, player.pos.z - e.pos.z);
+    let a = toYou - e.yaw;
+    a = Math.atan2(Math.sin(a), Math.cos(a));
+    const cone = Math.abs(a) < 1.05 ? 1 : Math.abs(a) < 1.75 ? 0.35 : 0;
+    const { crouch, hidden } = this.stealth;
+    const sightR = 24 * (1 - 0.5 * crouch) * (1 - 0.75 * hidden);
+    const seen = cone * Math.max(0, 1 - dist / sightR);
+    const hearR = 3 + this.playerNoise * 20;
+    const heard = Math.max(0, 1 - dist / hearR) * Math.min(1, this.playerNoise * 1.6);
+    let rate = seen * seen * 2.2 + heard * 1.3;
+    if (dist < 1.6 && cone > 0.5) rate = 99; // right in front of it
+    if (rate > 0.02) e.suspicion = Math.min(1, e.suspicion + rate * dt);
+    else e.suspicion = Math.max(0, e.suspicion - dt * 0.12);
+    if (e.suspicion >= 1) {
+      this.alert(e);
+      return { want: toYou, move: 0, rate: 8 };
+    }
+    if (e.suspicion > 0.5) {
+      // something's there: it stops and stares, then takes a few steps that way
+      return { want: toYou, move: e.suspicion > 0.75 ? e.speed * 0.18 : 0, rate: 3 };
+    }
+    // the loop: wander a little way from home, pausing
+    e.patrolT -= dt;
+    if (e.patrolT <= 0) {
+      e.patrolT = 3 + Math.random() * 4;
+      const far = Math.hypot(e.home.x - e.pos.x, e.home.z - e.pos.z) > 7;
+      const home = Math.atan2(e.home.x - e.pos.x, e.home.z - e.pos.z);
+      e.wanderYaw = far ? home + (Math.random() - 0.5) * 0.6 : e.yaw + (Math.random() - 0.5) * 2.6;
+    }
+    return { want: e.wanderYaw, move: e.patrolT > 1.4 ? e.speed * 0.2 : 0, rate: 1.6 };
+  }
+
+  /** End one from outside (a boss whose last phase was scripted). */
+  finish(e: Enemy, dieSpeed = 1.25) {
+    if (!e.alive) return;
+    e.floor = 0;
+    e.hp = 0;
+    this.kill(e, dieSpeed);
+  }
+
+  private kill(e: Enemy, dieSpeed = 1.25) {
+    e.pose = null;
+    if (e.model instanceof Person) void e.model.play("die", dieSpeed, true);
     e.state = "dead";
     e.deadFor = 0;
     e.bar.visible = false;
@@ -362,6 +547,8 @@ export class EnemyManager {
 
   /** A thrown noise: where, and how many seconds it keeps rattling. */
   lure: { pos: THREE.Vector3; t: number } | null = null;
+  /** Set from the settings: multiplies every new enemy's health and damage. */
+  difficulty = { hp: 1, dmg: 1 };
 
   update(dt: number, t: number, me: PlayerLike, camera: THREE.Camera) {
     if (this.lure) this.lure.t -= dt;
@@ -400,7 +587,7 @@ export class EnemyManager {
     }
     for (const e of this.list) {
       const m = e.model;
-      const ground = heightAt(e.pos.x, e.pos.z);
+      const ground = groundUnder(e.pos.x, e.pos.z, e.pos.y);
       // nearest standing survivor
       let player = targets[0];
       let best = Infinity;
@@ -462,7 +649,7 @@ export class EnemyManager {
         let dy = e.netYaw - e.yaw;
         dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         e.yaw += dy * Math.min(1, dt * 10);
-        e.pos.y = e.state === "spawn" ? Math.min(ground, e.pos.y + dt * 2.6 * e.scale) : heightAt(e.pos.x, e.pos.z);
+        e.pos.y = e.state === "spawn" ? Math.min(ground, e.pos.y + dt * 2.6 * e.scale) : groundUnder(e.pos.x, e.pos.z, e.pos.y);
         if (e.state === "slamUp" && e.ring) {
           const k = 1 - Math.max(0, e.timer) / 1.3;
           e.ring.position.set(e.pos.x, ground + 0.1, e.pos.z);
@@ -487,13 +674,21 @@ export class EnemyManager {
           }
         };
 
-        switch (e.state) {
+        if (e.stunT > 0) e.stunT -= dt;
+        else switch (e.state) {
           case "spawn":
             e.pos.y = Math.min(ground, e.pos.y + dt * 2.6 * e.scale);
             turn(4);
             if (e.timer <= 0 && e.pos.y >= ground - 0.01) e.state = "chase";
             break;
           case "chase":
+            if (e.unaware && !lured) {
+              const r = this.patrol(e, dt, player, best);
+              want = r.want;
+              turn(r.rate);
+              move = r.move;
+              break;
+            }
             if (e.kind === "thing") {
               // its own ecosystem: keep out of firelight, range near home,
               // and only hunt what comes close or hurts it
@@ -504,7 +699,9 @@ export class EnemyManager {
                 move = e.speed * 0.8;
                 break;
               }
-              if (!e.provoked && best > 13) {
+              // crouched in the brush you can get much closer before it cares
+              const notice = 13 * (1 - 0.45 * this.stealth.crouch) * (1 - 0.6 * this.stealth.hidden);
+              if (!e.provoked && best > notice) {
                 e.wanderT -= dt;
                 if (e.wanderT <= 0) {
                   e.wanderT = 2 + Math.random() * 3;
@@ -566,6 +763,14 @@ export class EnemyManager {
               want = tac.want;
               move = tac.move;
               turn(tac.rate);
+              // runners come in bursts: a hard sprint, then a dead stop to
+              // listen, head up, before the next one (never once they're close)
+              if (e.kind === "runner" && !lured && dist > 6) {
+                e.burst += dt;
+                const listening = e.burst % 3.4 > 2.4;
+                if (listening) move = 0;
+                e.pose = listening ? "ready" : null;
+              } else if (e.kind === "runner" && e.pose === "ready") e.pose = null;
               if (!tac.mayStrike) break;
             }
             if (dist < (e.kind === "shaman" ? 2 : e.range)) {
@@ -695,8 +900,13 @@ export class EnemyManager {
           vx -= (pdx / pd) * 3;
           vz -= (pdz / pd) * 3;
         }
-        e.pos.x += vx * dt;
-        e.pos.z += vz * dt;
+        // in short steps against walls and hulls, so a lunge can't pass through one
+        const ns = Math.min(6, Math.ceil((Math.hypot(vx, vz) * dt) / 0.12));
+        for (let i = 0; i < ns; i++) {
+          e.pos.x += (vx * dt) / ns;
+          e.pos.z += (vz * dt) / ns;
+          pushOut(e.pos, 0.32 * e.scale, e.pos.y - e.lift);
+        }
         for (const c of this.colliders) {
           const cx = e.pos.x - c.x;
           const cz = e.pos.z - c.z;
@@ -707,7 +917,9 @@ export class EnemyManager {
             e.pos.z = c.z + (cz / d) * min;
           }
         }
-        if (e.state !== "spawn") e.pos.y = heightAt(e.pos.x, e.pos.z);
+        // walls, hulls, furniture: they can't walk through them either
+        pushOut(e.pos, 0.32 * e.scale, e.pos.y - e.lift);
+        if (e.state !== "spawn") e.pos.y = groundUnder(e.pos.x, e.pos.z, e.pos.y - e.lift) + e.lift;
       }
 
       // animation
@@ -736,11 +948,13 @@ export class EnemyManager {
       m.armL.rotation.x = -sw * 0.8;
       m.eyes.emissiveIntensity = 2;
       if (e.orb) e.orb.emissiveIntensity = 1.5;
+      if (e.tell) e.tell.emissiveIntensity = 0.2;
       if (e.state === "windup") {
         const k = 1 - e.timer / e.windup;
         if (e.kind === "shaman") {
           m.armR.rotation.x = -k * 2.6;
           if (e.orb) e.orb.emissiveIntensity = 1.5 + k * 10;
+          if (e.tell) e.tell.emissiveIntensity = 0.2 + k * 4;
         } else {
           m.armR.rotation.x = -0.6 - k * 1.8;
           m.body.rotation.x = -0.15 * k;
@@ -1119,6 +1333,17 @@ export class EnemyManager {
     this.bolts.push({ mesh: s, vel: to.clone().sub(from).normalize().multiplyScalar(15), life: 3, dmg: 0 });
   }
 
+  /** A bolt from e toward a point, for a boss's volley. */
+  boltAt(e: Enemy, to: THREE.Vector3, dmg: number) {
+    const from = new THREE.Vector3(e.pos.x, e.pos.y + 2.4, e.pos.z);
+    const s = new THREE.Sprite(this.boltMat);
+    s.scale.setScalar(1.3);
+    s.position.copy(from);
+    this.scene.add(s);
+    this.onCast?.(e, to.clone());
+    this.bolts.push({ mesh: s, vel: to.clone().sub(from).normalize().multiplyScalar(17), life: 3, dmg });
+  }
+
   private castBolt(e: Enemy, player: PlayerLike) {
     const from = new THREE.Vector3(e.pos.x, e.pos.y + 2.0, e.pos.z);
     const to = new THREE.Vector3(player.pos.x, player.pos.y + 1.1, player.pos.z);
@@ -1159,7 +1384,12 @@ function animatePerson(e: Enemy, m: Person, am: number) {
   const fresh = e.state !== e.animState;
   e.animState = e.state;
   if (e.orb) e.orb.emissiveIntensity = 1.5;
+      if (e.tell) e.tell.emissiveIntensity = 0.2;
   m.eyes.emissiveIntensity = 2;
+  if (e.pose && e.state !== "dead") {
+    m.setBase(e.pose, 1, 0.45);
+    return;
+  }
   switch (e.state) {
     case "spawn":
       m.setBase("crouch", 1, 0.1);
@@ -1169,6 +1399,7 @@ function animatePerson(e: Enemy, m: Person, am: number) {
       m.eyes.emissiveIntensity = 2 + k * 8;
       if (e.kind === "shaman") {
         if (e.orb) e.orb.emissiveIntensity = 1.5 + k * 10;
+          if (e.tell) e.tell.emissiveIntensity = 0.2 + k * 4;
         if (fresh) void m.play("cast", 0.5 / Math.max(0.2, e.windup));
       } else if (fresh) {
         // the swing lands ~0.62s into the clip: line that up with the strike
@@ -1189,7 +1420,8 @@ function animatePerson(e: Enemy, m: Person, am: number) {
       break;
     default: {
       const run = e.kind === "runner" || e.kind === "brute" ? 1.35 : 1;
-      m.move(am * run, true);
+      // unaware: an ordinary shamble, arms down, not the fighting stance
+      m.move(am * run, !e.unaware);
     }
   }
 }

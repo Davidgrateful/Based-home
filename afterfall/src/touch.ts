@@ -5,12 +5,17 @@
 import { $, cine, input, player, sfx, state, TOUCH, voice } from "./ctx";
 import { net } from "./net";
 import { voiceChat } from "./voicechat";
+import { hasQuickTool } from "./inventory";
 
 const R = 56; // stick radius in px
 
 const svg = (d: string) =>
   `<svg viewBox="0 0 24 24" width="46%" height="46%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICONS: Record<string, string> = {
+  // two blades crossed: switch
+  swap: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg>',
+  // a low figure
+  crouch: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="13" cy="6" r="2"/><path d="M12 9l-3 4 4 2-1 5M9 13l-3 2M13 15l4 1"/></svg>',
   lock: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
   // a hatchet
   attack: svg('<path d="M5 19 15 9"/><path d="M13 5c3-1 6 0 7 2-2 0-3 1-4 3l-3-3c0-1 0-1.5 0-2Z"/>'),
@@ -20,6 +25,7 @@ const ICONS: Record<string, string> = {
   // an open hand
   use: svg('<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11V5a1.5 1.5 0 0 1 3 0v6"/><path d="M14 11V6.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 6-5.5 6S7 18.5 5.5 16L4 13.5a1.4 1.4 0 0 1 2.3-1.6L8 14"/>'),
   heal: svg('<path d="M12 6v12M6 12h12"/>'),
+  tool: svg('<path d="M8 9h8v11H8z M10 5h4v4h-4z M15 4l3-2"/>'),
   talk: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
 };
 
@@ -61,6 +67,9 @@ export function initTouch(onPause: () => void) {
   const heal = mk("heal", "Heal");
   const talk = mk("talk", "Talk");
   mk("lock", "Lock on");
+  const crouch = mk("crouch", "Crouch");
+  const swap = mk("swap", "Switch weapon");
+  const tool = mk("tool", "Quick tool");
   const pause = el("button", { id: "t-pause", "aria-label": "Pause" }, "Pause");
   root.append(stickZone, lookZone, stick, btns, pause);
   document.body.appendChild(root);
@@ -154,6 +163,18 @@ export function initTouch(onPause: () => void) {
       case "heal":
         input.pressed.add("KeyQ");
         break;
+      case "tool":
+        input.pressed.add("KeyG");
+        buzz(10);
+        break;
+      case "swap":
+        input.pressed.add("BracketRight");
+        buzz(8);
+        break;
+      case "crouch":
+        input.pressed.add("KeyZ");
+        buzz(8);
+        break;
       case "lock":
         input.pressed.add("Tab");
         buzz(8);
@@ -195,6 +216,9 @@ export function initTouch(onPause: () => void) {
     use.classList.toggle("ready", $("prompt").classList.contains("show"));
     // the medkit button only when there's something to heal and something to heal with
     heal.classList.toggle("idle", !(player.hp < player.maxHp && player.medkits > 0));
+    crouch.classList.toggle("on", player.crouched);
+    tool.hidden = !hasQuickTool();
+    swap.hidden = !document.getElementById("weapon")?.classList.contains("show");
     talk.hidden = !net.active || voiceChat.mode === "off";
     talk.classList.toggle("live", voiceChat.transmitting);
   };

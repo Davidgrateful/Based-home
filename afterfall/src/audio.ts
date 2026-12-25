@@ -18,6 +18,18 @@ export class Sfx {
   /** HRTF on desktop; phones get the cheaper equal-power panner */
   hrtf = true;
   private verb?: GainNode;
+  private fx?: GainNode;
+  private fxVol = 1;
+  /** Effects loudness, 0..1, under the master (settings). */
+  setEffects(v: number) {
+    this.fxVol = v;
+    if (this.fx) this.fx.gain.value = v;
+  }
+  /** Master loudness, 0..1 (settings). */
+  setMaster(v: number) {
+    this.volume = v;
+    this.setMuted(this.muted);
+  }
 
   init() {
     if (this.ctx) return;
@@ -26,6 +38,10 @@ export class Sfx {
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
     this.master.connect(ctx.destination);
+    // the world's sounds go through their own level, so the music can be set apart
+    this.fx = ctx.createGain();
+    this.fx.gain.value = this.fxVol;
+    this.fx.connect(this.master);
     // a room: everything sends a little into a short reverb, more when you're inside
     const conv = ctx.createConvolver();
     const irLen = Math.floor(ctx.sampleRate * 1.4);
@@ -91,12 +107,12 @@ export class Sfx {
       p.positionX.value = this.spot.x;
       p.positionY.value = this.spot.y;
       p.positionZ.value = this.spot.z;
-      node.connect(p).connect(this.master!);
+      node.connect(p).connect(this.fx ?? this.master!);
     } else if (pan) {
       const sp = ctx.createStereoPanner();
       sp.pan.value = Math.max(-1, Math.min(1, pan));
-      node.connect(sp).connect(this.master!);
-    } else node.connect(this.master!);
+      node.connect(sp).connect(this.fx ?? this.master!);
+    } else node.connect(this.fx ?? this.master!);
   }
 
   private muted = false;
@@ -116,7 +132,7 @@ export class Sfx {
 
   private noise(dur: number, freq: number, q: number, gain: number, type: BiquadFilterType = "bandpass", when = 0, pan = 0) {
     const ctx = this.ctx;
-    if (!ctx || !this.master || !this.noiseBuf) return;
+    if (!ctx || !this.master || !this.noiseBuf || !(gain > 0.0002)) return;
     const t = ctx.currentTime + when;
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuf;
@@ -134,7 +150,8 @@ export class Sfx {
 
   private tone(freq: number, dur: number, gain: number, type: OscillatorType = "sine", slideTo?: number, when = 0) {
     const ctx = this.ctx;
-    if (!ctx || !this.master) return;
+    // a silent note (a fade that reached nothing) would throw on the ramp
+    if (!ctx || !this.master || !(gain > 0.0002)) return;
     const t = ctx.currentTime + when;
     const o = ctx.createOscillator();
     o.type = type;
@@ -192,11 +209,21 @@ export class Sfx {
       this.droneNodes = undefined;
     }
   }
+  /** A hand over the mouth, a short heavy blow, a body let down. */
+  takedown() { this.noise(0.12, 260, 0.9, 0.5, "lowpass"); this.tone(95, 0.18, 0.28, "sine", 55); this.noise(0.4, 140, 0.7, 0.25, "lowpass", 0.22); }
+  /** A bowstring let go: a dry snap and a short hum. */
+  bowTwang() { this.noise(0.05, 2400, 3, 0.18, "bandpass"); this.tone(140, 0.22, 0.09, "triangle", 120); }
+  /** A flare shell: a hard pop and a hiss going away. */
+  flareShot() { this.noise(0.1, 900, 0.7, 0.7, "lowpass"); this.tone(110, 0.14, 0.4, "square", 50); this.noise(0.9, 3200, 1.2, 0.16, "bandpass", 0.05); }
+  /** It's seen you: a sharp rising breath. */
+  alerted() { this.tone(240, 0.16, 0.12, "sawtooth", 520); this.noise(0.15, 1600, 2, 0.12, "bandpass"); }
   hurt() { this.tone(220, 0.25, 0.35, "sawtooth", 90); this.noise(0.2, 600, 1, 0.5, "lowpass"); }
   pickup() { this.tone(880, 0.12, 0.25, "triangle", 1320); this.tone(1320, 0.18, 0.18, "sine", 1760, 0.07); }
   dash() { this.noise(0.25, 900, 0.5, 0.4, "highpass"); }
   heal() { this.tone(440, 0.4, 0.2, "sine", 880); }
   beep() { this.tone(1000, 0.08, 0.15, "square"); }
+  /** One clean pitched note (the tower dishes, the recording). */
+  note(freq: number, dur = 0.5, gain = 0.1, when = 0) { this.tone(freq, dur, gain, "sine", undefined, when); this.tone(freq * 2, dur * 0.6, gain * 0.25, "triangle", undefined, when); }
   /** One footfall: dirt and needles outdoors, a hollow knock on the ambulance floor. */
   footstep(speed: number, metal = false) {
     this.step(metal ? "metal" : "dirt", speed);

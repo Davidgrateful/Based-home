@@ -48,7 +48,7 @@ interface Piece {
 const built = (id: CampId) => !!save.flags["camp:" + id];
 export const camp = { built };
 
-const PAST_FIRST = ["ch2", "pylons", "boss", "ending", "changed", "settlement", "basin", "choir", "finale", "done"];
+const PAST_FIRST = ["ch2", "pylons", "boss", "ending", "changed", "settlement", "village", "road", "basin", "choir", "finale", "done"];
 const evidenceCount = () => Object.keys(save.flags).filter((k) => k.startsWith("ev:")).length;
 
 const PIECES: Piece[] = [

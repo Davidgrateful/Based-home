@@ -9,6 +9,7 @@
 // something you look at: a tag, a grave, a log. Patient numbers go into the
 // margin of the map; the last one written there is yours.
 
+import { rheaWristband } from "./rhea";
 import * as THREE from "three";
 import { $, cine, persist, player, sfx, state, type Interact } from "./ctx";
 import { save } from "./save";
@@ -223,7 +224,7 @@ export function knownPatients(): { no: string; where: string }[] {
 }
 
 let noteT = 0;
-function showNote(lines: string[]) {
+export function showNote(lines: string[]) {
   const el = $("note");
   el.innerHTML = lines.map((l) => `<p>${l}</p>`).join("");
   el.classList.remove("show");
@@ -246,6 +247,7 @@ export function evidenceInteracts(): Interact[] {
       showNote(e.text);
       e.onRead?.();
       if (!first) return;
+      if (/wristband/i.test(e.label)) rheaWristband();
       save.flags["ev:" + e.id] = true;
       persist();
       sfx.monitor();

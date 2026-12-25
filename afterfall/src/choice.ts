@@ -1,13 +1,14 @@
 // A two-way decision, on screen. Keys 1/2 (or click/tap). Resolves 0 or 1.
 
 import { $, input, TOUCH } from "./ctx";
+import { glyph } from "./controls";
 
 export function choose(prompt: string, a: string, b: string): Promise<0 | 1> {
   const el = $("choice");
   $("choice-prompt").textContent = prompt;
   const [ba, bb] = [$("choice-a"), $("choice-b")];
-  ba.innerHTML = `<kbd>1</kbd>${a}`;
-  bb.innerHTML = `<kbd>2</kbd>${b}`;
+  ba.innerHTML = `<kbd data-key="Digit1">${glyph("Digit1")}</kbd>${a}`;
+  bb.innerHTML = `<kbd data-key="Digit2">${glyph("Digit2")}</kbd>${b}`;
   el.classList.add("show");
   if (!TOUCH) document.exitPointerLock?.();
   return new Promise((done) => {

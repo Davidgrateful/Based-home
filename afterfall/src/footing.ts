@@ -1,6 +1,7 @@
 // What's underfoot: picks the footstep sound and how the ground slows you.
 import { POND, pondDist } from "./pond";
 import { floorFx } from "./world";
+import { solidUnder } from "./solids";
 
 export type Footing = "dirt" | "grass" | "needles" | "ash" | "rock" | "wood" | "metal" | "shallow" | "water";
 
@@ -17,6 +18,9 @@ function onJetty(x: number, z: number) {
 }
 
 export function footingAt(x: number, z: number, y: number, region: string | null): Underfoot {
+  // on a floor, a deck, a wing: its own sound
+  const on = solidUnder(x, z, y);
+  if (on) return { kind: on.footing, depth: 0 };
   if (!Number.isNaN(POND.y) && pondDist(x, z) < POND.r + 1) {
     if (onJetty(x, z)) return { kind: "wood", depth: 0 };
     const depth = POND.y - y;

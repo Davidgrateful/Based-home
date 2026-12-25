@@ -2,6 +2,7 @@
 // Sequence code awaits `shot`, `wait` and `say`; once skipped, all of them
 // resolve immediately so the sequence falls through to its end state.
 
+import { motion } from "./motion";
 import * as THREE from "three";
 import type { Line } from "./script";
 import type { Voice } from "./voice";
@@ -105,7 +106,7 @@ export class Cine {
     }
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt);
-      const a = this.shake * 0.6;
+      const a = this.shake * 0.6 * motion.k;
       camera.position.add(new THREE.Vector3((Math.random() - 0.5) * a, (Math.random() - 0.5) * a, (Math.random() - 0.5) * a));
     }
     return true;

@@ -501,7 +501,7 @@ const CLIP: Record<string, string> = {
 export type Pose = keyof typeof CLIP;
 
 /** The clips the player's blended locomotion owns. */
-const LOCO: Pose[] = ["idle", "ready", "walk", "jog", "sprint", "jump"];
+const LOCO: Pose[] = ["idle", "ready", "walk", "jog", "sprint", "jump", "crouch"];
 /** Ground speed (m/s) at which each moving clip looks right at 1x. */
 const GAIT = { walk: 1.6, jog: 4.2, sprint: 7.6 } as const;
 /** Spine up: what an upper-body layer animates. */
@@ -547,6 +547,80 @@ export class Person implements Humanoid {
   private eyeGlow = 0;
   /** Set when something else (a mask) owns `eyes`. */
   customEyes = false;
+  /** A forward hunch through the spine (0 upright), on top of any clip. */
+  stoop = 0;
+  /** A held posture layered over every clip (the Runner's crawl, the Brute's
+   *  stance): called each frame after the mixer; use bend() and lower(). */
+  pose: ((p: Person) => void) | null = null;
+  /** Bone scales set once the body exists (long arms, heavy fists). */
+  boneScale: Record<string, number> = {};
+  /** The skin's glow follows this material's emissiveIntensity (an attack tell). */
+  glowFrom: { m: THREE.MeshStandardMaterial; base: number; gain: number } | null = null;
+  private limbs: { bone: string; g: THREE.Group }[] = [];
+  /** A frame that rides on a bone: origin at the joint, axes as the root's
+   *  were in the T-pose (legs run down -y, the left arm out along +x). */
+  limb(bone: string) {
+    const g = new THREE.Group();
+    // still in the rest pose until the first update, so a late call is fine
+    if (this.attachRest) this.attachRest(g, bone);
+    else this.limbs.push({ bone, g });
+    return g;
+  }
+  private attachRest: ((g: THREE.Group, bone: string) => void) | null = null;
+  private scaled = false;
+  /** Light painted into the skin (cracks, veins): `map` is the glow pattern. */
+  skinFx(map: THREE.Texture, k: number, tint?: number) {
+    this.whenReady(() => {
+      const s = this.skinMat;
+      if (!s) return;
+      s.emissive.setHex(0xffffff);
+      s.emissiveMap = map;
+      s.emissiveIntensity = k;
+      if (tint !== undefined) s.color.setHex(tint);
+      s.needsUpdate = true;
+    });
+  }
+  private static bq = new THREE.Quaternion();
+  private static bq2 = new THREE.Quaternion();
+  private static bv = new THREE.Vector3();
+  private static bv2 = new THREE.Vector3();
+  /** Turn a bone about one of the body's own axes (x: its left, y: up,
+   *  z: forward), whatever the clip has done to it. +x bends a spine forward,
+   *  swings a hanging limb back. */
+  bend(name: string, ax: "x" | "y" | "z", a: number) {
+    const b = this.bones[name];
+    if (!b?.parent || !a) return;
+    const axis = Person.bv.set(ax === "x" ? 1 : 0, ax === "y" ? 1 : 0, ax === "z" ? 1 : 0).applyQuaternion(this.body.getWorldQuaternion(Person.bq));
+    axis.applyQuaternion(b.parent.getWorldQuaternion(Person.bq2).invert());
+    b.quaternion.premultiply(Person.bq.setFromAxisAngle(axis, a));
+  }
+  /** Drop the hips by `dy` metres along the body's up. */
+  lower(dy: number) {
+    const b = this.bones.pelvis;
+    if (!b?.parent) return;
+    const w = b.getWorldPosition(Person.bv);
+    const up = Person.bv2.set(0, 1, 0).applyQuaternion(this.body.getWorldQuaternion(Person.bq));
+    w.addScaledVector(up, -dy * this.body.getWorldScale(Person.bv2.clone()).y);
+    b.parent.worldToLocal(w);
+    b.position.copy(w);
+  }
+  private readyCbs: (() => void)[] = [];
+  /** Drain the colour out of the skin (the Mimic, the Observer): the skin
+   *  texture is kept for its detail, washed toward `color`. */
+  pallor(color: number, k: number, tint = 0xffffff) {
+    this.whenReady(() => {
+      const s = this.skinMat;
+      if (!s) return;
+      s.color.setHex(tint);
+      s.emissive.setHex(color);
+      s.emissiveIntensity = k;
+    });
+  }
+  /** Run once the body exists (now, if it already does). */
+  whenReady(f: () => void) {
+    if (this.ready) f();
+    else this.readyCbs.push(f);
+  }
 
   constructor(o: Outfit) {
     this.root.userData.noCull = true; // parts of one body never vanish separately
@@ -614,6 +688,10 @@ export class Person implements Humanoid {
     if (B.hand_l) attach(this.wristL, B.hand_l, local(B.hand_l).add(new THREE.Vector3(-0.025, 0, 0)), zTurn(Math.PI / 2));
     // right palm: a little past the wrist toward the fingers (-x)
     if (B.hand_r) attach(this.weapon, B.hand_r, local(B.hand_r).add(new THREE.Vector3(-0.075, -0.015, 0)), zTurn(-Math.PI / 2));
+    this.attachRest = (g, n) => {
+      if (B[n]) attach(g, B[n], local(B[n]));
+    };
+    for (const l of this.limbs) this.attachRest(l.g, l.bone);
     this.dress();
     this.mixer = new THREE.AnimationMixer(model);
     for (const [k, clip] of Object.entries(CLIP)) {
@@ -621,6 +699,7 @@ export class Person implements Humanoid {
       if (c) this.actions[k] = this.mixer.clipAction(c);
     }
     this.ready = true;
+    for (const f of this.readyCbs.splice(0)) f();
     this.setBase(this.baseName, this.baseSpeed, 0);
   }
 
@@ -653,9 +732,9 @@ export class Person implements Humanoid {
       body.parent!.add(mesh);
       this.mats.push(mat);
     };
-    wear("top", o.top);
-    if (o.sleeves !== false) wear("sleeves", o.top);
-    wear("pants", o.pants, 0.92);
+    if (o.top >= 0) wear("top", o.top); // -1: bare-chested
+    if (o.top >= 0 && o.sleeves !== false) wear("sleeves", o.top);
+    if (o.pants >= 0) wear("pants", o.pants, 0.92); // -1: bare legs
     wear(o.boots ? "boots" : "shoes", o.shoes ?? 0x1d1b19, 0.6);
     if (o.belt !== undefined) wear("belt", o.belt, 0.5);
     if (o.jacket !== undefined) wear("jacket", o.jacket, 0.8);
@@ -719,7 +798,7 @@ export class Person implements Humanoid {
   private upper: Partial<Record<Pose, THREE.AnimationAction>> = {};
 
   /** Drive the base from ground speed (m/s). Call every frame. */
-  locomote(dt: number, speed: number, o: { combat?: boolean; airborne?: boolean } = {}) {
+  locomote(dt: number, speed: number, o: { combat?: boolean; airborne?: boolean; crouch?: number } = {}) {
     if (!this.ready) return;
     if (!this.loco) {
       this.loco = true;
@@ -753,6 +832,14 @@ export class Person implements Humanoid {
             break;
           }
         }
+    }
+    // crouched: the low pose under everything, with a slow walk through it when moving
+    const ck = o.airborne ? 0 : (o.crouch ?? 0);
+    if (ck > 0.001) {
+      const moving = speed > 0.12;
+      for (const k of Object.keys(target) as Pose[]) target[k] = (target[k] ?? 0) * (1 - ck);
+      target.crouch = ck * (moving ? 0.62 : 1);
+      if (moving) target.walk = (target.walk ?? 0) + ck * 0.38;
     }
     // one shared phase for the moving clips: each plays at the speed that
     // matches the ground, the cycle rate is their weighted average
@@ -877,6 +964,19 @@ export class Person implements Humanoid {
 
   update(dt: number) {
     this.mixer?.update(dt);
+    if (this.mixer && !this.scaled) {
+      this.scaled = true;
+      for (const [n, s] of Object.entries(this.boneScale)) this.bones[n]?.scale.setScalar(s);
+    }
+    if (this.mixer && this.root.visible) {
+      if (this.pose) this.pose(this);
+      if (this.stoop) {
+        this.bend("spine_02", "x", this.stoop * 0.5);
+        this.bend("spine_03", "x", this.stoop * 0.5);
+        this.bend("neck_01", "x", -this.stoop * 0.7);
+      }
+    }
+    if (this.glowFrom && this.skinMat) this.skinMat.emissiveIntensity = this.glowFrom.base + this.glowFrom.m.emissiveIntensity * this.glowFrom.gain;
     const k = Math.min(1, dt * 5);
     this.yawNow += (this.lookYaw - this.yawNow) * k;
     this.pitchNow += (this.lookPitch - this.pitchNow) * k;

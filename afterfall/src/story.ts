@@ -1,7 +1,15 @@
 // CHAPTER ONE: THE DROP — the scripted campaign.
 
+import { directorInteracts, directorUpdate } from "./director";
+import { vignetteInteracts, vignetteUpdate } from "./echo";
+import { rheaInteracts, rheaUpdate } from "./rhea";
+import { stealth } from "./stealth";
+import { arsenal } from "./weapons";
+import { boss } from "./boss";
+import { applyWorldMemory, memoryStoryUpdate } from "./memory";
 import { safeRooms } from "./saferooms";
 import * as THREE from "three";
+import { Person } from "./people";
 import { key } from "./cinematic";
 import {
   $,
@@ -42,6 +50,9 @@ import { ARENA, BEACON, BLACKWOOD_X, CAMP, CHOIR_C, heightAt, PYLONS, SETTLEMENT
 import { CHOIR_CASE, CHOIR_PIT, inBasin, inChoir, WALL_POS } from "./farlands";
 import { choose } from "./choice";
 import { evidenceInteracts, setDesignation } from "./history";
+import { fileInteracts } from "./files";
+import { bindStage, sideInteracts } from "./sidequests";
+import { bossFightStart, bossFightWon } from "./achievements";
 import { survival } from "./survival";
 import { restock, reward } from "./economy";
 import { tradingPost } from "./trade";
@@ -50,12 +61,15 @@ import { buildDiscoveries } from "./discoveries";
 import { base } from "./camp";
 import { chapterTwo } from "./chapter2";
 import { toggleMap } from "./map";
+import { road } from "./road";
+import { bindVillageStage, village } from "./village";
+import { towers } from "./towers";
 const SHAPE_X = SHAPE_POS.x;
 const SHAPE_Z = SHAPE_POS.z;
 
 type Stage =
   | "intro" | "wake" | "outside" | "signs" | "fire" | "records" | "first" | "night1" | "ch2" | "ambush" | "pylons" | "boss" | "ending"
-  | "changed" | "settlement" | "basin" | "choir" | "finale" | "done";
+  | "changed" | "settlement" | "village" | "road" | "basin" | "choir" | "finale" | "done";
 
 export const story = {
   stage: "intro" as Stage,
@@ -76,6 +90,7 @@ let breatherDue = false;
 // Chapter One set dressing lives in the world for every mode (the tracks are
 // still there on the hundredth night).
 export const signs = new Signs(world.scene, world.ambulance);
+bindStage(() => story.stage);
 survival.build(signs);
 tradingPost.build(world);
 buildDiscoveries();
@@ -87,6 +102,15 @@ base.onMap = () => toggleMap(true);
 survival.campRadio = () => base.radioHere;
 chapterTwo.build();
 chapterTwo.onEnd = () => void chapterThreeOpen();
+road.build();
+towers.build();
+road.onEnd = () => startBasin();
+bindVillageStage(() => story.stage);
+village.build();
+village.onEnd = () => {
+  village.stop();
+  void startRoad();
+};
 let signStep = 0;
 let seenFor = 0;
 let fireFoundSaid = false;
@@ -261,6 +285,7 @@ async function coldOpen() {
 export async function startStory() {
   state.mode = "story";
   story.stage = "intro";
+  applyWorldMemory();
   state.exited = false;
   player.firstPerson = true;
   player.frozen = true;
@@ -314,6 +339,8 @@ async function goOutside() {
   player.firstPerson = false;
   player.camDist = 5;
   player.model.root.visible = true;
+  // the drop from the ambulance's back step: you land in the dirt, knees bent
+  if (player.model instanceof Person) void player.model.play("land", 0.7);
   sfx.sting();
   cine.shot(from, to, 4.5);
   await cine.say(S.REVEAL.slice(0, 4));
@@ -603,10 +630,15 @@ async function pylonLit(i: number) {
 
 // ------------------------------------------------------------------ ACT III
 async function spawnBoss() {
-  bossHalf = bossLow = false;
+  // a retry starts at the phase you reached: don't replay what's been said
+  bossHalf = boss.best >= 2;
+  bossLow = boss.best >= 3;
   world.setMood("storm", undefined, 0.15); // he brings the weather with him
+  const resumed = boss.best >= 2;
+  bossFightStart();
   const b = enemies.spawn("warden", ARENA.clone());
   story.boss = b;
+  boss.start(b);
   sfx.roar();
   cine.begin(false);
   const look = ARENA.clone().add(new THREE.Vector3(0, 3.5, 0));
@@ -617,14 +649,18 @@ async function spawnBoss() {
     3.6,
   );
   cine.end();
-  hud.bossName.textContent = "THE WARDEN · PATIENT ONE";
   hud.bossBar.classList.add("show");
+  // a retry picks up where you fell: his name, the objective and the words so far stand
+  if (resumed) return;
+  hud.bossName.textContent = "THE WARDEN · PATIENT ONE";
   setObjective("IV · PATIENT ONE", "Survive him. Dodge the red ring.");
   await say(S.WARDEN_INTRO);
 }
 
 async function bossDefeated() {
   story.stage = "ending";
+  bossFightWon();
+  boss.defeated();
   reward("warden");
   hud.bossBar.classList.remove("show");
   state.slowMo = 0.25;
@@ -704,11 +740,45 @@ async function fireTalk() {
   }
   await cine.say(pick === 0 ? S.CHOICE_LEFT : S.CHOICE_KEPT);
   cine.end();
-  startBasin();
+  void startVillage();
+}
+
+// ------------------------------------------------------------------ INTERLUDE: THE VILLAGE THAT WAITED
+async function startVillage(resumed = false) {
+  story.stage = "village";
+  chapter("village");
+  if (!resumed) {
+    // a fresh visit (New Game+ walks it again); what you chose stays in the world till then
+    delete save.flags.lowPhase;
+    delete save.flags.lowMem;
+    persist();
+  }
+  farlands.setLive(true);
+  checkpoint = GATE.clone().add(new THREE.Vector3(-6, 0, 0));
+  world.setMood("deep", undefined, resumed ? 1 : 0.03);
+  if (!resumed) card("INTERLUDE", "THE VILLAGE THAT WAITED", "Every clock has stopped", 3200);
+  await village.start(resumed);
+  if (!resumed) await say(S.VILLAGE_OPEN);
+}
+
+// ------------------------------------------------------------------ INTERLUDE: THE LONG ROAD
+async function startRoad(resumed = false) {
+  story.stage = "road";
+  chapter("road");
+  if (!resumed) {
+    delete save.flags.roadRelays; // a fresh walk (New Game+ walks it again)
+    delete save.flags.roadTape;
+    persist();
+  }
+  farlands.setLive(true);
+  checkpoint = GATE.clone();
+  if (!resumed) card("INTERLUDE", "THE LONG ROAD", "Three boxes in the dark", 3200);
+  await road.start(resumed);
 }
 
 // ------------------------------------------------------------------ CHAPTER SIX: THE RIFT BASIN
 function startBasin() {
+  road.stop();
   story.stage = "basin";
   chapter("basin");
   world.basinOpen = true;
@@ -731,7 +801,10 @@ function basinUpdate(dt: number) {
       late.basinSaid = true;
       farlands.ghostOn = true;
       checkpoint = new THREE.Vector3(0, 0, 206);
-      say(S.BASIN_ENTER);
+      void say(S.BASIN_ENTER).then(() => {
+        const tape = save.flags.roadTape;
+        if (tape && story.stage === "basin") void say(tape === "played" ? S.BASIN_ROAD_PLAYED : S.BASIN_ROAD_KEPT);
+      });
     }
     if (!late.echoSaid && late.basinT > 12 && !voice.busy) {
       late.echoSaid = true;
@@ -833,6 +906,9 @@ async function finale() {
   story.stage = "done";
   save.storyDone = true;
   delete save.flags.chapter;
+  const ng = Number(save.flags.ngRun ?? 0);
+  if (ng) save.ngCleared = Math.max(save.ngCleared, ng);
+  delete save.flags.ngRun;
   persist();
   cine.end();
   story.onComplete();
@@ -958,8 +1034,12 @@ const interacts: Interact[] = [
       world.pylons[i].charge = 0.01;
       sfx.charge();
       enemies.spawnAround(p, 3, 14, 20, i === 2 ? "runner" : "hollow");
-      if (i === 0) say(S.PYLON_TOUCH);
-      setObjective("III · WHAT THEY BUILT", "Hold the ring.");
+      const intro = towers.begin(i);
+      void (async () => {
+        if (i === 0) await say(S.PYLON_TOUCH);
+        if (intro) await say(intro);
+      })();
+      setObjective("III · WHAT THEY BUILT", towers.status());
     },
   })),
 ];
@@ -1016,6 +1096,7 @@ export async function storyPlayerDown() {
   const deaths = Number(save.flags.deaths ?? 0) + 1;
   save.flags.deaths = String(deaths);
   persist();
+  applyWorldMemory(); // one more mark on the ambulance, one more band by the fire
   await fade(1, 1600);
   enemies.clear();
   // the first chapters wake you at the fire (the shelter, once it's up); later
@@ -1036,11 +1117,15 @@ export async function storyPlayerDown() {
   }
   remembers.onDeath(deaths);
   if (story.stage === "ch2") chapterTwo.onDeath(deaths);
+  if (story.stage === "road") road.onDeath();
+  if (story.stage === "village") village.onDeath();
   if (story.stage === "first") spawnFirstHollow(false);
 
   if (story.stage === "basin" && late.fightDone && checkpoint.z >= 240) late.fightDone = false; // the fight comes again
   if (story.stage === "pylons" && activePylon >= 0) {
+    // the puzzle keeps what you solved; the tower dims until you touch it again
     world.pylons[activePylon].charge = 0;
+    towers.onDeath();
     activePylon = -1;
     setObjective("III · WHAT THEY BUILT", `Wake the towers (${world.pylons.filter((p) => p.lit).length}/3).`);
   }
@@ -1069,6 +1154,10 @@ export function storyTarget(): THREE.Vector3 | null {
       return GATE;
     case "settlement":
       return late.talking ? null : farlands.teo.pos;
+    case "village":
+      return village.target() ?? farlands.teo.pos;
+    case "road":
+      return road.target() ?? ARENA;
     case "basin":
       return CHOIR_V;
     case "choir":
@@ -1102,6 +1191,10 @@ export function storyTarget(): THREE.Vector3 | null {
 }
 
 export function storyUpdate(dt: number) {
+  if (state.exited) memoryStoryUpdate(dt);
+  rheaUpdate(dt);
+  vignetteUpdate(dt);
+  directorUpdate(dt);
   if (player.hp <= 0 && !state.dead) {
     storyPlayerDown();
     return;
@@ -1113,8 +1206,10 @@ export function storyUpdate(dt: number) {
   }
 
   const echo = echoInteract();
-  const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
-  runInteractions(echo ? [...interacts, ...sv, ...evidenceInteracts(), echo] : [...interacts, ...sv, ...evidenceInteracts()]);
+  const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...(story.stage === "road" ? road.interacts() : []), ...(story.stage === "village" ? village.interacts() : []), ...(story.stage === "pylons" ? towers.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
+  const quiet = [...stealth.interacts(), ...arsenal.interacts()];
+  const finds = [...evidenceInteracts(), ...fileInteracts(), ...sideInteracts(world.scene), ...rheaInteracts(), ...vignetteInteracts(), ...directorInteracts()];
+  runInteractions(echo ? [...quiet, ...interacts, ...sv, ...finds, echo] : [...quiet, ...interacts, ...sv, ...finds]);
   survival.update(dt, story.stage);
   if (story.stage === "night1") remembers.update(dt);
   base.update(dt);
@@ -1153,27 +1248,38 @@ export function storyUpdate(dt: number) {
     if (Math.hypot(player.pos.x - SETTLEMENT.x, player.pos.z - SETTLEMENT.z) < 19) arriveSettlement();
   }
   if (story.stage === "basin") basinUpdate(dt);
+  village.update(dt);
+  if (story.stage === "village" && village.checkpoint) checkpoint = village.checkpoint;
+  if (story.stage === "road") {
+    road.update(dt);
+    if (road.checkpoint) checkpoint = road.checkpoint;
+  }
+  towers.update(dt, performance.now() / 1000);
+  if (story.stage !== "pylons") towers.stop();
 
   if (story.stage === "ch2") chapterTwo.update(dt);
 
   if (story.stage === "pylons" && activePylon >= 0) {
+    // each tower wakes its own way (towers.ts); the beam brightens as you get there
     const p = world.pylons[activePylon];
-    const inside = Math.hypot(p.pos.x - player.pos.x, p.pos.z - player.pos.z) < 6;
-    if (inside) p.charge = Math.min(1, p.charge + dt / 14);
-    hud.objective.textContent = inside ? `Charging tower… ${Math.round(p.charge * 100)}%` : "Get back inside the ring!";
+    p.charge = Math.max(0.01, towers.progress());
+    hud.objective.textContent = towers.status();
     if (p.charge > 0.45 && pylonSpawned === 0) {
       pylonSpawned = 1;
       enemies.spawnAround(p.pos, 1 + activePylon, 14, 20, "hollow");
       if (activePylon >= 1) enemies.spawnAround(p.pos, 1, 16, 20, "shaman");
     }
-    if (p.charge >= 1 && !p.lit) {
+    if (towers.solved() && !p.lit) {
+      p.charge = 1;
       p.lit = true;
+      towers.stop();
       pylonLit(activePylon);
     }
   }
 
   if (story.stage === "boss" && !story.boss && Math.hypot(player.pos.x - ARENA.x, player.pos.z - ARENA.z) < 26) spawnBoss();
   const b = story.boss;
+  boss.update(dt, story.stage === "boss" ? b : null);
   if (b && b.alive) {
     hud.bossFill.style.width = `${Math.max(0, b.hp / b.maxHp) * 100}%`;
     const f = b.hp / b.maxHp;
@@ -1202,6 +1308,7 @@ export function storyOnSummon() {
 /** Debug: jump to a stage. */
 export function storySkip(to: Stage) {
   voice.interrupt();
+  applyWorldMemory();
   cine.skip();
   cine.end();
   hud.root.classList.add("show");
@@ -1217,7 +1324,7 @@ export function storySkip(to: Stage) {
   const sky: Partial<Record<Stage, Parameters<typeof world.setMood>[0]>> = {
     outside: "predawn", signs: "overcast", fire: "sunset", records: "sunset", first: "night", night1: "night",
     ch2: "morning", ambush: "morning", pylons: save.flags.breather ? "day" : "overcast", boss: "storm", ending: "storm",
-    changed: "golden", settlement: "golden",
+    changed: "golden", settlement: "golden", village: "deep", road: "deep",
   };
   world.setMood(sky[to] ?? "night");
   world.snapMood();
@@ -1255,7 +1362,7 @@ export function storySkip(to: Stage) {
     world.pylons.forEach((p) => (p.lit = true));
     player.pos.set(0, heightAt(0, 128), 128);
   }
-  if (["changed", "settlement", "basin", "choir"].includes(to)) {
+  if (["changed", "settlement", "village", "road", "basin", "choir"].includes(to)) {
     world.pylons.forEach((p) => (p.lit = true));
     world.setCampfire(true);
     farlands.dressAs(save.look);
@@ -1269,6 +1376,17 @@ export function storySkip(to: Stage) {
     farlands.placeInes(null);
     player.pos.copy(GATE);
     story.stage = "changed";
+  }
+  if (to === "village") {
+    farlands.setLive(true);
+    farlands.placeInes(null);
+    player.pos.copy(GATE);
+    void startVillage(true);
+  }
+  if (to === "road") {
+    farlands.placeInes(null);
+    player.pos.copy(GATE);
+    void startRoad(true);
   }
   if (to === "basin") {
     player.pos.copy(ARENA).add(new THREE.Vector3(0, 0, 14));
@@ -1289,6 +1407,7 @@ export function resumeStory(ch: Stage) {
   state.runStart = state.elapsed;
   farlands.dressAs(save.look);
   sfx.startAmbience();
+  applyWorldMemory();
   markRegion("fallsite");
   storySkip(ch);
   world.setCampfire(true);
@@ -1307,5 +1426,7 @@ export const CHAPTER_NAMES: Record<string, string> = {
   pylons: "Chapter III · What They Built",
   boss: "Chapter IV · Patient One",
   changed: "Chapter V · The People Who Came Before",
+  village: "Interlude · The Village That Waited",
+  road: "Interlude · The Long Road",
   basin: "Chapter VI · The Door",
 };

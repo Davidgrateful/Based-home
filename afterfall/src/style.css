@@ -222,11 +222,13 @@ body:has(#subtitle.show) #marker { opacity: 0.3; }
 #prompt { position: absolute; left: 50%; bottom: 25%; transform: translateX(-50%); font: 500 15px var(--ui); opacity: 0; transition: opacity 0.2s; white-space: nowrap; }
 #prompt.show { opacity: 1; }
 #prompt.did { animation: prompt-did 0.32s ease-out; }
+#prompt { transition: opacity 0.2s, bottom 0.25s; }
+body:has(#subtitle.show) #prompt { bottom: calc(10% + 7.5em); } /* sit above whoever is talking */
 @keyframes prompt-did { 0% { opacity: 0.35; transform: translateX(-50%) scale(0.94); } 100% { opacity: 1; transform: translateX(-50%) scale(1); } }
 .crosshair { position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: rgba(233, 230, 223, 0.7); }
 
 /* subtitles: plain text, speaker in colour */
-#subtitle { position: fixed; left: 50%; bottom: 10%; transform: translateX(-50%); width: clamp(320px, calc(100vw - 680px), 780px); text-align: center; z-index: 40; opacity: 0; transition: opacity 0.25s; pointer-events: none; font: 500 20px/1.45 var(--ui); text-shadow: 0 1px 2px #000, 0 0 12px rgba(0, 0, 0, 0.9); }
+#subtitle { position: fixed; left: 50%; bottom: 10%; transform: translateX(-50%); width: clamp(320px, calc(100vw - 680px), 780px); text-align: center; z-index: 40; opacity: 0; transition: opacity 0.25s; pointer-events: none; font: 500 calc(20px * var(--sub-scale, 1))/1.45 var(--ui); text-shadow: 0 1px 2px #000, 0 0 12px rgba(0, 0, 0, 0.9); }
 #subtitle.show { opacity: 1; }
 #subtitle.swap #sub-text, #subtitle.swap #sub-who { animation: sub-in 0.22s ease-out; }
 @keyframes sub-in { from { opacity: 0; } to { opacity: 1; } }
@@ -602,3 +604,174 @@ body.photo #photo-ui { display: flex; }
 #case .cs-none { color: #8a857b; }
 #t-case { position: fixed; z-index: 41; top: calc(10px + env(safe-area-inset-top)); right: calc(150px + env(safe-area-inset-right)); height: 32px; padding: 0 12px; border: 1px solid rgba(233, 230, 223, 0.3); border-radius: 2px; font: 600 11px var(--ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); background: rgba(13, 14, 16, 0.4); }
 body:not(.playing) #t-case, body.photo #t-case { display: none; }
+
+/* a controller: show where the d-pad is in a menu */
+body.pad button:focus-visible, body.pad button:focus, body.pad [data-i]:focus { outline: 2px solid #d9643a; outline-offset: 3px; }
+body.pad #case .cs-slot:focus { border-color: #c9b98f; box-shadow: 0 0 0 1px #c9b98f; }
+
+/* settings */
+#settings { z-index: 60; }
+#settings .scrim { background: linear-gradient(90deg, rgba(10, 11, 13, 0.96) 0, rgba(10, 11, 13, 0.86) 45%, rgba(10, 11, 13, 0.3) 85%); }
+.st-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.st-tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--dim); font: 500 13px var(--ui); letter-spacing: 0.12em; text-transform: uppercase; padding: 10px 14px; cursor: pointer; }
+.st-tab.on { color: var(--ink); border-bottom-color: #d9643a; }
+.st-body { display: flex; flex-direction: column; gap: 2px; min-height: 260px; }
+.st-row { display: grid; grid-template-columns: 150px 1fr 48px; align-items: center; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.st-choice { grid-template-columns: 150px 1fr; }
+.st-l { color: var(--ink-2); }
+.st-val { color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+.st-row input[type="range"] { width: 100%; accent-color: #d9643a; }
+.st-seg { display: flex; gap: 4px; flex-wrap: wrap; }
+.st-opt { background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); color: var(--ink-2); font: 500 13px var(--ui); padding: 7px 14px; cursor: pointer; }
+.st-opt.on { border-color: #d9643a; color: var(--ink); background: rgba(217, 100, 58, 0.14); }
+.st-note { margin: 4px 0 8px; color: var(--dim); font-size: 13px; }
+.st-group { display: flex; flex-direction: column; }
+.st-binds { display: flex; flex-direction: column; margin-top: 8px; }
+.st-binds .st-row { grid-template-columns: 150px auto; justify-content: start; padding: 6px 0; }
+.st-key { min-width: 110px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); color: var(--ink); font: 600 13px var(--ui); padding: 6px 12px; cursor: pointer; text-align: center; }
+.st-key.wait { border-color: #d9643a; color: #d9643a; }
+.st-binds > .btn { align-self: flex-start; margin-top: 12px; }
+@media (max-width: 560px) { .st-row { grid-template-columns: 110px 1fr 40px; } .st-choice, .st-binds .st-row { grid-template-columns: 110px 1fr; } }
+/* settings over the title: the menu steps back so the two don't read through each other */
+body:has(#settings.show) #title .col, body:has(#settings.show) #title .foot { visibility: hidden; }
+#settings .col { overflow: hidden; }
+#settings .st-body { max-height: min(58vh, 520px); overflow-y: auto; padding-right: 6px; }
+
+#t-btns [data-act="crouch"] { right: 168px; bottom: 126px; width: 46px; height: 46px; }
+#t-btns [data-act="crouch"].on { border-color: var(--accent); background: rgba(217, 100, 58, 0.25); }
+
+/* stealth: doubt over a head, filling; red when it's coming */
+.sus { position: fixed; left: 0; top: 0; width: 26px; height: 26px; z-index: 30; pointer-events: none; }
+.sus svg { width: 100%; height: 100%; overflow: visible; }
+.sus .sus-bg { fill: rgba(10, 11, 13, 0.55); stroke: rgba(232, 226, 214, 0.25); stroke-width: 2; }
+.sus .sus-fill { fill: none; stroke: #e0b04a; stroke-width: 2.6; stroke-dasharray: 100; transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset 0.12s linear; }
+.sus text { fill: #e0b04a; font: 700 13px var(--ui); text-anchor: middle; }
+.sus.alert .sus-fill { stroke: #d94a3a; }
+.sus.alert text { fill: #d94a3a; }
+.sus.alert svg { animation: sus-pop 0.35s ease-out; }
+@keyframes sus-pop { 0% { transform: scale(1.6); } }
+body.photo .sus { display: none; }
+
+/* the weapon in your hand */
+#weapon { position: fixed; right: 26px; bottom: 26px; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: rgba(10, 11, 13, 0.5); border: 1px solid rgba(232, 226, 214, 0.12); color: var(--ink); font: 600 12px var(--ui); letter-spacing: 0.12em; text-transform: uppercase; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+#weapon.show { opacity: 1; }
+#weapon .w-ammo { font-variant-numeric: tabular-nums; color: #e0b04a; letter-spacing: 0; font-size: 14px; }
+#weapon .w-bar { width: 54px; height: 4px; background: rgba(232, 226, 214, 0.15); display: block; }
+#weapon .w-bar i { display: block; height: 100%; background: var(--ink-2); }
+#weapon .w-bar.low i { background: #d94a3a; }
+body.photo #weapon, body:has(.screen.show:not(#title)) #weapon { opacity: 0; }
+#t-btns [data-act="swap"] { right: 222px; bottom: 74px; width: 46px; height: 46px; }
+@media (pointer: coarse) { #weapon { right: auto; left: 50%; transform: translateX(-50%); top: calc(10px + env(safe-area-inset-top)); bottom: auto; } }
+
+/* the holster, under the case grid */
+.cs-hol { margin-top: 14px; }
+.cs-holster { display: flex; gap: 8px; flex-wrap: wrap; }
+.cs-w { position: relative; width: 58px; height: 58px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); color: var(--ink-2); cursor: pointer; }
+.cs-w.sel { border-color: #c9b98f; color: var(--ink); }
+.cs-w.held::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: #d9643a; }
+.cs-w i { position: absolute; left: 6px; right: 6px; bottom: 5px; height: 3px; background: var(--ink-2); max-width: calc(100% - 12px); }
+.cs-w i.low { background: #d94a3a; }
+.cs-w span { position: absolute; right: 5px; bottom: 3px; font: 600 11px var(--ui); color: #e0b04a; }
+.cs-held { align-self: center; color: var(--dim); font-size: 13px; }
+
+/* the Warden's glass (phase III) and the moment it breaks */
+#boss.shielded #boss-fill { background: #7fd8e0; box-shadow: 0 0 10px rgba(127, 216, 224, 0.7); }
+#boss.reach #boss-fill { background: #e8eef0; box-shadow: 0 0 14px rgba(200, 240, 246, 0.6); animation: reachPulse 2.4s ease-in-out infinite; }
+@keyframes reachPulse { 50% { opacity: 0.55; } }
+#boss.open #boss-fill { background: #ff5a4a; animation: boss-open 0.5s ease-in-out infinite alternate; }
+@keyframes boss-open { from { opacity: 1; } to { opacity: 0.45; } }
+/* narrow windows: the boss's name sits low, clear of the objective */
+@media (max-width: 1000px) { body:not(.touch) #boss { top: auto; bottom: 128px; } }
+
+/* the Unspoken hunts by sound: while it is near, show how loud you are */
+#hush {
+  position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px;
+  font: 600 11px/1 system-ui, sans-serif; letter-spacing: 0.18em; color: #d8dde2;
+  background: rgba(8, 10, 12, 0.55); border: 1px solid rgba(216, 221, 226, 0.18); border-radius: 3px;
+  opacity: 0; transition: opacity 0.4s; pointer-events: none; z-index: 30;
+}
+#hush.show { opacity: 1; }
+#hush i { display: block; width: 140px; height: 5px; background: rgba(255, 255, 255, 0.12); }
+#hush b { display: block; height: 100%; width: 0; background: #cfd6dc; transition: width 0.15s; }
+#hush.danger { border-color: rgba(200, 60, 50, 0.6); }
+#hush.danger b { background: #d0503e; }
+
+/* the director's sounds, as captions (for players who can't hear them) */
+#soundcue {
+  position: fixed; left: 50%; top: 22%; transform: translateX(-50%);
+  font: italic 500 calc(13px * var(--sub-scale, 1))/1.2 system-ui, sans-serif; letter-spacing: 0.04em;
+  color: rgba(226, 230, 232, 0.82); text-shadow: 0 1px 3px #000;
+  opacity: 0; transition: opacity 0.35s; pointer-events: none; z-index: 30;
+}
+#soundcue.show { opacity: 1; }
+
+/* a Meridian file (files.ts): the registry's paper, one document at a time */
+#mfile { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; padding: 16px; background: rgba(6, 7, 9, 0.82); opacity: 0; pointer-events: none; transition: opacity 0.4s; }
+#mfile.show { opacity: 1; pointer-events: auto; }
+.mf-sheet { width: min(560px, 100%); transform: rotate(0.5deg); }
+.mf-no { font: 500 11px var(--ui); letter-spacing: 0.14em; text-transform: uppercase; color: #5d5a54; }
+.mf-title { margin: 6px 0 12px; font: 600 20px/1.25 var(--ui); letter-spacing: 0.02em; text-wrap: balance; }
+.mf-body p { margin: 0 0 10px; }
+.mf-sign { font: italic 600 17px/1.35 var(--display); color: #23377e; transform: rotate(-1deg); }
+.mf-hint { margin-top: 12px; font: 500 11px var(--ui); letter-spacing: 0.14em; text-transform: uppercase; color: #5d5a54; text-align: right; }
+
+/* ---- achievements: the banner and the list (achievements.ts) ---- */
+#ach { position: fixed; right: 28px; bottom: 28px; z-index: 60; display: grid; gap: 2px; min-width: 240px; max-width: min(340px, calc(100vw - 32px)); padding: 12px 16px 12px 14px; background: rgba(10, 11, 13, 0.88); border-left: 2px solid var(--accent); color: var(--ink); font: 400 13px var(--ui); transform: translateY(12px); opacity: 0; transition: opacity 0.4s, transform 0.4s; pointer-events: none; }
+#ach.show { opacity: 1; transform: none; }
+#ach .ach-k { font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); }
+#ach b { font-weight: 600; font-size: 15px; }
+#ach .ach-d { color: rgba(220, 222, 226, 0.7); }
+body.touch #ach { right: 12px; bottom: auto; top: 12px; }
+#achs { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: rgba(6, 7, 9, 0.84); opacity: 0; pointer-events: none; transition: opacity 0.4s; }
+#achs.show { opacity: 1; pointer-events: auto; }
+.ach-sheet { width: min(620px, 100%); }
+.ach-sheet ul { list-style: none; margin: 10px 0 6px; padding: 0; display: grid; }
+.ach-sheet li { display: grid; grid-template-columns: 22px minmax(0, 11em) minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 3px 2px; border-bottom: 1px solid rgba(40, 36, 30, 0.14); color: rgba(30, 28, 24, 0.45); font-size: 12px; line-height: 1.35; }
+.ach-sheet li.got { color: #1e1c18; }
+.ach-sheet .ach-mark { color: #a3281e; font-weight: 700; }
+.ach-sheet .ach-t { font-weight: 600; }
+
+/* ---- Long Night run report + challenge code (night.ts) ---- */
+.run-report { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 18px; margin: 14px 0 10px; }
+.run-report div { display: grid; gap: 2px; min-width: 0; }
+.run-report dt { font: 500 10px var(--ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim, rgba(220, 222, 226, 0.6)); }
+.run-report dd { margin: 0; font: 500 15px var(--ui); color: var(--ink); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.run-code { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; margin-bottom: 14px; font: 13px var(--ui); color: var(--ink); }
+.run-code b { font-family: var(--mono); letter-spacing: 0.08em; color: var(--accent); }
+.run-code input { width: 9ch; margin-left: 6px; padding: 5px 8px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.2); color: var(--ink); font: 13px var(--mono); text-transform: uppercase; }
+#code-msg { color: var(--dim, rgba(220, 222, 226, 0.6)); font-size: 12px; }
+@media (max-width: 560px) { .run-report { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---- the case: Echo replays (inventory.ts) ---- */
+.cs-echoes { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; max-height: 150px; overflow-y: auto; }
+.cs-echoes li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 12px var(--ui); color: var(--ink); }
+.cs-echoes .btn { padding: 3px 10px; font-size: 11px; }
+
+/* ---- Reduced motion (settings.ts): softer flashes, no picture slips ---- */
+body.calm #flash.go { animation: flash-calm 2.6s ease-out; }
+@keyframes flash-calm { 0% { opacity: 0 } 20% { opacity: 0.35 } 100% { opacity: 0 } }
+body.calm.echoing #game { animation: none; }
+body.calm #hit, body.calm .hit { animation-duration: 0.6s; }
+
+/* the quick tool: what G throws, sitting over the weapon panel */
+#quick-tool { position: fixed; right: 26px; bottom: 72px; z-index: 20; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: rgba(10, 11, 13, 0.5); border: 1px solid rgba(232, 226, 214, 0.12); color: var(--ink); font: 600 11px var(--ui); letter-spacing: 0.1em; text-transform: uppercase; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+#quick-tool.show { opacity: 1; }
+#quick-tool svg { color: #e0b04a; }
+#quick-tool kbd { font: 600 10px var(--ui); padding: 1px 5px; border: 1px solid rgba(232, 226, 214, 0.3); border-radius: 3px; }
+body:not(.playing) #quick-tool, body.photo #quick-tool { display: none; }
+#t-btns [data-act="tool"] { right: 222px; bottom: 126px; width: 46px; height: 46px; }
+body.touch #quick-tool kbd { display: none; }
+
+/* the Resonance Spire's readout: the recording (pale) under what the dishes make (cyan) */
+#tower-wave { position: fixed; top: 92px; left: 50%; transform: translateX(-50%); width: 320px; height: 84px; z-index: 19; border: 1px solid rgba(232, 226, 214, 0.14); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+#tower-wave.show { opacity: 1; }
+body.photo #tower-wave { display: none; }
+@media (max-width: 700px) { #tower-wave { width: 240px; height: 63px; top: 70px; } }
+
+/* ------------------------------------------------------------ HUD options (settings: HUD tab) */
+.hud-obj, .hud-vitals, .hud-tr, #weapon, #quick-tool { zoom: var(--hud-scale, 1); }
+body.hud-min .hud-vitals .who, body.hud-min #hud-desig, body.hud-min .hud-vitals .inv, body.hud-min #supplies,
+body.hud-min #chapter, body.hud-min #wallet-chip, body.hud-min #quick-tool { display: none !important; }
+body.hud-off .hud-obj, body.hud-off .hud-vitals, body.hud-off .hud-tr, body.hud-off #weapon, body.hud-off #quick-tool, body.hud-off .crosshair { display: none !important; }
+body.hud-off #marker, body.no-marker #marker { visibility: hidden !important; }

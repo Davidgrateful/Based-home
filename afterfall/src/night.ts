@@ -10,8 +10,11 @@
 // Co-op: the room's host runs this director (timers, spawns, campfire) and
 // streams it; everyone else mirrors it. Loot is per player.
 
+import { stealth } from "./stealth";
+import { arsenal } from "./weapons";
 import * as THREE from "three";
 import { evidenceInteracts } from "./history";
+import { fileInteracts } from "./files";
 import {
   $,
   applyMemories,
@@ -27,7 +30,7 @@ import {
   pickupShards,
   player,
   runInteractions,
-  say,
+  say as sayRaw,
   sfx,
   state,
   toast,
@@ -42,6 +45,10 @@ import { MEMORIES, playerName, save } from "./save";
 import * as S from "./script";
 import { applyWorldMemory, memoryNightStart, memoryStorm, memoryUpdate, memoryWakeLine, rememberedAngle } from "./memory";
 import { CAMP, heightAt, WORLD_RADIUS } from "./world";
+import { omenCache, omenEnd, omenFilter, omenHolding, omenHost, omenInteracts, omenStart, omenStorm, omenUpdate, omenWavesDone } from "./omens";
+
+/** Everything said in the Long Night goes through the Omens (a dead frequency silences Rhea). */
+const say = (lines: S.Line[]) => sayRaw(omenFilter(lines));
 
 type Phase = "dusk" | "storm" | "dawn" | "over";
 
@@ -74,6 +81,41 @@ let resetReason = "";
 let lastStart: NightStart | null = null;
 let downFor = 0;
 let syncT = 0;
+
+// ------------------------------------------------------------------ the run: report and challenge code
+// A run (one loop, night 1 until the fire dies) has a seed that picks its
+// Omens. The report shows it as a code; enter the code to face the same
+// Omens in the same order.
+const CODE_ABC = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+export const run = { seed: 0, pending: null as number | null, echoes0: 0, fireHeld: 0, lastOmen: "", kills: 0 };
+export function codeOf(seed: number) {
+  let s = "";
+  for (let i = 0; i < 4; i++) s = CODE_ABC[(seed >> (i * 5)) & 31] + s;
+  return `AF-${s}`;
+}
+export function seedOf(code: string): number | null {
+  const m = code.trim().toUpperCase().replace(/^AF-?/, "");
+  if (m.length !== 4) return null;
+  let v = 0;
+  for (const ch of m) {
+    const i = CODE_ABC.indexOf(ch);
+    if (i < 0) return null;
+    v = (v << 5) | i;
+  }
+  return v;
+}
+function omenFor(n: number) {
+  if (n === 1) return S.FIRST_NIGHT_OMEN;
+  if (n % 5 === 0) return S.WARDEN_OMEN;
+  let h = Math.imul(run.seed ^ 0x9e3779b9, 2654435761) ^ Math.imul(n, 40503);
+  h = Math.imul(h ^ (h >>> 15), 2246822519);
+  h ^= h >>> 13;
+  return S.OMENS[(h >>> 0) % S.OMENS.length];
+}
+try {
+  const c = new URLSearchParams(location.search).get("code");
+  if (c) run.pending = seedOf(c);
+} catch {}
 
 const ALL_OMENS = [S.FIRST_NIGHT_OMEN, S.WARDEN_OMEN, ...S.OMENS];
 
@@ -139,6 +181,12 @@ export async function startLongNight(fromReset = false, ns?: NightStart) {
   loopShards = 0;
   bestThisLoop = 0;
   downFor = 0;
+  omenEnd();
+  run.seed = run.pending ?? Math.floor(Math.random() * 1048576);
+  run.pending = null;
+  run.echoes0 = save.echoes.length;
+  run.fireHeld = 0;
+  run.kills = 0;
   state.runShards = 0;
   state.runStart = state.elapsed;
   sfx.startAmbience();
@@ -167,7 +215,7 @@ function setWaiting() {
 /** Host: decide the night, apply it, and send it to the room. */
 function startNight() {
   const n = night.n;
-  const omen = n === 1 ? S.FIRST_NIGHT_OMEN : n % 5 === 0 ? S.WARDEN_OMEN : pick(S.OMENS);
+  const omen = omenFor(n);
   const caches: [number, number][] = [];
   for (let i = 0; i < Math.min(6, 3 + Math.floor(n / 3)); i++) {
     const p = randomSpot(22, 85);
@@ -197,6 +245,8 @@ function applyNightStart(ns: NightStart) {
   kills = 0;
   fireWarned = false;
   world.setMood(night.omen.fog ? "fog" : "dusk", night.omen.fog);
+  run.lastOmen = night.omen.name;
+  omenStart(night.omen);
   world.setCampfire(true, 100 + save.mem.keeper * 30);
   player.medkits = Math.max(player.medkits, 1 + save.mem.medic + (player.riftBound ? 1 : 0));
   world.clearCaches();
@@ -223,7 +273,9 @@ function applyNightStart(ns: NightStart) {
 function stormHits() {
   night.phase = "storm";
   const o = night.omen;
-  world.setMood(o.blood ? "blood" : o.fog ? "fog" : "storm", o.fog);
+  if (o.id === "ashfall") world.setMood("fog", 0.042);
+  else world.setMood(o.blood ? "blood" : o.fog ? "fog" : "storm", o.fog);
+  omenStorm();
   sfx.roar();
   sfx.rumble();
   toast(net.active ? "The storm is here. Hold the fire together." : "The storm is here. Defend the fire.", 3000);
@@ -302,8 +354,10 @@ function spawnGroup() {
 async function dawn() {
   night.phase = "dawn";
   hud.bossBar.classList.remove("show");
+  omenEnd();
   world.setMood("dawn");
-  const bonus = 5 + night.n * 3;
+  // a false dawn survived pays for the fright
+  const bonus = 5 + night.n * 3 + (night.omen.id === "falsedawn" ? 10 : 0);
   collectShard(bonus);
   loopShards += bonus;
   bestThisLoop = night.n;
@@ -325,6 +379,7 @@ async function loopReset(reason: string) {
   if (night.phase === "over") return;
   night.phase = "over";
   resetReason = reason;
+  omenEnd();
   if (net.active && !net.isClient) net.send({ t: "w", ph: "over", pt: 0, fh: 0, fm: world.campfire.maxHp, e: [], rr: reason });
   state.dead = true;
   voice.interrupt();
@@ -390,8 +445,46 @@ function openShop(kind: "dawn" | "over") {
       fade(1, 600).then(() => startLongNight(true));
     }
   };
+  renderReport(kind === "over");
   renderShop();
   el.classList.add("show");
+}
+
+/** The post-run report, and the run's challenge code (loop reset only). */
+function renderReport(show: boolean) {
+  const rep = $("shop-report");
+  const code = $("shop-code");
+  rep.hidden = code.hidden = !show;
+  if (!show) return;
+  const mins = Math.floor(run.fireHeld / 60);
+  const secs = Math.floor(run.fireHeld % 60);
+  const rows: [string, string][] = [
+    ["Nights survived", String(bestThisLoop)],
+    ["Hollow fallen", String(run.kills)],
+    ["Echoes this run", String(save.echoes.length - run.echoes0)],
+    ["Fire held", `${mins}:${String(secs).padStart(2, "0")}`],
+    ["Final Omen", run.lastOmen || "None"],
+    ["Result", resetReason],
+  ];
+  rep.innerHTML = "";
+  for (const [k, v] of rows) {
+    const d = document.createElement("div");
+    d.innerHTML = "<dt></dt><dd></dd>";
+    d.querySelector("dt")!.textContent = k;
+    d.querySelector("dd")!.textContent = v;
+    rep.appendChild(d);
+  }
+  $("run-code").textContent = codeOf(run.seed);
+  const inp = $<HTMLInputElement>("code-in");
+  inp.value = "";
+  $("code-msg").textContent = "";
+  inp.onkeydown = (e) => e.stopPropagation(); // typing isn't moving
+  inp.oninput = () => {
+    const v = inp.value.trim();
+    const s = v ? seedOf(v) : null;
+    run.pending = s;
+    $("code-msg").textContent = !v ? "" : s === null ? "Not a code yet" : "Next loop uses this code's Omens";
+  };
 }
 
 export function renderShop() {
@@ -477,6 +570,7 @@ const interacts = (): Interact[] => {
       when: () => night.phase === "dusk" || night.phase === "storm",
       run: () => {
         world.openCache(c);
+        omenCache();
         sfx.door();
         const mul = night.omen.shardMul ?? 1;
         const n = (4 + Math.floor(Math.random() * 5)) * mul;
@@ -528,6 +622,7 @@ export function nightTarget(): THREE.Vector3 | null {
 export function nightOnDeath(e: Enemy) {
   if (state.mode !== "night") return;
   kills++;
+  run.kills++;
   const mul = night.omen.shardMul ?? 1;
   if (e.kind === "warden") {
     for (let i = 0; i < 12; i++) world.addShard(e.pos.x + (Math.random() - 0.5) * 5, e.pos.z + (Math.random() - 0.5) * 5, true, mul);
@@ -543,6 +638,7 @@ export function nightOnDeath(e: Enemy) {
 export function nightUpdate(dt: number) {
   if (night.phase === "over") return;
   memoryUpdate(dt, night.phase === "dusk");
+  omenUpdate(dt, night.phase);
   const host = !net.isClient;
 
   // falling
@@ -563,7 +659,7 @@ export function nightUpdate(dt: number) {
   }
 
   if (!state.dead) {
-    runInteractions([...interacts(), ...evidenceInteracts()]);
+    runInteractions([...stealth.interacts(), ...arsenal.interacts(), ...omenInteracts(), ...interacts(), ...evidenceInteracts(), ...fileInteracts()]);
     pickupShards();
   }
 
@@ -590,9 +686,14 @@ export function nightUpdate(dt: number) {
         spawnTimer = spawnGap;
         spawnGroup();
       }
-      if (toSpawn === 0 && alive === 0) dawn();
+      if (omenHost(dt, night.phase).requeue) {
+        toSpawn = 4 + night.n * 2;
+        spawnTimer = 1;
+      }
+      if (toSpawn === 0 && alive === 0 && !omenHolding() && !omenWavesDone()) dawn();
     }
-    hud.objective.textContent = `Hold the fire · ${alive + (host ? toSpawn : 0)} Hollow ${host ? "left" : "in sight"}`;
+    run.fireHeld += dt;
+    hud.objective.textContent = omenHolding() ? "Dawn...? Stay by the fire." : `Hold the fire · ${alive + (host ? toSpawn : 0)} Hollow ${host ? "left" : "in sight"}`;
     if (!fireWarned && cf.hp / cf.maxHp < 0.35) {
       fireWarned = true;
       voice.interrupt();
@@ -625,4 +726,10 @@ export const nightDebug = {
     toSpawn = 0;
     enemies.clear();
   },
+  /** Set up night n under a given Omen, now. */
+  omen: (id: string, n = 2) => {
+    const p = randomSpot(22, 40);
+    applyNightStart({ n, om: id, caches: [[Math.round(p.x), Math.round(p.z)], [Math.round(p.x) + 4, Math.round(p.z)]], echo: null, loop: false });
+  },
+  lose: (why = "The fire went out.") => loopReset(why),
 };

@@ -7,7 +7,7 @@
 
 import type { Line } from "./script";
 
-export type SpeakerId = "RHEA" | "YOU" | "PILOT" | "DEZ" | "HOLLOW" | "WARDEN" | "CHOIR" | "ECHO" | "INES" | "TEO" | "TRADER";
+export type SpeakerId = "RHEA" | "YOU" | "PILOT" | "DEZ" | "HOLLOW" | "WARDEN" | "CHOIR" | "ECHO" | "INES" | "TEO" | "TRADER" | "WREN" | "RADIO";
 
 interface Speaker {
   name: string;
@@ -35,6 +35,9 @@ const SPEAKERS: Record<SpeakerId, Speaker> = {
   INES: { name: "Ines", color: "#7fd3e0", pitch: 0.92, rate: 1.06, prefer: ["moira", "tessa", "fiona", ...FEMALE] },
   TRADER: { name: "The trader", color: "#c7b98f", pitch: 0.94, rate: 1.04, prefer: ["alex", "ryan", "guy", ...MALE] },
   TEO: { name: "Teo", color: "#c9b48e", pitch: 0.62, rate: 0.86, prefer: ["fred", "thomas", ...MALE] },
+  // Lowmere: the girl who hid, and the clinic's radio
+  WREN: { name: "Wren", color: "#e8d9b0", pitch: 1.55, rate: 0.95, prefer: ["samantha", "aria", "jenny", ...FEMALE], ghost: true },
+  RADIO: { name: "Lowmere radio", color: "#b9b2a2", pitch: 0.86, rate: 0.92, prefer: ["daniel", "guy", ...MALE], radio: true },
 };
 
 /** Silence between two lines of the same voice, and between two voices (ms). */
@@ -99,6 +102,15 @@ export class Voice {
   altVoice = false;
   private playing: AudioBufferSourceNode | null = null;
   private out: GainNode | null = null;
+  private vol = 1;
+  /** Voices loudness, 0..1 (settings). */
+  get volume() {
+    return this.vol;
+  }
+  set volume(v: number) {
+    this.vol = v;
+    if (this.out) this.out.gain.value = v;
+  }
   muted = false;
   /** 0..1: how badly the radio is breaking up (Chapter One's night). Radio
    *  lines lose words in the subtitles and drop out in the audio. */
@@ -279,7 +291,7 @@ export class Voice {
           if (!buf) return this.speakTts(line, s, pitch, rate, finish);
           if (!this.out) {
             this.out = ctx.createGain();
-            this.out.gain.value = 1;
+            this.out.gain.value = this.vol;
             this.out.connect(ctx.destination);
           }
           const src = ctx.createBufferSource();
@@ -343,6 +355,7 @@ export class Voice {
       if (v) u.voice = v;
       u.pitch = pitch;
       u.rate = rate;
+      u.volume = this.vol;
       u.onend = finish;
       u.onerror = finish;
       speechSynthesis.speak(u);

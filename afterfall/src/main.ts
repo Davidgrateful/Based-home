@@ -35,21 +35,37 @@ import {
   renderer,
 } from "./ctx";
 import { echoProgress } from "./echo";
-import { night, nightDebug, nightOnDeath, nightTarget, nightUpdate, renderShop, startLongNight } from "./night";
-import { playerName, resetSave, save } from "./save";
-import { CHAPTER_NAMES, resumeStory, story, storyOnDeath, storyOnSummon, storySkip, storyTarget, storyUpdate, startStory } from "./story";
+import { codeOf, night, nightDebug, nightOnDeath, nightTarget, nightUpdate, renderShop, run, seedOf, startLongNight } from "./night";
+import { _omen } from "./omens";
+import { _rhea, trust, trustAdd } from "./rhea";
+import { _director, alertSpeech } from "./director";
+import { _road } from "./road";
+import { _towers } from "./towers";
+import { persist, playerName, resetSave, save } from "./save";
+import { CHAPTER_NAMES, resumeStory, story, storyOnDeath, storyOnSummon, storySkip, storyTarget, storyUpdate, startStory, signs } from "./story";
 import { net, randomRoom } from "./net";
 import { LINKS } from "./token";
 import { initMap, mapUpdate } from "./map";
 import { regionAt, regionsUpdate } from "./regions";
+import { threats } from "./threats";
+import { _village, village } from "./village";
+import { solids, solidsDebug } from "./solids";
+village.threat = (k) => threats.force(k);
+import { FILES, renderFilesCount } from "./files";
+import { _quests as sideQuests } from "./sidequests";
 import { footingAt, type Underfoot } from "./footing";
 import type { Enemy } from "./enemies";
 import { heightAt } from "./world";
 import { Music } from "./music";
 import { PhotoMode } from "./photo";
 import { safeRooms } from "./saferooms";
+import { haptics, initControls, pollControls, rumble, setOnStart } from "./controls";
+import { initSettings, openSettings, settingsOpen } from "./settings";
+import { stealth } from "./stealth";
+import { boss } from "./boss";
+import { arsenal } from "./weapons";
 import { FarCull } from "./perf";
-import { caseOpen, caseUpdate, crafted, initCase, throwRattle } from "./inventory";
+import { caseOpen, caseUpdate, crafted, initCase, throwRattle, useQuickTool } from "./inventory";
 import { Reactive } from "./reactive";
 import { PUSH } from "./wind";
 import { CAMP, floorFx, OLD_CAMP, STATION, TRADE } from "./world";
@@ -66,6 +82,7 @@ import { chapterTwo } from "./chapter2";
 import { supplies, survival } from "./survival";
 import { CATALOG, earn, PRICES, purchase, quote } from "./economy";
 import { tradingPost } from "./trade";
+import { achProgress, achTick, openAchievements, setUnlockSound } from "./achievements";
 import { countKill } from "./progress";
 
 // ------------------------------------------------------------------ hooks
@@ -102,11 +119,15 @@ player.onDash = () => sfx.dash();
 player.onLand = (impact) => {
   // boots hitting the ground: one heavier step, scaled by the drop
   sfx.land(inPlane() ? "metal" : foot.kind, impact, wetness(), foot.depth);
-  if (impact > 0.5) player.shake = Math.max(player.shake, impact * 0.12);
+  if (impact > 0.5) {
+    player.shake = Math.max(player.shake, impact * 0.12);
+    rumble(Math.min(0.7, impact * 0.4), 90);
+  }
 };
 player.onHurt = () => {
   sfx.hurt();
   hurtFlash();
+  rumble(0.85, 230, [55, 45, 85]);
 };
 const reach = TOUCH ? 0.4 : 0; // thumbs are less precise than a mouse
 // a swing right after a perfect dodge is a counter: it lands like the heavy and hurts more
@@ -117,18 +138,26 @@ player.onSwingHit = (facing, dmg, heavy) => {
     heavy = true;
     counterT = 0;
   }
-  return net.isClient ? coopSwing(facing, dmg, heavy) : enemies.hit(player.pos, facing, (heavy ? 3.2 : 2.7) + reach, heavy ? 1.5 : 1.2, dmg, heavy);
+  const g = player.gear;
+  const n = net.isClient ? coopSwing(facing, dmg, heavy) : enemies.hit(player.pos, facing, g.reach + (heavy && !g.allHeavy ? 0.5 : 0) + reach, heavy && !g.allHeavy ? g.arc + 0.3 : g.arc, dmg, heavy);
+  if (n) arsenal.wear(n);
+  return n;
 };
 fx.ground = heightAt;
 /** Hollow bleed something dark and thin; the animals bleed red. */
 const bleed = (e: Enemy) => (e.kind === "thing" ? 0x3a0705 : e.kind === "shaman" ? 0x0d1416 : 0x140808);
 // touch: swings turn toward the nearest Hollow within reach
-player.aimAssist = (from) => {
+player.aimAssist = (from, range = 4.5, cone) => {
   let best = null as number | null;
-  let bd = 4.5;
+  let bd = range;
   for (const e of enemies.list) {
-    if (!e.alive || e.state === "spawn") continue;
+    if (!e.alive || e.state === "spawn" || !e.model.root.visible) continue;
     const d = Math.hypot(e.pos.x - from.x, e.pos.z - from.z);
+    if (cone !== undefined) {
+      let a = Math.atan2(e.pos.x - from.x, e.pos.z - from.z) - player.yaw;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      if (Math.abs(a) > cone) continue;
+    }
     if (d < bd) {
       bd = d;
       best = Math.atan2(e.pos.x - from.x, e.pos.z - from.z);
@@ -147,6 +176,7 @@ enemies.onHit = (e, _dmg, heavy) => {
     // the heavier the blow, the longer the world holds on it
     state.hitStop = heavy ? 0.085 + Math.min(0.03, _dmg / 1500) : 0.045;
     player.shake = Math.max(player.shake, heavy ? 0.16 : 0.07); // the axe lands: you feel it
+    rumble(heavy ? 0.6 : 0.3, heavy ? 120 : 60);
   }
 };
 let dodgeCd = 0;
@@ -155,6 +185,7 @@ enemies.onDodged = () => {
   dodgeCd = 1.2;
   counterT = 1.6;
   sfx.perfectDodge();
+  rumble(0.35, 140, [18, 60, 18]);
   document.body.classList.add("focus");
   if (state.slowMo === 1) state.slowMo = 0.35;
   setTimeout(() => {
@@ -260,7 +291,11 @@ function lockUpdate(dt: number) {
   lockEl.classList.toggle("on", !!lock && lockV.z < 1);
 }
 
+enemies.onNoise = (_at, r) => threats.noise(r);
+enemies.ngLevel = () => (state.mode === "story" ? Number(save.flags.ngRun ?? 0) : 0);
+setUnlockSound(() => sfx.pickup());
 enemies.onSlam = (e) => {
+  boss.slam(e);
   sfx.from(e.pos, () => sfx.slam());
   player.shake = 0.5;
   fx.sparks(e.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), 30, 10);
@@ -268,11 +303,17 @@ enemies.onSlam = (e) => {
 enemies.onSummon = () => {
   if (state.mode === "story") storyOnSummon();
 };
+enemies.onAlert = (e) => {
+  sfx.from(e.pos, () => sfx.alerted());
+  alertSpeech(e);
+};
 enemies.onDeath = (e) => {
-  sfx.from(e.pos, () => sfx.kill());
+  if (!e.silent) sfx.from(e.pos, () => sfx.kill());
   fx.sparks(e.pos.clone().add(new THREE.Vector3(0, 1, 0)), 8, 5);
   fx.splat(e.pos.x, e.pos.z, 1.5 * e.scale, bleed(e));
   if (lock === e) lock = null;
+  // a beat after the blow that did it: the body hitting the ground
+  setTimeout(() => rumble(e.kind === "warden" ? 1 : 0.5, e.kind === "warden" ? 600 : 110, e.kind === "warden" ? [120, 60, 120, 60, 260] : undefined), 90);
   // the last one standing goes down: the moment hangs
   if (e.kind !== "thing" && enemies.aliveCount === 0 && state.slowMo === 1) {
     state.slowMo = 0.3;
@@ -312,16 +353,24 @@ enemies.onMurmur = (e) => {
 
 // ------------------------------------------------------------------ main menu
 function renderMenu() {
-  const ch = typeof save.flags.chapter === "string" && !save.storyDone ? save.flags.chapter : "";
+  // a finished story leaves no chapter behind, so one here is a run in progress (a replay or New Game+ included)
+  const ch = typeof save.flags.chapter === "string" ? save.flags.chapter : "";
   $("btn-continue").hidden = !CHAPTER_NAMES[ch];
   const at = safeRooms.where(ch);
-  $("continue-sub").textContent = (CHAPTER_NAMES[ch] ?? "") + (at ? ` · ${at}` : "");
+  const ngRun = Number(save.flags.ngRun ?? 0);
+  $("continue-sub").textContent = (ngRun ? `New Game+ ${ngRun} · ` : "") + (CHAPTER_NAMES[ch] ?? "") + (at ? ` · ${at}` : "");
+  $("btn-ngplus").hidden = !save.storyDone;
+  const nextNg = Math.min(save.ngCleared + 1, 5);
+  $("ngplus-sub").textContent = `Cycle ${nextNg}. Keep your Memories; everything hits harder.`;
+  achTick(true);
+  $("achs-sub").textContent = achProgress();
   queueMicrotask(menuDesc);
   $("stat-best").textContent = save.bestNight ? `Night ${save.bestNight}` : "None";
   $("stat-loops").textContent = String(save.loops);
   $("stat-echoes").textContent = echoProgress();
   $("stat-bank").textContent = String(save.bank);
   $("echo-count").textContent = echoProgress();
+  renderFilesCount();
   $("night-sub").textContent = save.bestNight
     ? `Best: night ${save.bestNight}. ${save.loops} loop${save.loops === 1 ? "" : "s"} so far.`
     : save.storyDone
@@ -390,10 +439,21 @@ $("btn-continue").addEventListener("click", () =>
 );
 $("btn-story").addEventListener("click", () =>
   withSurvivor(() => {
+    delete save.flags.ngRun;
     leaveMenu();
     startStory();
   }),
 );
+$("btn-ngplus").addEventListener("click", () =>
+  withSurvivor(() => {
+    save.flags.ngRun = String(Math.min(save.ngCleared + 1, 5));
+    delete save.flags.chapter;
+    persist();
+    leaveMenu();
+    startStory();
+  }),
+);
+$("btn-achs").addEventListener("click", () => openAchievements(() => { renderMenu(); $("btn-achs").focus(); }));
 $("btn-night").addEventListener("click", () =>
   withSurvivor(() => {
     leaveMenu();
@@ -470,6 +530,7 @@ $("btn-mute").addEventListener("click", () => {
 $("btn-reset").addEventListener("click", () => {
   if (confirm("Erase your survivor and all AFTERFALL progress on this browser?")) {
     resetSave();
+    arsenal.reset();
     applySaved();
     renderDesignation();
     renderMenu();
@@ -486,6 +547,26 @@ function resume() {
 }
 initMap();
 initCase();
+initControls(input);
+arsenal.init();
+initSettings({ sfx, music, voice, input, player, enemies });
+$("btn-settings").addEventListener("click", () => openSettings(() => $("btn-settings").focus()));
+$("btn-psettings").addEventListener("click", (e) => {
+  e.stopPropagation();
+  $("pause").classList.remove("show");
+  openSettings(() => {
+    if (state.paused) $("pause").classList.add("show");
+  });
+});
+// Start on a pad: pause and resume (there's no pointer lock to lose)
+setOnStart(() => {
+  if (state.mode === "title" || cine.active || settingsOpen()) return;
+  if (state.paused && $("pause").classList.contains("show")) resume();
+  else if (!state.paused) {
+    state.paused = true;
+    $("pause").classList.add("show");
+  }
+});
 safeRooms.build(world);
 setMemoryCamera(camera);
 initTouch(() => {
@@ -496,7 +577,7 @@ document.addEventListener("pointerlockchange", () => {
   if (photo.active && !input.locked && !TOUCH) photo.exit(camera);
   if (caseOpen()) return; // the case unlocks the mouse itself
   if (tradingPost.open) return; // the post pauses the world itself; leaving it resumes
-  const overlay = $("shop").classList.contains("show") || $("end").classList.contains("show");
+  const overlay = $("shop").classList.contains("show") || $("end").classList.contains("show") || $("choice").classList.contains("show");
   const playing = state.mode !== "title" && !cine.active && !overlay;
   state.paused = !input.locked && playing;
   $("pause").classList.toggle("show", state.paused);
@@ -679,7 +760,11 @@ function bodyFeel(dt: number) {
   // how loud you are, for anything listening in the trees
   const LOUD: Record<string, number> = { needles: 1, rock: 0.9, wood: 0.95, metal: 1, water: 0.85, shallow: 0.8, dirt: 0.6, grass: 0.5, ash: 0.35 };
   const noise = player.airborne ? 0 : Math.min(1, (player.spd / 8.6) ** 1.5 * (LOUD[foot.kind] ?? 0.6) + thick * 0.25 * Math.min(1, player.spd / 3));
-  enemies.playerNoise += (noise - enemies.playerNoise) * Math.min(1, dt * 3);
+  const quiet = 1 - player.crouchK * 0.55;
+  enemies.playerNoise += (noise * quiet - enemies.playerNoise) * Math.min(1, dt * 3);
+  // how hard you are to see: crouched, and how deep in leaves (tall grass helps a little)
+  enemies.stealth.crouch = player.crouchK;
+  enemies.stealth.hidden = out ? Math.min(1, b.leafy * 1.6 * (0.45 + player.crouchK * 0.55) + (foot.kind === "grass" ? 0.25 * player.crouchK : 0)) : 0;
   const moving = player.spd > 0.6;
   brushCd -= dt;
   snapCd -= dt;
@@ -726,10 +811,13 @@ function tick(now?: number) {
   }
   dt *= state.slowMo;
   const t = timer.getElapsed();
+  pollControls(Math.min(timer.getDelta(), 0.1), state.mode !== "title" && !state.dead);
   const running = !state.paused && !state.dead && state.mode !== "title" && !cine.active;
   // in co-op the world keeps going while you're paused or down
   const simulate = state.mode !== "title" && !cine.active && (running || (net.active && state.mode === "night"));
   if (running) state.elapsed += dt;
+  // achievements: earned anywhere outside the menu (cutscenes and pauses included)
+  if (state.mode !== "title") achTick();
 
   if (input.tap("KeyP") && (photo.active || !state.paused)) togglePhoto();
   if (photo.active) {
@@ -741,15 +829,18 @@ function tick(now?: number) {
     player.invuln = Math.max(player.invuln, 0.3);
     enemies.update(dt, t, player, camera);
   } else if (!state.paused || simulate) {
+    if (state.dead && !wasDead) threats.onDeath();
     if (state.dead !== wasDead && player.model instanceof Person) {
       if (state.dead) void player.model.play("die", 1, true);
       else player.model.clear();
     }
     wasDead = state.dead;
-    player.danger = enemies.list.some((e) => e.alive && e.kind !== "thing" && e.model.root.visible && e.pos.distanceTo(player.pos) < 14);
+    player.danger = enemies.list.some((e) => e.alive && e.kind !== "thing" && !e.unaware && e.model.root.visible && e.pos.distanceTo(player.pos) < 14);
     if (!state.dead && !state.paused) {
       bodyFeel(dt);
       lockUpdate(dt);
+      // a swing at an unaware back is a takedown, not a fight
+      if (input.attack && running && stealth.takedown()) input.attack = false;
       player.update(dt, input, bounds, camera);
     }
     else if (state.dead) camera.position.y += (player.pos.y + 0.6 - camera.position.y) * dt;
@@ -762,12 +853,17 @@ function tick(now?: number) {
         }
         healCd = 0.6;
       }
+      if (input.tap("KeyG") && healCd <= 0) {
+        useQuickTool();
+        healCd = 0.6;
+      }
     }
     if (simulate) {
       if (state.mode === "story") storyUpdate(dt);
       else if (state.mode === "night") nightUpdate(dt);
       if (state.exited) faunaUpdate(dt);
     }
+    threats.update(simulate ? dt : 0, running && simulate);
     enemies.update(simulate ? dt : 0, t, player, camera);
   }
   coopUpdate(dt, camera);
@@ -804,6 +900,12 @@ function tick(now?: number) {
       if (d < 10 && (e.state !== "chase" || !e.stalk || e.committed)) fight = Math.max(fight, d < 5 ? 1 : 0.75);
     }
     safeRooms.update();
+    stealth.stage = state.mode === "story" ? story.stage : "";
+    if (running) {
+      stealth.update(dt);
+      arsenal.update(dt);
+      arsenal.keys();
+    }
     music.safe = safeRooms.safe;
     music.update(dt, tension, fight, cine.active || !state.exited);
     if (running) caseUpdate(dt);
@@ -872,6 +974,19 @@ requestAnimationFrame(() =>
 
 // debug / testing hook
 (window as unknown as Record<string, unknown>).__afterfall = {
+  boss,
+  threats,
+  files: FILES,
+  side: sideQuests,
+  lnight: { run, omen: _omen, codeOf, seedOf },
+  rhea: { _rhea, trust, trustAdd },
+  director: _director,
+  road: _road,
+  towers: _towers,
+  village: _village,
+  solids,
+  solidsDebug: () => solidsDebug(world.scene),
+  signsFresh: () => signs.freshCount,
   get stage() {
     return state.mode === "night" ? `night:${night.n}:${night.phase}` : story.stage;
   },
@@ -880,6 +995,9 @@ requestAnimationFrame(() =>
   crafted,
   caseTick: caseUpdate,
   throwRattle,
+  haptics,
+  stealth,
+  arsenal,
   safeRooms,
   renderer,
   farCull,
