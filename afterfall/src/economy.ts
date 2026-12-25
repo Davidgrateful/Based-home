@@ -194,6 +194,7 @@ export const REWARDS = {
   evidence: [2, "Someone left shards with it."],
   road: [10, "The last relay had a Meridian float tin taped inside."],
   watch: [12, "A biscuit tin under the cot: shards, counted out in tens."],
+  evac: [10, "The bus driver's float tin, under the seat: shards, and a sheet of gold stars."],
 } as const;
 
 /** Take shards in. Every source goes through here. */

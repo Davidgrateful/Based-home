@@ -623,7 +623,7 @@ export class Highway {
     }
     // a dim light left on, and the hazards: amber, slow, still going
     const light = new THREE.PointLight(0xffd8a0, 0, 7, 1.8);
-    light.position.set(0, TOP - 0.4, 0);
+    light.position.set(0.8, FLOOR + 1.15, 0);
     g.add(light);
     for (const [x, z] of [[L / 2 + 1.0, -W / 2 + 0.25], [L / 2 + 1.0, W / 2 - 0.25], [-L / 2 - 0.02, -W / 2 + 0.25], [-L / 2 - 0.02, W / 2 - 0.25]]) {
       const mat = new THREE.SpriteMaterial({ map: glow(), color: 0xffa020, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -930,7 +930,7 @@ export class Highway {
     const on = (t % 1.5) < 0.55 ? 1 : 0;
     for (const m of this.hazard) m.opacity += (on * 0.95 - m.opacity) * 0.5;
     const db = Math.hypot(focus.x - BUS_X, focus.z - BUS_Z);
-    this.busLight.intensity = db < 40 ? 2.2 : 0;
+    this.busLight.intensity = db < 40 ? 1.1 : 0;
     // inside the bus the camera comes in close
     const inside = inBus(player.pos);
     if (inside) {

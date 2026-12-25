@@ -1523,3 +1523,58 @@ export const WATCH_END: Line[] = [
 ];
 export const BASIN_WATCH_OUT: Line[] = [["RHEA", "The east's dark behind you now. First time in years. It looks like a different place."]];
 export const BASIN_WATCH_ON: Line[] = [["RHEA", "I can still see his lamp from here. Over your shoulder. Still burning."]];
+
+// ------------------------------------------------------------------ story: the Evacuation Road
+export const EVAC_ARRIVE: Line[] = [
+  ["RHEA", "The highway. This is where the whole county went, the night it happened."],
+  ["RHEA", "They told everyone west. Look at it. Nobody got west."],
+  ["YOU", "There's a school bus. Facing the other way."],
+  ["RHEA", "Someone turned it round. On this road, that night. Let's see why."],
+];
+export const EVAC_DRAWINGS: Line[] = [
+  ["YOU", "They drew on the way. Houses. Dogs. Somebody's mum."],
+  ["RHEA", "Look, the bus, over and over. They thought it was an adventure. That's how she'd have kept them calm."],
+];
+export const EVAC_LOG_PAGE = [
+  "<b>LOWMERE SCHOOL DISTRICT 4 · ROUTE 9 · DRIVER'S LOG</b>",
+  "Driver: R. Alvarez",
+  "Evacuation run. Picked up at Lowmere Elementary, 7:05 PM. Counted them on: <b>31</b>.",
+  "8:50. Checkpoint 3. Meridian took the children off for the medical buses. Counted them off: <b>30</b>.",
+  "Sam O. not on their list. Not on my bus. Asked every one of them. Lily says he got off at the overpass to find his dad.",
+  "They won't let me through west. Fine. I'm not going west.",
+  "Turned her round. Going back for him.",
+];
+export const EVAC_LOG: Line[] = [
+  ["YOU", "Thirty-one on. Thirty off. She went back for the one."],
+  ["RHEA", "Against the whole county driving the other way. The overpass. That's back east, past the van."],
+];
+export const EVAC_LUNCHBOX: Line[] = [
+  ["YOU", "A lunchbox. Tape on the lid: SAM. Row 9."],
+  ["RHEA", "She came this way on foot. When the bus wouldn't go any further."],
+];
+export const EVAC_SEE: Line[] = [
+  ["RHEA", "On the bridge. Standing at the rail. Don't run at her."],
+  ["HOLLOW", "...twenty-nine. Thirty...", { name: "Rosa", pitch: 0.9, rate: 0.8 }],
+];
+export const EVAC_BAG_PAGE = [
+  "<b>A child's backpack, at her feet.</b>",
+  "A drawing of a bus and a lot of stick figures. Over one of them, in crayon: MISS ROSA.",
+  "Clipped to the strap, a Meridian tag, typed:",
+  "<b>COLLECTED · SAMUEL O. · AGE 7 · OVERPASS 12 · 9:40 PM · RELEASED TO FATHER</b>",
+];
+export const EVAC_BAG: Line[] = [
+  ["YOU", "He was all right. His dad found him. Ten minutes before she got here."],
+  ["RHEA", "And she's been counting ever since. Waiting for thirty-one."],
+  ["HOLLOW", "...thirty...", { name: "Rosa", pitch: 0.9, rate: 0.8 }],
+];
+export const EVAC_WAIT: Line[] = [
+  ["YOU", "I'll leave her be. It's the last thing she has."],
+  ["RHEA", "Then she keeps her post. Somebody should be on this bridge when the road comes back."],
+];
+export const EVAC_TELL: Line[] = [
+  ["YOU", "Rosa. Sam's safe. His dad came for him. He got home."],
+  ["HOLLOW", "...thirty-one.", { name: "Rosa", pitch: 0.95, rate: 0.75 }],
+  ["RHEA", "She's sitting down. First time in nine years, I'd bet."],
+  ["RHEA", "Leave the bag with her. Let her keep it."],
+];
+export const EVAC_END: Line[] = [["RHEA", "Everyone left the same night. Not everyone stopped trying to get someone home."]];

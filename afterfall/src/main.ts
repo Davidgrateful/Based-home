@@ -56,6 +56,7 @@ import { solids, solidsDebug } from "./solids";
 village.threat = (k) => threats.force(k);
 import { FILES, renderFilesCount } from "./files";
 import { _quests as sideQuests } from "./sidequests";
+import { evac, evacSpots } from "./evac";
 import { footingAt, type Underfoot } from "./footing";
 import type { Enemy } from "./enemies";
 import { heightAt } from "./world";
@@ -994,6 +995,8 @@ requestAnimationFrame(() =>
   watch: _watch,
   outer,
   highway,
+  evac,
+  evacSpots,
   solids,
   solidsDebug: () => solidsDebug(world.scene),
   signsFresh: () => signs.freshCount,
