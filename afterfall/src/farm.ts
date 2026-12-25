@@ -274,8 +274,8 @@ function mats(): Mats {
     corr: std(0xffffff, { map: corrTex(), roughness: 0.4, metalness: 0.7 }),
     boards: std(0xffffff, { map: boardsTex(), roughness: 0.8 }),
     stone: std(0xffffff, { map: stoneTex(), roughness: 1 }),
-    trim: std(0xe4e0d4, { roughness: 0.75 }),
-    white: std(0xe8e4da, { roughness: 0.8 }),
+    trim: std(0xb4afa2, { roughness: 0.9 }), // weathered white paint: bright enough, not a lamp under the flashlight
+    white: std(0xbcb7aa, { roughness: 0.88 }),
     ceiling: std(0x8a8476, { roughness: 1 }),
     wood: std(0x6e5034, { roughness: 0.78 }),
     dark: std(0x2a241e, { roughness: 0.9 }),
