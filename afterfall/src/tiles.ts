@@ -7,9 +7,9 @@
 
 import * as THREE from "three";
 import { Forest, type TreeSpot } from "./flora";
-import { accessDist, CORE, countyDist, laneDist, siteDist, yardDist, forestDensity, HALF, HW_HALF, HW_Z, inCore, outerTint, smooth, Z0 } from "./open";
+import { accessDist, CORE, countyDist, laneDist, siteDist, yardDist, forestDensity, HALF, HW_HALF, HW_Z, inCore, outerGrow, outerTint, smooth, Z0 } from "./open";
 import { Q_LOW } from "./quality";
-import { floorFx, heightAt } from "./world";
+import { floorFx, floorFx2, heightAt } from "./world";
 
 const TILE = 250;
 const N = Math.round((HALF * 2) / TILE);
@@ -94,6 +94,7 @@ export class OuterWorld {
     const uv = geo.attributes.uv as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
     const fx = new Float32Array(pos.count * 3);
+    const fx2 = new Float32Array(pos.count * 3);
     const tint = { r: 1, g: 1, b: 1 };
     const inside: boolean[] = [];
     for (let i = 0; i < pos.count; i++) {
@@ -115,11 +116,20 @@ export class OuterWorld {
       const county = 1 - smooth(3, 6, countyDist(x, z));
       const lane = 1 - smooth(1.6, 3.2, laneDist(x, z));
       const yard = (1 - smooth(14, 30, yardDist(x, z))) * 0.9;
-      const site = (1 - smooth(-14, 2, siteDist(x, z))) * 0.85;
-      fx.set([Math.max(f.dirt, track, shoulder * 0.85, county * 0.8, lane, yard, site), f.scorch, f.choir], i * 3);
+      // a story site is a clearing: trampled in patches where people stood and
+      // worked, grass between, not a yard of bare earth
+      const siteIn = 1 - smooth(-14, 2, siteDist(x, z));
+      const wornN = Math.sin(x * 0.19 + Math.sin(z * 0.13) * 1.7) * Math.cos(z * 0.17 - x * 0.06) * 0.5 + 0.5;
+      const site = siteIn * (0.25 + 0.6 * smooth(0.5, 0.8, wornN));
+      // tracks and gravel shoulders are stony; the yard and the sites trodden earth
+      const stony = Math.max(track, shoulder * 0.9, county * 0.85, lane * 0.7);
+      fx.set([Math.max(f.dirt, yard, site, stony * 0.5), f.scorch, f.choir], i * 3);
+      // grass in the open: wherever the outer forest doesn't grow and things do
+      fx2.set(floorFx2(x, z, (1 - forestDensity(x, z)) * Math.max(outerGrow(x, z), siteIn * 0.9), stony), i * 3);
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.setAttribute("fx", new THREE.BufferAttribute(fx, 3));
+    geo.setAttribute("fx2", new THREE.BufferAttribute(fx2, 3));
     // drop triangles that lie wholly under the valley sheet
     const idx = geo.index!;
     const keep: number[] = [];

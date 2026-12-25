@@ -21,6 +21,8 @@ import { villageGrow } from "./lowmere";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import barkUrl from "ez-tree-assets/bark/oak_color_1k.jpg";
 import { Q_HIGH, Q_LOW } from "./quality";
+import { updateMoodEnv } from "./ibl";
+import { roomLight } from "./interior";
 
 /** A few small glowing mushrooms: pale stems, caps that give off light. */
 function mushroomCluster() {
@@ -112,49 +114,156 @@ function pathDist(x: number, z: number) {
   return d;
 }
 
-/** The forest floor: Poly Haven scans (moss and needles, bare dirt, burnt
- *  ground) blended per vertex, tinted by region, with a second, larger-scale
- *  sample to break up the tiling. */
+/** The ground: texture splatting over five Poly Haven scans (CC0) -
+ *  forest floor (needles, leaves, moss), meadow grass, bare earth, stony track
+ *  and mossy rock - plus the burnt ground and the Choir's ash on top.
+ *
+ *  Each layer's weight comes from what the place is: `fx` (trodden earth,
+ *  scorch, ash) and `fx2` (grass, stony track) per vertex, rock from the
+ *  slope. They're blended on height, not faded: every colour map carries its
+ *  scan's displacement in alpha, so where grass meets a track the stones stand
+ *  through the grass and the soil fills the low places, which is how ground
+ *  really changes. The normals blend the same way. Rock is projected from
+ *  three sides so cliffs don't smear. A second, rotated and larger sample
+ *  breaks up the repeat. Phones: one sample per layer, rock from above. */
 function groundMaterial() {
   const tl = new THREE.TextureLoader();
   const tex = (f: string, srgb = true) => {
     const t = tl.load(`./world/${f}`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 8;
+    t.anisotropy = Q_LOW ? 4 : 8;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
-  const moss = tex("ground-moss.webp");
-  const mossN = tex("ground-moss-n.webp", false);
-  const dirt = tex("ground-dirt.webp");
+  const L = (n: string) => [tex(`ground/${n}-d.webp`), tex(`ground/${n}-n.webp`, false)] as const;
+  const [floorD, floorN] = L("floor");
+  const [grassD, grassN] = L("grass");
+  const [dirtD, dirtN] = L("dirt");
+  const [stonyD, stonyN] = L("stony");
+  const [rockD, rockN] = L("rock");
   const burnt = tex("ground-burnt.webp");
-  // the plane's uv spans 420 x 580 m: tile every ~4 m
-  moss.repeat.set(420 / 4, 580 / 4);
-  mossN.repeat.copy(moss.repeat);
-  const m = new THREE.MeshStandardMaterial({ map: moss, normalMap: mossN, normalScale: new THREE.Vector2(0.9, 0.9), vertexColors: true, roughness: 0.95 });
+  const m = new THREE.MeshStandardMaterial({ map: floorD, normalMap: floorN, normalScale: new THREE.Vector2(1, 1), vertexColors: true, roughness: 0.95 });
   m.onBeforeCompile = (s) => {
-    s.uniforms.tDirt = { value: dirt };
-    s.uniforms.tBurnt = { value: burnt };
+    Object.assign(s.uniforms, {
+      tGrass: { value: grassD }, tGrassN: { value: grassN },
+      tDirt: { value: dirtD }, tDirtN: { value: dirtN },
+      tStony: { value: stonyD }, tStonyN: { value: stonyN },
+      tRock: { value: rockD }, tRockN: { value: rockN },
+      tBurnt: { value: burnt },
+    });
+    if (Q_LOW) s.defines = { ...(s.defines ?? {}), GROUND_FAST: "" };
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec3 fx;\nvarying vec3 vFx;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFx = fx;");
+      .replace("#include <common>", "#include <common>\nattribute vec3 fx;\nattribute vec3 fx2;\nvarying vec3 vFx;\nvarying vec3 vFx2;\nvarying vec3 vGP;\nvarying vec3 vGN;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFx = fx;\nvFx2 = fx2;\nvGP = (modelMatrix * vec4(position, 1.0)).xyz;\nvGN = normalize(mat3(modelMatrix) * normal);");
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform sampler2D tDirt;\nuniform sampler2D tBurnt;\nvarying vec3 vFx;")
+      .replace(
+        "#include <common>",
+        `#include <common>
+        uniform sampler2D tGrass, tGrassN, tDirt, tDirtN, tStony, tStonyN, tRock, tRockN, tBurnt;
+        varying vec3 vFx;
+        varying vec3 vFx2;
+        varying vec3 vGP;
+        varying vec3 vGN;
+        // a cheap smooth value noise for the broad patches
+        float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float gNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(mix(gHash(i), gHash(i + vec2(1, 0)), u.x), mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), u.x), u.y);
+        }
+        // one layer, de-tiled: the scan at its scale, and again rotated, larger,
+        // mixed in by a slow noise, so the same patch never lines up twice
+        mat2 gRot = mat2(0.809, -0.588, 0.588, 0.809);
+        vec4 gSample(sampler2D t, vec2 uv, float k) {
+          vec4 a = texture2D(t, uv);
+          #ifndef GROUND_FAST
+          vec4 b = texture2D(t, gRot * uv * 0.61 + 0.37);
+          a = mix(a, b, k);
+          #endif
+          return a;
+        }
+        vec3 gNorm(sampler2D t, vec2 uv, float k) {
+          vec3 a = texture2D(t, uv).xyz;
+          #ifndef GROUND_FAST
+          // the rotated sample's normal has to be turned back the same way
+          vec3 b = texture2D(t, gRot * uv * 0.61 + 0.37).xyz * 2.0 - 1.0;
+          b.xy = b.xy * gRot;
+          a = mix(a * 2.0 - 1.0, b, k);
+          return a;
+          #else
+          return a * 2.0 - 1.0;
+          #endif
+        }`,
+      )
       .replace(
         "#include <map_fragment>",
-        `vec2 tuv = vMapUv;
-        vec3 a = texture2D(map, tuv).rgb;
-        // a second, slower sample breaks up the repeat
-        a *= 0.75 + 0.5 * texture2D(map, tuv * 0.137 + 0.31).g;
-        vec3 d = texture2D(tDirt, tuv * 0.83).rgb;
-        vec3 b = texture2D(tBurnt, tuv * 0.9).rgb;
-        vec3 g = mix(a, d, vFx.x);
-        g = mix(g, b * 0.8, vFx.y);
-        g = mix(g, vec3(0.78, 0.82, 0.83) * (0.85 + 0.3 * d.r), vFx.z);
-        diffuseColor.rgb *= g;`,
+        `// world-space UV, oriented like the ground's own (x east, -z up the sheet), so
+        // the tangent frame three.js builds for the normal map fits every layer
+        vec2 wuv = vec2(vGP.x, -vGP.z);
+        float macro = gNoise(wuv * 0.045) * 0.7 + gNoise(wuv * 0.13) * 0.3;
+        float kx = smoothstep(0.3, 0.7, gNoise(wuv * 0.07 + 11.0));
+        vec2 uF = wuv / 4.0, uG = wuv / 5.0, uD = wuv / 3.6, uS = wuv / 3.2, uR = wuv / 4.5;
+        vec4 cF = gSample(map, uF, kx);
+        vec4 cG = gSample(tGrass, uG, kx);
+        vec4 cD = gSample(tDirt, uD, kx);
+        vec4 cS = gSample(tStony, uS, kx);
+        // rock: from three sides on slopes, so cliffs don't stretch
+        vec3 gn = normalize(vGN);
+        float slope = 1.0 - gn.y;
+        #ifndef GROUND_FAST
+        vec3 tw = pow(abs(gn), vec3(4.0));
+        tw /= (tw.x + tw.y + tw.z);
+        vec4 cR = texture2D(tRock, vec2(vGP.z, vGP.y) / 4.5) * tw.x + texture2D(tRock, uR) * tw.y + texture2D(tRock, vec2(vGP.x, vGP.y) / 4.5) * tw.z;
+        #else
+        vec4 cR = texture2D(tRock, uR);
+        #endif
+        // the weights: grass where it's open, trodden earth and stony track where
+        // people and vehicles went, rock where it's too steep to hold soil
+        float g = clamp(vFx2.x * (0.75 + 0.5 * macro), 0.0, 1.0);
+        float d = vFx.x;
+        float st = vFx2.y;
+        float r = smoothstep(0.22, 0.42, slope + (macro - 0.5) * 0.12);
+        vec4 w = vec4(1.0 - g, g, 0.0, 0.0); // floor, grass, dirt, stony
+        w *= 1.0 - d; w.z = d;
+        w *= 1.0 - st; w.w = st;
+        float wr = r;
+        w *= 1.0 - wr;
+        // height blend: each layer's own relief decides the edge
+        vec4 hv = w + vec4(cF.a, cG.a, cD.a, cS.a) * 0.55;
+        float hr = wr + cR.a * 0.55;
+        float top = max(max(max(hv.x, hv.y), max(hv.z, hv.w)), hr) - 0.18;
+        vec4 b4 = max(hv - top, 0.0) * step(0.001, w);
+        float br = max(hr - top, 0.0) * step(0.001, wr);
+        float bs = b4.x + b4.y + b4.z + b4.w + br + 1e-4;
+        b4 /= bs; br /= bs;
+        vec3 gcol = cF.rgb * b4.x + cG.rgb * b4.y + cD.rgb * b4.z + cS.rgb * b4.w + cR.rgb * br;
+        // broad light-and-dark variation, as real ground has at a distance
+        gcol *= 0.86 + 0.28 * macro;
+        vec3 bc = texture2D(tBurnt, uD * 0.9).rgb;
+        gcol = mix(gcol, bc * 0.8, vFx.y);
+        gcol = mix(gcol, vec3(0.78, 0.82, 0.83) * (0.85 + 0.3 * cD.r), vFx.z);
+        diffuseColor.rgb *= gcol;`,
+      )
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+        roughnessFactor = dot(b4, vec4(0.96, 0.93, 0.9, 0.86)) + br * 0.8;`,
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        `vec3 mapN = gNorm(normalMap, uF, kx) * b4.x + gNorm(tGrassN, uG, kx) * b4.y + gNorm(tDirtN, uD, kx) * b4.z + gNorm(tStonyN, uS, kx) * b4.w + (texture2D(tRockN, uR).xyz * 2.0 - 1.0) * br;
+        mapN.xy *= normalScale;
+        normal = normalize(tbn * mapN);`,
       );
   };
   return m;
+}
+
+/** What the splat layers get per vertex beyond `fx`: (grass, stony track, 0).
+ *  Grass grows in the open; under trees the floor is needles. */
+export function floorFx2(x: number, z: number, open: number, stony: number) {
+  const meadow = Math.sin(x * 0.031 + Math.sin(z * 0.017) * 1.8) * Math.cos(z * 0.027 - x * 0.011) * 0.5 + 0.5;
+  return [Math.min(1, open * (0.55 + 0.6 * meadow)), stony, 0] as const;
 }
 
 export const smoothstep = (a: number, b: number, x: number) => {
@@ -765,6 +874,7 @@ export class World {
     // dirt / burnt ground / pale Choir ash shows through the forest floor
     const colors = new Float32Array(pos.count * 3);
     const fx = new Float32Array(pos.count * 3);
+    const fx2 = new Float32Array(pos.count * 3);
     const base = new THREE.Color(0x9aa6a0);
     const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
@@ -781,9 +891,13 @@ export class World {
       colors.set([c.r, c.g, c.b], i * 3);
       const f = floorFx(x, z);
       fx.set([f.dirt, f.scorch, f.choir], i * 3);
+      // the valley's meadows: open where the broad patches say so, never in the Blackwood
+      const open = x < BLACKWOOD_X ? 0 : smoothstep(0.42, 0.7, Math.sin(x * 0.012 + 1.3) * Math.cos(z * 0.0095 - 0.4) * 0.5 + 0.5 + Math.sin(x * 0.041 + z * 0.033) * 0.15);
+      fx2.set(floorFx2(x, z, open, 0), i * 3);
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.setAttribute("fx", new THREE.BufferAttribute(fx, 3));
+    geo.setAttribute("fx2", new THREE.BufferAttribute(fx2, 3));
     geo.computeVertexNormals();
     const ground = new THREE.Mesh(geo, groundMaterial());
     this.groundMat = ground.material as THREE.Material;
@@ -2904,6 +3018,9 @@ export class World {
     (su.uSunDir.value as THREE.Vector3).copy(this.sunDirNow);
     (su.uSunCol.value as THREE.Color).copy(this.sunColNow);
     this.sun.color.copy(this.sunColNow);
+    // a little of the outdoor light falls into rooms through their windows
+    roomLight.value.copy(this.hemi.color).multiplyScalar(this.hemi.intensity * 0.05);
+    updateMoodEnv(dt, { sky: this.hemi.color, ground: this.hemi.groundColor, hemi: this.hemi.intensity, haze: this.moodFog, sunDir: this.sunDirNow, sunCol: this.sunColNow, sun: this.sun.intensity });
 
     // campfire: a dying fire burns lower
     const cf = this.campfire;

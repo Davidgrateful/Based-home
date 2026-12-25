@@ -14,6 +14,14 @@ Forest floor assets: Poly Haven (https://polyhaven.com), CC0 1.0 (public domain)
   dry_branches_medium_01: Rico Cilliers
 Simplified and converted by tools/world/build.mjs.
 
+Terrain splat layers (public/world/ground): Poly Haven (https://polyhaven.com), CC0 1.0 (public domain).
+  forest_leaves_02: Rob Tuytel
+  aerial_grass_rock: Rob Tuytel
+  forest_ground_04: Rob Tuytel, Rico Cilliers
+  rocks_ground_02: Rob Tuytel
+  mossy_rock: Rob Tuytel
+Packed (colour + height in alpha, normal) by tools/world/ground.py.
+
 Surface textures (public/world/tex): Poly Haven (https://polyhaven.com), CC0 1.0 (public domain).
   weathered_planks: Dario Barresi, Dimitrios Savva
   rusty_painted_metal: Amal Kumar

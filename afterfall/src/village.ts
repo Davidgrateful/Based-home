@@ -13,6 +13,8 @@
 // cupboard has her. Whether the lights stay on is up to you.
 
 import * as THREE from "three";
+import { interiorGlass, roomPane } from "./interior";
+import { peeling } from "./peel";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { cine, enemies, farlands, type Interact, persist, player, say, setObjective, sfx, state, toast, voice, wait, world } from "./ctx";
@@ -417,11 +419,12 @@ function mats(): Mats {
   const paper = paperTex();
   return {
     // faded paints: chalk white, duck-egg, sage, ochre, grey-blue
-    clap: [0xe9e4da, 0xb8cdd0, 0xb7c3a6, 0xd6bf8e, 0xa9b3bd].map((c) => std(c, { map: clap, roughness: 0.88 })),
+    // (peeling: the village has stood empty long enough for its paint to go)
+    clap: [0xe9e4da, 0xb8cdd0, 0xb7c3a6, 0xd6bf8e, 0xa9b3bd].map((c, i) => peeling(std(c, { map: clap, roughness: 0.88 }), { ground: VILLAGE_Y + 0.2, amount: 0.34 + (i % 3) * 0.08, boards: 7 })),
     paper: [0xffffff, 0xd9e2d6, 0xf0d9c8].map((c) => std(c, { map: paper, roughness: 0.95 })),
     floor: std(0xffffff, { map: floorTex(), roughness: 0.78 }),
     tin: std(0xc4c4c0, { map: tinTex(), roughness: 0.55, metalness: 0.45 }),
-    trim: std(0xe2dccf, { roughness: 0.7 }),
+    trim: peeling(std(0xe2dccf, { roughness: 0.7 }), { ground: VILLAGE_Y + 0.2, amount: 0.28 }),
     dark: std(0x2f2822, { roughness: 0.9 }),
     stone: std(0x6e6a63, { roughness: 1 }),
     ceiling: std(0x6a655c, { roughness: 1 }),
@@ -478,6 +481,7 @@ function wall(len: number, h: number, holes: { x0: number; x1: number; y0: numbe
   return g;
 }
 
+let paneSeed = 0;
 /** A window in a hole: frame, sill, glass, a curtain each side. */
 function windowIn(parent: THREE.Group, x: number, y0: number, y1: number, w: number, glass: THREE.Material, curtain: THREE.Material) {
   const h = y1 - y0;
@@ -494,7 +498,8 @@ function windowIn(parent: THREE.Group, x: number, y0: number, y1: number, w: num
   const sill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.05, T + 0.16), M.trim);
   sill.position.set(x, y0 - 0.02, 0.04);
   parent.add(sill);
-  const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glass);
+  // each pane its own room behind it (interior.ts), when the glass is room glass
+  const pane = new THREE.Mesh(roomPane(new THREE.PlaneGeometry(w, h), w, h, (paneSeed += 1.618)), glass);
   pane.position.set(x, (y0 + y1) / 2, 0.01);
   parent.add(pane);
   // curtains, half drawn, just inside
@@ -508,9 +513,11 @@ function windowIn(parent: THREE.Group, x: number, y0: number, y1: number, w: num
 function shell(b: Building, paint: THREE.Material, inner: THREE.Material, curtain: THREE.Material, doorOpen: number): Shell {
   const g = new THREE.Group();
   const { w, d, h } = b;
-  const glass = new THREE.MeshStandardMaterial({ color: 0x14181c, roughness: 0.12, metalness: 0.4, emissive: 0xffb25c, emissiveIntensity: 0 });
   const clinic = b.id === "clinic";
   const shed = b.id === "gen";
+  // the shut houses' windows have rooms behind them; where you can walk in and
+  // see the real one, plain glass
+  const glass = b.open || shed ? new THREE.MeshStandardMaterial({ color: 0x14181c, roughness: 0.12, metalness: 0.4, emissive: 0xffb25c, emissiveIntensity: 0 }) : interiorGlass(0xffb25c);
   const dw = clinic ? 1.7 : shed ? 1.3 : 1.1; // the doorway
   const dh = clinic ? 2.25 : 2.1;
   const winW = clinic ? 1.4 : 1.0;

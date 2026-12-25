@@ -110,15 +110,24 @@ export function migrate(raw: unknown): { save: Save; from: number } {
 }
 
 export const save: Save = (() => {
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(KEY);
+    raw = localStorage.getItem(KEY);
     if (raw) {
       const { save: s, from } = migrate(JSON.parse(raw));
       // keep the untouched copy whenever the shape changed under it
       if (from !== SAVE_VERSION) localStorage.setItem(BACKUP, raw);
       return s;
     }
-  } catch {}
+  } catch {
+    // an unreadable save must not be overwritten by the first autosave: park
+    // it where it can be recovered, then fall back to the last backup
+    try {
+      if (raw) localStorage.setItem(KEY + ".unreadable", raw);
+      const old = localStorage.getItem(BACKUP);
+      if (old) return migrate(JSON.parse(old)).save;
+    } catch {}
+  }
   return fresh();
 })();
 

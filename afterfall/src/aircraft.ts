@@ -10,6 +10,7 @@
 // Axes: nose toward +z, up +y, the left (port) wing toward +x.
 
 import * as THREE from "three";
+import { moodEnv } from "./ibl";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 export const FUSE = {
@@ -26,7 +27,11 @@ export const FUSE = {
 let skyEnv: THREE.CubeTexture | null = null;
 /** A small moonlit sky (deep blue above, a silver cloud sea below, a bright
  *  moon to one side) for reflections on paint, glass and metal. */
-export function moonSky(): THREE.CubeTexture {
+export function moonSky(): THREE.Texture {
+  // the live sky of the mood, when there is one (ibl.ts): paint and glass
+  // reflect a dawn at dawn, not this painted night
+  const live = moodEnv();
+  if (live) return live;
   if (skyEnv) return skyEnv;
   const S = 64;
   const face = (kind: "top" | "bottom" | "side", moon = false) => {

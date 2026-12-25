@@ -17,6 +17,7 @@
 // farmJune = closed | unchained.
 
 import * as THREE from "three";
+import { peeling } from "./peel";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { type Interact, LOW, persist, player, say, sfx, state, toast, voice, world } from "./ctx";
@@ -267,15 +268,15 @@ interface Mats {
 let M: Mats;
 function mats(): Mats {
   return {
-    clap: std(0xffffff, { map: clapTex(), roughness: 0.9 }),
+    clap: peeling(std(0xffffff, { map: clapTex(), roughness: 0.9 }), { ground: Y() + 0.3, amount: 0.5, boards: 7 }),
     paper: std(0xffffff, { map: paperTex(), roughness: 0.95 }),
-    barn: std(0xffffff, { map: barnTex(), roughness: 0.92 }),
+    barn: peeling(std(0xffffff, { map: barnTex(), roughness: 0.92 }), { ground: Y() + 0.1, amount: 0.36 }),
     tin: std(0xffffff, { map: tinTex(), roughness: 0.5, metalness: 0.55 }),
     corr: std(0xffffff, { map: corrTex(), roughness: 0.4, metalness: 0.7 }),
     boards: std(0xffffff, { map: boardsTex(), roughness: 0.8 }),
     stone: std(0xffffff, { map: stoneTex(), roughness: 1 }),
-    trim: std(0xb4afa2, { roughness: 0.9 }), // weathered white paint: bright enough, not a lamp under the flashlight
-    white: std(0xbcb7aa, { roughness: 0.88 }),
+    trim: peeling(std(0xb4afa2, { roughness: 0.9 }), { ground: Y() + 0.3, amount: 0.4 }), // weathered white paint: bright enough, not a lamp under the flashlight
+    white: peeling(std(0xbcb7aa, { roughness: 0.88 }), { ground: Y() + 0.3, amount: 0.35 }),
     ceiling: std(0x8a8476, { roughness: 1 }),
     wood: std(0x6e5034, { roughness: 0.78 }),
     dark: std(0x2a241e, { roughness: 0.9 }),
@@ -464,7 +465,8 @@ function house(g: THREE.Group) {
     const uv = geo.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 1.4, uv.getY(i) / 1.4);
     const m = new THREE.Mesh(geo, M.clap);
-    m.material = (M.clap as THREE.MeshStandardMaterial).clone();
+    // (a clone doesn't carry the shader hook: peel it again)
+    m.material = peeling((M.clap as THREE.MeshStandardMaterial).clone(), { ground: Y() + 0.3, amount: 0.5, boards: 7 });
     (m.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
     m.position.set((s * HW) / 2, E, 0);
     m.rotation.y = (s * Math.PI) / 2;

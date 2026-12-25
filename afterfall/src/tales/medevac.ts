@@ -17,6 +17,7 @@
 // shrouded tail rotor in the fin. No maker's marks.
 
 import * as THREE from "three";
+import { buildH135, wreckH135 } from "../helicopter";
 import { player, toast } from "../ctx";
 import { showNote } from "../history";
 import { choose } from "../choice";
@@ -250,93 +251,19 @@ class Medevac extends Tale {
     const dark = std(0x26282a, { roughness: 0.5, metalness: 0.4 });
     const glassM = new THREE.MeshStandardMaterial({ color: 0x3a4a52, roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.55 });
     const h = this.heli;
-    // it lies on its side in the grass, nose a little down: a yaw on the ground, then a roll about its length
+    // it lies on its right side in the grass, nose a little down: a yaw on the
+    // ground, then a roll about its length
     const yaw = new THREE.Group();
-    yaw.position.set(0, this.G(0, 0) + 0.78, 0);
+    yaw.position.set(0, this.G(0, 0) + 0.8, 0);
     yaw.rotation.y = 0.4;
     yaw.add(h);
-    h.rotation.set(Math.PI / 2 - 0.12, 0, -0.05);
+    h.rotation.set(Math.PI / 2 - 0.1, 0, -0.04);
     this.root.add(yaw);
-    // cabin pod: a lathed body, 5 m nose to the boom root, 1.5 m wide
-    const pts = [[0, 0], [0.45, 0.05], [0.75, 0.4], [0.82, 1.2], [0.8, 2.6], [0.74, 3.6], [0.55, 4.4], [0.32, 4.9], [0.0, 5.0]].map(([r, y]) => new THREE.Vector2(r, y));
-    const pod = new THREE.Mesh(new THREE.LatheGeometry(pts, 18), white);
-    pod.rotation.z = Math.PI / 2;
-    pod.scale.set(1, 1, 0.92);
-    pod.position.set(2.4, 0, 0);
-    pod.castShadow = pod.receiveShadow = true;
-    h.add(pod);
-    // windscreen and the red cheatline
-    const ws = new THREE.Mesh(new THREE.SphereGeometry(0.78, 16, 10, 0, Math.PI, 0, Math.PI / 2), glassM);
-    ws.rotation.z = -Math.PI / 2;
-    ws.position.set(1.9, 0.12, 0);
-    h.add(ws);
-    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.835, 0.835, 3.2, 18, 1, true), red);
-    stripe.rotation.z = Math.PI / 2;
-    stripe.scale.set(1, 1, 0.93);
-    stripe.position.set(0.1, 0, 0);
-    h.add(stripe);
-    // the boom and the fin with its shrouded rotor
-    const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.38, 5.6, 12), white);
-    boom.rotation.z = Math.PI / 2;
-    boom.position.set(-4.9, 0.4, 0);
-    boom.castShadow = true;
-    h.add(boom);
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.6, 0.14), red);
-    fin.position.set(-7.6, 0.95, 0);
-    fin.rotation.z = 0.25;
-    fin.castShadow = true;
-    h.add(fin);
-    const shroud = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.1, 8, 20), red);
-    shroud.position.set(-7.5, 0.75, 0);
-    h.add(shroud);
-    const stab = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.06, 2.0), white);
-    stab.position.set(-6.4, 0.45, 0);
-    h.add(stab);
-    // skids on their cross tubes (one bent under)
-    for (const s of [-1, 1]) {
-      const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.4, 8), dark);
-      skid.rotation.z = Math.PI / 2;
-      skid.position.set(1.2, -1.15, s * 1.05);
-      h.add(skid);
-      for (const x of [0.4, 2.2]) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.0, 8), dark);
-        leg.position.set(x, -0.75, s * 0.9);
-        leg.rotation.x = s * 0.35;
-        h.add(leg);
-      }
-    }
-    // the rotor mast and the four blades, snapped: the mast lies across the cabin door
-    this.mast = new THREE.Group();
-    this.mast.position.set(0.8, 1.05, 0);
-    h.add(this.mast);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 0.5, 12), dark);
-    this.mast.add(hub);
-    for (let i = 0; i < 4; i++) {
-      const len = i === 0 ? 5.1 : i === 1 ? 2.2 : i === 2 ? 4.4 : 1.4;
-      const bl = new THREE.Mesh(new THREE.BoxGeometry(len, 0.04, 0.3), std(0x3a3c3e, { roughness: 0.5 }));
-      const a = (i / 4) * Math.PI * 2;
-      bl.position.set(Math.cos(a) * (len / 2 + 0.3), 0.2, Math.sin(a) * (len / 2 + 0.3));
-      bl.rotation.y = -a;
-      bl.rotation.z = (i % 2 ? -1 : 1) * 0.12;
-      this.mast.add(bl);
-    }
-    // the tail number
-    const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 64;
-    const g = c.getContext("2d")!;
-    g.fillStyle = "#eceae4";
-    g.fillRect(0, 0, 256, 64);
-    g.fillStyle = "#1a1a1a";
-    g.font = "bold 44px Arial, sans-serif";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText("L - 4", 128, 34);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const num = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.25), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }));
-    num.position.set(-4.6, 0.45, 0.33);
-    h.add(num);
+    // Lifeline Four: an H135-class medevac (see helicopter.ts for the references)
+    const heli = buildH135({ title: "LIFELINE", reg: "L-4", wrecked: true });
+    wreckH135(heli);
+    h.add(heli.group);
+    this.mast = heli.mast;
     // the wreck is something you walk round, not through
     this.block(9, 2.2, 3.2, -1.6, this.G(0, 0), 0, 0.4);
     // the debris: a door, a stretcher, the orange recorder box, a scorched patch

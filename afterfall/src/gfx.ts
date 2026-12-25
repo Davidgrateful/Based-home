@@ -359,6 +359,36 @@ function glows(o: THREE.Object3D, m: THREE.Material) {
   }
   return false;
 }
+const PBR_L = new THREE.Color();
+/** Physically based conformance, once per material. Metalness is a switch in
+ *  the real world: bare metal (1) or not (0); the in-between values here were
+ *  from before there was an environment to reflect (a pure metal with nothing
+ *  to reflect renders black). Bright "metal" becomes metal; dark half-metal is
+ *  paint, oxide or dirt over it, which is a dielectric. And no dielectric is
+ *  darker than charcoal (~0.04 linear) or lighter than fresh snow or white
+ *  paint (~0.85): base colours are kept in that range (measured albedo tables;
+ *  colours that tint a texture map are left alone). */
+function conformPBR(m: THREE.Material) {
+  const st = m as THREE.MeshStandardMaterial;
+  if (!st.isMeshStandardMaterial || st.userData.pbr) return;
+  st.userData.pbr = 1;
+  if (st.userData.pbrKeep || st.metalnessMap) return;
+  PBR_L.copy(st.color);
+  const lum = 0.2126 * PBR_L.r + 0.7152 * PBR_L.g + 0.0722 * PBR_L.b;
+  // glass and screens were often faked as dark smooth "metal": they're dielectric
+  const glassy = st.transparent || (lum < 0.05 && st.roughness <= 0.15);
+  if (!glassy && (st.metalness >= 0.7 || (st.metalness >= 0.5 && lum >= 0.2))) {
+    st.metalness = 1;
+    // even dirty iron reflects ~20% or more: lift a too-dark metal
+    if (!st.map && lum < 0.18) st.color.multiplyScalar(0.18 / Math.max(lum, 0.01));
+  } else if (st.metalness > 0) st.metalness = 0;
+  if (st.metalness === 0 && !st.map) {
+    const mx = Math.max(st.color.r, st.color.g, st.color.b);
+    if (mx > 0.85) st.color.multiplyScalar(0.85 / mx);
+    else if (lum < 0.02) st.color.lerp(PBR_L.setRGB(0.02, 0.02, 0.02), 1 - lum / 0.02);
+  }
+}
+
 /** Walks the scene a slice at a time: new lights get their glow, things
  *  that give off light join the bloom layer. */
 function scan(scene: THREE.Scene, dt: number) {
@@ -381,6 +411,7 @@ function scan(scene: THREE.Scene, dt: number) {
     const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
     if (!mat) continue;
     const list = Array.isArray(mat) ? mat : [mat];
+    for (const m of list) conformPBR(m);
     for (const m of list) if (glows(o, m)) { o.layers.enable(BLOOM_LAYER); break; }
   }
 }

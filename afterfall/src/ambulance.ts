@@ -22,6 +22,7 @@ import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { grime } from "./grime";
 import { moonSky } from "./aircraft";
+import { Q_HIGH } from "./quality";
 
 const W = 2.7;
 const H = 2.6;
@@ -492,12 +493,15 @@ export interface AmbulanceParts {
 export function buildAmbulance(glowTexture: () => THREE.Texture): AmbulanceParts {
   const g = new THREE.Group();
   const env = moonSky();
-  const paint = grime(std(0xe4e6e2, { roughness: 0.42, metalness: 0.08, envMap: env, envMapIntensity: 0.55 }));
+  // vehicle paint: pigment under a clear lacquer (desktop draws the clear coat)
+  const paintP: THREE.MeshStandardMaterialParameters = { color: 0xe4e6e2, roughness: 0.42, metalness: 0, envMap: env };
+  const paint = grime(Q_HIGH ? new THREE.MeshPhysicalMaterial({ ...paintP, clearcoat: 0.8, clearcoatRoughness: 0.18 }) : std(0xe4e6e2, paintP));
   const chrome = std(0xc9ced4, { roughness: 0.2, metalness: 0.9, envMap: env });
   const black = std(0x1a1b1c, { roughness: 0.75 });
   const plastic = grime(std(0x202122, { roughness: 0.6 }), { k: 0.7 });
   const rubber = std(0x101112, { roughness: 0.92 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x141c24, roughness: 0.05, metalness: 0.75, envMap: env, envMapIntensity: 1.3 });
+  // glass is a dielectric: ~4% reflection head-on, nearly a mirror at a glancing angle
+  const glass = new THREE.MeshStandardMaterial({ color: 0x141c24, roughness: 0.04, metalness: 0, envMap: env });
   const hole = std(0x070809, { roughness: 1 });
   /** everything that never moves goes here and is merged at the end */
   const statics: THREE.Object3D[] = [];

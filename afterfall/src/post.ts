@@ -269,7 +269,9 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
     };
   }
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType });
+  // 4x MSAA: the renderer's own antialias only covers the screen, and this frame is
+  // drawn off-screen first, so without samples here every edge stair-stepped
+  const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
   rt.depthTexture = new THREE.DepthTexture(size.x, size.y);
   rt.depthTexture.type = THREE.UnsignedIntType;
   const composer = new EffectComposer(renderer, rt);

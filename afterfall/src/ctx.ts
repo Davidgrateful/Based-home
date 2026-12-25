@@ -9,6 +9,7 @@ import { Farlands } from "./farlands";
 import { EnemyManager } from "./enemies";
 import { FX } from "./fx";
 import { Input, Player } from "./player";
+import { initMoodEnv } from "./ibl";
 import { makePost } from "./post";
 import { persist, save } from "./save";
 export { persist };
@@ -33,30 +34,56 @@ export const LOW = Q_LOW;
 export const HIGH = Q_HIGH;
 
 export const canvas = $<HTMLCanvasElement>("game");
-export const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, powerPreference: "high-performance" });
-const MAX_PR = TOUCH ? Math.min(devicePixelRatio, 1.25) : LOW ? Math.min(devicePixelRatio, 1) * 0.75 : Math.min(devicePixelRatio, HIGH ? 2 : 1.75);
+// MSAA on everything: on phones' tile-based GPUs it costs little, and without it
+// every edge crawls (which reads as "blurry" once the frame is upscaled too)
+export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+const DPR = devicePixelRatio || 1;
+/**
+ * Render resolution, as a multiple of CSS pixels. Phone screens are 2-3x, so the old
+ * cap of 1.25 stretched every frame about 2x and softened it; phones now start at up
+ * to 2x and only step down if the frame rate needs it. A desktop on LOW renders at
+ * full size (it used to render at 75% and upscale).
+ */
+const MAX_PR = TOUCH ? Math.min(DPR, 2) : LOW ? Math.min(DPR, 1.25) : Math.min(DPR, HIGH ? 2 : 1.75);
+const MIN_PR = Math.min(MAX_PR, TOUCH ? 1 : 0.85);
 renderer.setPixelRatio(MAX_PR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = !LOW;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+// `?tm=agx|neutral|aces` picks the tone mapper (for comparing them)
+const TM = new URLSearchParams(location.search).get("tm");
+// Khronos PBR Neutral by default: compared side by side on the night campfire,
+// ACES skewed the flames to a white blob and AgX flattened the night; Neutral
+// kept both the dark and the fire's colour, and it keeps PBR base colours true
+renderer.toneMapping = TM === "agx" ? THREE.AgXToneMapping : TM === "aces" ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.25;
 
 export const scene = new THREE.Scene();
+// image-based light painted from the mood (see ibl.ts)
+scene.environment = initMoodEnv(renderer);
 export const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.05, 1400);
 export const post = makePost(renderer, scene, camera, LOW);
 /**
- * Dynamic resolution (desktop): if the average frame stays slow, step the pixel ratio down;
- * when there's headroom again, step back up. Phones keep their fixed low setting.
+ * Dynamic resolution, phones and computers: on a smoothed frame time, step the pixel
+ * ratio down when frames run slow for a couple of seconds and back up when there's
+ * headroom. "Headroom" is under 1/52 s, so a 60 Hz screen (16.7 ms a frame, vsync)
+ * can climb back; the old test was 1/70 s, which a 60 Hz screen never reaches, so
+ * one slow moment left the game blurry for good. A step that has to be undone soon
+ * after going up sets a ceiling, so it doesn't see-saw.
  */
-let prNow = MAX_PR, slow = 0, fast = 0;
+let prNow = MAX_PR, ceil = MAX_PR, ema = 1 / 60, slow = 0, fast = 0, sinceUp = 99;
 export function adaptResolution(dt: number) {
-  if (LOW || dt > 0.25) return;
-  if (dt > 1 / 40) { slow += dt; fast = 0; } else if (dt < 1 / 70) { fast += dt; slow = 0; } else { slow = fast = 0; }
+  if (dt <= 0 || dt > 0.25) return; // a hitch or a background tab, not a trend
+  ema += (dt - ema) * 0.08;
+  sinceUp += dt;
+  if (ema > 1 / 38) { slow += dt; fast = 0; } else if (ema < 1 / 52) { fast += dt; slow = 0; } else { slow = fast = 0; }
   let want = prNow;
-  if (slow > 2.5) want = Math.max(0.75, prNow - 0.25);
-  else if (fast > 6) want = Math.min(MAX_PR, prNow + 0.25);
+  if (slow > 2) {
+    want = Math.max(MIN_PR, prNow - 0.25);
+    if (sinceUp < 10) ceil = Math.max(MIN_PR, prNow - 0.25); // that step up was too far
+  } else if (fast > 4) want = Math.min(ceil, prNow + 0.25);
   if (want !== prNow) {
+    if (want > prNow) sinceUp = 0;
     prNow = want;
     slow = fast = 0;
     renderer.setPixelRatio(prNow);

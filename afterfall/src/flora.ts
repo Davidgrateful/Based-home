@@ -12,6 +12,8 @@
 import * as THREE from "three";
 import { WIND_DECL, windGLSL, windUniforms } from "./wind";
 import { Tree } from "ez-tree";
+import { Q_HIGH } from "./quality";
+import "./fractal"; // real branching rules for the generator (see fractal.ts)
 
 export interface TreeSpot {
   x: number;
@@ -157,8 +159,18 @@ function nearFade<M extends THREE.Material>(m: M, r0: number, r1: number): M {
   return m;
 }
 
+/** ez-tree's Phong bark, as a physically based material (rough, no sheen). */
+function standardBark(p: THREE.Material) {
+  const ph = p as THREE.MeshPhongMaterial;
+  return new THREE.MeshStandardMaterial({ map: ph.map, normalMap: ph.normalMap, normalScale: ph.normalScale?.clone(), color: ph.color.clone(), roughness: 0.92, metalness: 0, side: ph.side });
+}
+
 function leafMaterial(map: THREE.Texture | null, alphaTest: number) {
-  const m = new THREE.MeshLambertMaterial({ map, alphaTest, side: THREE.DoubleSide });
+  // desktop: physically based leaves (a waxy cuticle, ~0.6 rough), lit by the
+  // environment like everything else; phones keep the cheaper Lambert
+  const m = Q_HIGH
+    ? new THREE.MeshStandardMaterial({ map, alphaTest, side: THREE.DoubleSide, roughness: 0.62, metalness: 0 })
+    : new THREE.MeshLambertMaterial({ map, alphaTest, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     windUniforms(s);
     // leaves move less than grass, more the further out on the crown they are
@@ -210,7 +222,7 @@ export class Forest {
         } else {
           const full = grow(preset, s, false);
           const low = grow(preset, s, true);
-          const barkMat = nearFade(full.bark.clone(), 0.4, 1.3);
+          const barkMat = nearFade(Q_HIGH ? standardBark(full.bark) : full.bark.clone(), 0.4, 1.3);
           (barkMat as THREE.MeshPhongMaterial).aoMap = null; // instancing has no uv2 needs; keeps it simple
           fullV = { branch: full.branch, leaves: full.leaves, barkMat, leafMat: leafMaterial(full.leafMap, full.alphaTest) };
           lowV = { branch: low.branch, leaves: low.leaves, barkMat, leafMat: leafMaterial(low.leafMap, low.alphaTest) };

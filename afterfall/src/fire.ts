@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import barkUrl from "ez-tree-assets/bark/oak_color_1k.jpg";
 import { stoneRing } from "./props";
+import { Q_LOW } from "./quality";
 
 const NOISE = /* glsl */ `
   float h21(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
@@ -42,10 +43,37 @@ const FLAME_FRAG = /* glsl */ `
     c = mix(c, vec3(1.0, 0.92, 0.7), smoothstep(0.85, 1.0, k));
     // the Choir's fire burns pale
     c = mix(c, vec3(0.75, 0.92, 1.0) * (0.6 + k * 0.6), uGhost);
-    gl_FragColor = vec4(c * (0.46 + 0.42 * k), a);
+    // radiance, not paint: a flame is hundreds of times brighter than the
+    // moonlit ground around it, so its core runs well past 1.0 and the tone
+    // mapper rolls it off to a white-yellow heart while the tips stay orange.
+    // That headroom is also what the bloom feeds on.
+    // (four tongues overlap and add, so each stays modest: the sum is the heat)
+    float hdr = mix(0.5, 1.9, k * k) * (1.0 - uGhost * 0.45);
+    gl_FragColor = vec4(c * hdr, a);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
+
+let glowTex: THREE.Texture | null = null;
+/** A soft round glow, bright in the middle and falling off like light does. */
+function glowTexture() {
+  if (glowTex) return glowTex;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (let i = 0; i <= 8; i++) {
+    const d = i / 8;
+    const v = Math.pow(1 - d, 2.4);
+    r.addColorStop(d, `rgba(255,255,255,${v.toFixed(3)})`);
+  }
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  glowTex = new THREE.CanvasTexture(c);
+  glowTex.colorSpace = THREE.SRGBColorSpace;
+  return glowTex;
+}
 
 let barkTex: THREE.Texture | null = null;
 let bedTex: THREE.Texture | null = null;
@@ -181,6 +209,8 @@ export class Fire {
   private puffT = 0;
   private baseLight: number;
   private logGlow = { value: 1 };
+  private glow: THREE.Sprite | null = null;
+  private glowMat: THREE.SpriteMaterial | null = null;
 
   constructor(o: FireOptions) {
     this.o = o;
@@ -237,8 +267,17 @@ export class Fire {
     sg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     this.sparks = new THREE.Points(
       sg,
-      new THREE.PointsMaterial({ map: sparkTexture(), size: 0.04 * Math.max(1, S * 0.6), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: o.ghost ? 0xcfefff : 0xffffff }),
+      new THREE.PointsMaterial({ map: sparkTexture(), size: 0.04 * Math.max(1, S * 0.6), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(o.ghost ? 0xcfefff : 0xffd2a0).multiplyScalar(2) }),
     );
+    // phones draw no bloom: one soft additive glow round the flames stands in
+    // for it (the halo a camera lens and the eye both see round a fire at night)
+    if (Q_LOW && !o.onWhite) {
+      this.glowMat = new THREE.SpriteMaterial({ map: glowTexture(), color: o.ghost ? 0x9fc8ff : 0xff7a2a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+      this.glow = new THREE.Sprite(this.glowMat);
+      this.glow.position.y = 0.45 * S;
+      this.glow.renderOrder = 3;
+      this.group.add(this.glow);
+    }
     this.sparks.frustumCulled = false;
     this.group.add(this.sparks);
 
@@ -327,7 +366,13 @@ export class Fire {
       const f = this.flames[i];
       f.scale.set(0.6 + pw * 0.4, (0.45 + pw * 0.55) * (0.94 + Math.sin(t * (5 + i) + i) * 0.06), 1);
     }
-    this.bedMat.emissiveIntensity = on ? (0.35 + pw * 0.35) * flick : 0.0; // a cold pit is just ash
+    this.bedMat.emissiveIntensity = on ? (0.5 + pw * 0.7) * flick : 0.0; // a cold pit is just ash
+    if (this.glow) {
+      this.glow.visible = on && pw > 0.02;
+      const g = (0.75 + pw * 0.55) * S;
+      this.glow.scale.set(g * 3.4, g * 3.0, 1);
+      this.glowMat!.opacity = 0.42 * pw * (flick * 1.15 - 0.15);
+    }
     this.logGlow.value = on ? Math.min(1, pw * 1.5) : 0;
     if (this.light) {
       this.light.intensity = on ? this.baseLight * (0.3 + 0.7 * pw) * flick : 0;
