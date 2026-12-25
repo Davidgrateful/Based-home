@@ -134,14 +134,14 @@ class Railyard extends Tale {
         run: () => void this.stove(),
       },
       {
-        at: () => this.speederPos().sub(this.C).add(new THREE.Vector3(0, 1, 0)),
+        at: () => this.speederPos().add(new THREE.Vector3(0, 1, 0)),
         r: 2.6,
         label: "Ride the speeder out",
         when: () => this.step === "ride" && this.run.state === "idle",
         run: () => void this.rideOut(),
       },
       {
-        at: () => this.speederPos().sub(this.C).add(new THREE.Vector3(1.5, 1, 0)),
+        at: () => this.speederPos().add(new THREE.Vector3(1.5, 1, 0)),
         r: 2.6,
         label: "Talk to Pia about the food",
         when: () => this.step === "choose",
@@ -181,6 +181,7 @@ class Railyard extends Tale {
   private async rideOut() {
     if (this.run.state === "on") return;
     this.ride = 0.0001;
+    toast("Stand on the speeder to ride. Step off to fight; don't fall behind.", 3600);
     const won = await this.run.run();
     if (!won) {
       this.ride = 0;
@@ -232,7 +233,11 @@ class Railyard extends Tale {
       this.ride = Math.min(0.999, this.ride + dt / 70);
       const z = THREE.MathUtils.lerp(0, LINE_END, this.ride);
       const x = this.ride < 0.12 ? THREE.MathUtils.lerp(SIDING, TRACKS[2], this.ride / 0.12) : TRACKS[2];
+      const was = this.speeder.position.clone();
       this.speeder.position.set(x, this.G(x, z) + 0.3, z);
+      // riding the speeder, it carries you; step off to fight, jump back on
+      const sp = this.speederPos();
+      if (Math.hypot(player.pos.x - sp.x, player.pos.z - sp.z) < 2.4) player.pos.add(this.speeder.position.clone().sub(was).setY(0));
       this.flat.position.set(x, this.G(x, z - 6) + 0.3, z - 6);
       this.pia.root.position.copy(this.speeder.position).add(new THREE.Vector3(0.3, 0.5, 0.4));
       // Pia's revolver, over her shoulder at whatever's closest
@@ -306,20 +311,48 @@ class Railyard extends Tale {
     back.rotation.y = Math.PI / 2;
     this.target.add(disc, back);
     this.root.add(this.target);
-    // the speeder: a small motor car, yellow, bench seat and a roof; and the flatcar of crates
-    const yellow = std(0xd8a020, { metalness: 0.3, roughness: 0.5 });
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 2.6), yellow);
-    chassis.position.y = 0.4;
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.3, 1.4), yellow);
-    cab.position.set(0, 1.3, 0.3);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.6, 0.05), new THREE.MeshStandardMaterial({ color: 0x3a4a50, roughness: 0.05, metalness: 0.4 }));
-    glass.position.set(0, 1.5, -0.42);
-    this.speeder.add(chassis, cab, glass);
-    for (const z of [-0.9, 0.9]) for (const s of [-1, 1]) {
-      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.12, 14), steel);
+    // the speeder: a section motor car with an enclosed cab, after the Fairmont A4-D / MT14-M
+    // (about 2.8 m long, 1.63 m wide, 1.5 m to the top of the body; 16-inch flanged wheels).
+    // Front is -z, the way it runs. Group origin sits 0.3 m above the ballast.
+    const yellow = std(0xd29a1e, { metalness: 0.25, roughness: 0.55 });
+    const black = std(0x1c1c1c, { metalness: 0.4, roughness: 0.6 });
+    const glassM = new THREE.MeshStandardMaterial({ color: 0x2e3c42, roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.45 });
+    const L = 2.8, W = 1.63, deckY = 0.24, sill = 0.92, eave = 1.66;
+    const put = (m: THREE.Mesh, x: number, y: number, z: number) => { m.position.set(x, y, z); m.castShadow = true; this.speeder.add(m); return m; };
+    const bx = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) => put(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat), x, y, z);
+    // frame rails and the deck plate
+    for (const sx of [-1, 1]) bx(0.08, 0.14, L, black, sx * (W / 2 - 0.12), deckY - 0.1, 0);
+    bx(W, 0.05, L, yellow, 0, deckY, 0);
+    // lower body: panels up to the window sill on all four sides
+    for (const sx of [-1, 1]) bx(0.04, sill - deckY, L - 0.6, yellow, sx * (W / 2 - 0.02), (sill + deckY) / 2, 0.15);
+    for (const sz of [-1, 1]) bx(W, sill - deckY, 0.04, yellow, 0, (sill + deckY) / 2, sz * (L / 2 - 0.3) + 0.15);
+    // the cab: corner and door pillars, glass between them, a roof that overhangs
+    const zf = -(L / 2 - 0.3) + 0.15, zr = L / 2 - 0.3 + 0.15;
+    for (const sx of [-1, 1]) for (const z of [zf, (zf + zr) / 2, zr]) bx(0.06, eave - sill, 0.06, yellow, sx * (W / 2 - 0.03), (eave + sill) / 2, z);
+    for (const sx of [-1, 1]) bx(0.02, eave - sill - 0.08, zr - zf - 0.1, glassM, sx * (W / 2 - 0.03), (eave + sill) / 2, (zf + zr) / 2);
+    for (const z of [zf, zr]) bx(W - 0.1, eave - sill - 0.08, 0.02, glassM, 0, (eave + sill) / 2, z);
+    bx(W + 0.12, 0.06, zr - zf + 0.24, yellow, 0, eave + 0.03, (zf + zr) / 2);
+    // inside: the bench seat across the car, and the engine box under the rear of it
+    bx(W - 0.2, 0.1, 0.45, std(0x3a2e26, { roughness: 0.9 }), 0, 0.5, 0.35);
+    bx(W - 0.2, 0.45, 0.08, std(0x3a2e26, { roughness: 0.9 }), 0, 0.75, 0.6);
+    bx(W - 0.3, 0.22, 0.5, black, 0, deckY + 0.13, 0.95);
+    // open ends: bumper beams, the lift handles the crew used to set it off the rails, a step
+    for (const sz of [-1, 1]) {
+      bx(W + 0.06, 0.12, 0.1, black, 0, deckY - 0.06, sz * (L / 2));
+      for (const sx of [-1, 1]) bx(0.04, 0.04, 0.32, black, sx * 0.55, deckY + 0.06, sz * (L / 2 + 0.14));
+      // headlamps: a small sealed beam each end, lit
+      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 12), new THREE.MeshStandardMaterial({ color: 0xfff1c8, emissive: 0xffdf9a, emissiveIntensity: 2.2 }));
+      lamp.rotation.x = Math.PI / 2;
+      put(lamp, 0, eave - 0.12, sz * (L / 2 - 0.3) + 0.15 + sz * 0.05);
+    }
+    // wheels: 16 in (0.41 m) treads with a wider flange on the inside, on standard gauge
+    for (const z of [-0.85, 0.85]) for (const sx of [-1, 1]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.1, 16), steel);
       w.rotation.z = Math.PI / 2;
-      w.position.set((s * GAUGE) / 2, 0.15, z);
-      this.speeder.add(w);
+      put(w, (sx * GAUGE) / 2, 0.055, z);
+      const fl = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.025, 16), steel);
+      fl.rotation.z = Math.PI / 2;
+      put(fl, (sx * GAUGE) / 2 - sx * 0.06, 0.055, z);
     }
     this.speeder.position.set(SIDING, this.G(SIDING, 0) + 0.3, 0);
     this.root.add(this.speeder);
