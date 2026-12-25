@@ -1,0 +1,2 @@
+Game-development skills from https://github.com/gamedev-skills/awesome-gamedev-agent-skills (Apache-2.0, see LICENSE and NOTICE).
+Only the ones that fit AFTERFALL (three.js, browser) are kept here.
