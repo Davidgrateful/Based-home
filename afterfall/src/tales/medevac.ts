@@ -250,10 +250,13 @@ class Medevac extends Tale {
     const dark = std(0x26282a, { roughness: 0.5, metalness: 0.4 });
     const glassM = new THREE.MeshStandardMaterial({ color: 0x3a4a52, roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.55 });
     const h = this.heli;
-    // it lies on its left side, nose a little down, in the grass
-    h.position.set(0, this.G(0, 0) + 0.8, 0);
-    h.rotation.set(0.06, 0.4, Math.PI / 2 - 0.12);
-    this.root.add(h);
+    // it lies on its side in the grass, nose a little down: a yaw on the ground, then a roll about its length
+    const yaw = new THREE.Group();
+    yaw.position.set(0, this.G(0, 0) + 0.78, 0);
+    yaw.rotation.y = 0.4;
+    yaw.add(h);
+    h.rotation.set(Math.PI / 2 - 0.12, 0, -0.05);
+    this.root.add(yaw);
     // cabin pod: a lathed body, 5 m nose to the boom root, 1.5 m wide
     const pts = [[0, 0], [0.45, 0.05], [0.75, 0.4], [0.82, 1.2], [0.8, 2.6], [0.74, 3.6], [0.55, 4.4], [0.32, 4.9], [0.0, 5.0]].map(([r, y]) => new THREE.Vector2(r, y));
     const pod = new THREE.Mesh(new THREE.LatheGeometry(pts, 18), white);
@@ -341,7 +344,7 @@ class Medevac extends Tale {
     this.box(2.0, 0.25, 0.6, std(0x9aa0a4, { metalness: 0.6 }), 3.4, this.G(3.4, -2), -2.0, -0.3, false);
     this.box(0.35, 0.25, 0.45, std(0xff7a1a, { roughness: 0.5 }), 3.0, this.G(3, -1.2), -1.2, 0.4, false);
     this.box(0.5, 0.3, 0.35, std(0xe86a1a), 3.8, this.G(3.8, 0.4), 0.4, 0.2, false);
-    const scorch = new THREE.Mesh(new THREE.CircleGeometry(4, 20), std(0x1a1614, { roughness: 1 }));
+    const scorch = new THREE.Mesh(new THREE.CircleGeometry(4, 20), std(0x2a2420, { roughness: 1, transparent: true, opacity: 0.55, depthWrite: false }));
     scorch.rotation.x = -Math.PI / 2;
     scorch.position.set(-1, this.G(-1, 0) + 0.03, 0);
     this.root.add(scorch);

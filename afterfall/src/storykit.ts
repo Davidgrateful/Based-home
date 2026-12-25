@@ -141,8 +141,14 @@ export class Fight {
       setBar(parts.join("  ·  "));
     };
     sfx.ghost?.();
+    let prev = performance.now();
     while (!this.stop) {
       await sleep(100);
+      // real elapsed time, so a slow frame rate doesn't stretch a 70 s hold;
+      // capped, so a pause or a backgrounded tab doesn't skip ahead
+      const now = performance.now();
+      const dt = Math.min(0.5, (now - prev) / 1000);
+      prev = now;
       if (state.paused || state.dead) {
         if (state.dead) {
           fellIn = this;
@@ -151,7 +157,7 @@ export class Fight {
         }
         continue;
       }
-      t += 0.1;
+      t += dt;
       // the next wave: on its delay in a hold-out; once the last is down otherwise
       const w = o.waves[wi];
       if (w) {
@@ -173,8 +179,8 @@ export class Fight {
         const p = o.protect.pos();
         let near = 0;
         for (const e of this.alive) if (Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 1.9) near++;
-        this.hpLeft -= near * 0.6;
-        if (near && Math.random() < 0.08) sfx.hit?.(false);
+        this.hpLeft -= near * 6 * dt; // 0.6 a tenth of a second per attacker
+        if (near && Math.random() < 0.8 * dt) sfx.hit?.(false);
         enemies.lure = { pos: p.clone(), t: 0.4 };
         if (this.hpLeft <= 0) {
           lost = true;

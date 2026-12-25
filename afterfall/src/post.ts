@@ -285,6 +285,10 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
   ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.6, thickness: 1.2, distanceFallOff: 1, scale: 1.1, samples: 10, screenSpaceRadius: false });
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 10 });
   ao.blendIntensity = 0.85;
+  // ambient occlusion shades the light a surface gets, not the fog between it
+  // and you: fade it out with distance so far trees don't go blotchy in haze
+  ao.gtaoMaterial.fragmentShader = ao.gtaoMaterial.fragmentShader.replace("ao = pow(ao, scale);", "ao = pow(ao, scale);\n\t\t\tao = mix(ao, 1., smoothstep(14., 42., -viewPos.z));");
+  ao.gtaoMaterial.needsUpdate = true;
   const aoSize = ao.setSize.bind(ao);
   ao.setSize = (w: number, h: number) => aoSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
   const aoRender = ao.render.bind(ao);
