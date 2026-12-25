@@ -440,11 +440,15 @@ function updateHalos(scene: THREE.Scene, cam: THREE.Camera) {
     if (!vis) continue;
     l.getWorldPosition(tmpV);
     const d = tmpV.distanceTo(tmpC);
-    const pull = Math.min(h.size * 0.45, d * 0.5);
+    // a halo in mist has an angular size, not a size in metres: walking up to
+    // a fire, it must not swell past the view and wash the frame in its colour
+    const size = Math.min(h.size, 0.5 * d);
+    h.sprite.scale.setScalar(size);
+    const pull = Math.min(size * 0.45, d * 0.5);
     h.sprite.position.copy(tmpV).addScaledVector(tmpC.clone().sub(tmpV).normalize(), pull);
     const k = THREE.MathUtils.clamp(l.intensity / h.base, 0, 1.6);
     const fogK = THREE.MathUtils.clamp(dens / 0.012, 0.35, 2.2);
-    const near = THREE.MathUtils.smoothstep(d, 1.2, 4);
+    const near = THREE.MathUtils.smoothstep(d, 2.5, 8); // up close the light itself is the glare
     const far = 1 - THREE.MathUtils.smoothstep(d, 60, 110);
     const mat = h.sprite.material as THREE.SpriteMaterial;
     mat.opacity = 0.36 * k * fogK * near * far;

@@ -12,6 +12,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { Pass, FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { BLOOM_LAYER, gfx, gfxFrame, installGfx } from "./gfx";
+import { fireGlare } from "./fire";
 
 /** A look per place: shadows tinted (lift), highlights tinted (gain), saturation, contrast, vignette. */
 interface Grade {
@@ -187,8 +188,10 @@ class EmissiveBloom extends Pass {
     renderer.setClearColor(cc, ca);
     // lights give off far more than the 0.82 a lit wall reaches: a lower
     // threshold, and a touch more strength, as nothing else competes now
+    // and less of it when a fire fills the view (else it floods the frame orange)
+    const near = Math.min(1, Math.max(0, (fireGlare.cover - 0.1) / 0.3));
     this.bloom.threshold = 0.18;
-    this.bloom.strength = 0.62;
+    this.bloom.strength = 0.62 * (1 - 0.6 * near * near * (3 - 2 * near));
     this.bloom.render(renderer, writeBuffer, rt, dt, mask);
     // the bloom of the lights, alone, laid over the frame
     this.add.material.uniforms.tDiffuse.value = this.bloom.renderTargetsHorizontal[0].texture;

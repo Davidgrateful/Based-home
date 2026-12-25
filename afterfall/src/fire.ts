@@ -20,7 +20,7 @@ const NOISE = /* glsl */ `
 `;
 
 const FLAME_FRAG = /* glsl */ `
-  uniform float uTime, uSeed, uPower, uGhost;
+  uniform float uTime, uSeed, uPower, uGhost, uClose;
   varying vec2 vUv;
   ${NOISE}
   void main() {
@@ -48,7 +48,8 @@ const FLAME_FRAG = /* glsl */ `
     // mapper rolls it off to a white-yellow heart while the tips stay orange.
     // That headroom is also what the bloom feeds on.
     // (four tongues overlap and add, so each stays modest: the sum is the heat)
-    float hdr = mix(0.5, 1.9, k * k) * (1.0 - uGhost * 0.45);
+    // up close the eye adapts: the core no longer burns out to white
+    float hdr = mix(0.5, 1.9, k * k) * (1.0 - uGhost * 0.45) * (1.0 - uClose * 0.45);
     gl_FragColor = vec4(c * hdr, a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -230,7 +231,7 @@ export class Fire {
       const geo = new THREE.PlaneGeometry(w * S, h * S * 1.2, 1, 1);
       geo.translate(0, (h * S * 1.2) / 2 - 0.04 * S, 0);
       const mat = new THREE.ShaderMaterial({
-        uniforms: { uTime: { value: 0 }, uSeed: { value: this.seed + i * 1.7 }, uPower: { value: 1 }, uGhost: { value: o.ghost ? 1 : 0 } },
+        uniforms: { uTime: { value: 0 }, uSeed: { value: this.seed + i * 1.7 }, uPower: { value: 1 }, uGhost: { value: o.ghost ? 1 : 0 }, uClose: { value: 0 } },
         vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
         fragmentShader: FLAME_FRAG,
         transparent: true,
@@ -359,10 +360,21 @@ export class Fire {
     // flames turn to face the camera (around the vertical only)
     const wp = this.group.getWorldPosition(new THREE.Vector3());
     this.pivot.rotation.y = Math.atan2(cam.position.x - wp.x, cam.position.z - wp.z) - this.group.rotation.y;
+    // how much of the screen's height the flame fills (for glare, below and post.ts)
+    let close = 0;
+    if (on && pw > 0.02) {
+      const d = Math.max(0.3, wp.distanceTo(cam.position));
+      const fov = (cam as THREE.PerspectiveCamera).fov ?? 60;
+      const cover = (1.4 * S * pw) / d / (2 * Math.tan((fov * Math.PI) / 360));
+      const ahead = new THREE.Vector3().subVectors(wp, cam.position).dot(cam.getWorldDirection(new THREE.Vector3())) > 0;
+      if (ahead) fireGlare.cover = Math.max(fireGlare.cover, cover);
+      close = Math.min(1, Math.max(0, (cover - 0.1) / 0.25));
+    }
     const flick = 0.85 + Math.sin(t * 7.3 + this.seed) * 0.07 + Math.sin(t * 13.7 + this.seed * 2) * 0.05 + Math.sin(t * 23.1) * 0.03;
     for (const [i, m] of this.mats.entries()) {
       m.uniforms.uTime.value = t;
       m.uniforms.uPower.value = pw;
+      m.uniforms.uClose.value = close;
       const f = this.flames[i];
       f.scale.set(0.6 + pw * 0.4, (0.45 + pw * 0.55) * (0.94 + Math.sin(t * (5 + i) + i) * 0.06), 1);
     }
@@ -450,6 +462,12 @@ export class Fire {
 }
 
 /** Run every fire (flames face the camera, smoke drifts, light flickers). */
+/** The biggest share of screen height any lit fire in front of the camera
+ *  fills this frame. Bloom eases off as a fire fills the view (post.ts), the
+ *  way the eye stops down beside a campfire instead of seeing it all as haze. */
+export const fireGlare = { cover: 0 };
+
 export function updateFires(dt: number, t: number, cam: THREE.Camera) {
+  fireGlare.cover = 0;
   for (const f of all) if (f.group.parent) f.update(dt, t, cam);
 }

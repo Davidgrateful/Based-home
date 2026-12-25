@@ -101,6 +101,11 @@ h2 { margin: 0; font: 600 clamp(34px, 4.4vw, 48px)/1 var(--display); letter-spac
 .cc-swatches { display: flex; gap: 5px; flex-wrap: wrap; }
 .cc-swatches button { width: 19px; height: 19px; border-radius: 50%; outline: 1px solid var(--line-2); outline-offset: 2px; }
 .cc-swatches button[aria-pressed="true"] { outline: 2px solid var(--ink); }
+/* the panel scrolls on short screens (laptops at 720, phones held sideways):
+   keep Confirm on screen instead of half under the bottom edge */
+#creator .col { padding-bottom: 0; }
+#creator .actions { position: sticky; bottom: 0; z-index: 1; margin-top: 4px; padding: 14px 0 calc(18px + env(safe-area-inset-bottom)); background: rgb(10, 11, 13); box-shadow: 0 -18px 18px -6px rgb(10, 11, 13); }
+#creator .back { margin-bottom: 24px; }
 .creator-hint { position: absolute; right: 28px; bottom: 22px; margin: 0; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); pointer-events: none; }
 
 /* shop rows */

@@ -156,7 +156,10 @@ $("cc-random").addEventListener("click", () => {
   render();
   sfx.coin();
 });
-input.addEventListener("keydown", (e) => e.stopPropagation()); // typing shouldn't move the character
+input.addEventListener("keydown", (e) => {
+  e.stopPropagation(); // typing shouldn't move the character
+  if (e.key === "Enter") close(true); // name typed: Enter plays
+});
 
 // drag anywhere outside the panel to turn the survivor
 let dragging = false;
