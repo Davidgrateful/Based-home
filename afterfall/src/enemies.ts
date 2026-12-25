@@ -293,6 +293,10 @@ export class EnemyManager {
   private bolts: Bolt[] = [];
   private scene: THREE.Scene;
   private colliders: Circle[];
+  /** the open world's nearby trees (rebuilt around the player) */
+  extraColliders: Circle[] = [];
+  /** where those were gathered */
+  extraAt = { x: 0, z: 0 };
   private boltMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0x6fe6ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 
   /** The New Game+ cycle in play (0 outside one); set by main. */
@@ -909,7 +913,7 @@ export class EnemyManager {
           e.pos.z += (vz * dt) / ns;
           pushOut(e.pos, 0.32 * e.scale, e.pos.y - e.lift);
         }
-        for (const c of this.colliders) {
+        for (const c of this.extraColliders.length && Math.hypot(e.pos.x - this.extraAt.x, e.pos.z - this.extraAt.z) < 70 ? this.colliders.concat(this.extraColliders) : this.colliders) {
           const cx = e.pos.x - c.x;
           const cz = e.pos.z - c.z;
           const d = Math.hypot(cx, cz);

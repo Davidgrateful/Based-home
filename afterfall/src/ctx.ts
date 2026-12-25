@@ -18,6 +18,8 @@ import { TokenLink } from "./token";
 import { Voice } from "./voice";
 import { AMBULANCE, BASIN_C, BASIN_R, heightAt, World, WORLD_RADIUS } from "./world";
 import { pushOut, solidTop } from "./solids";
+import { OuterWorld } from "./tiles";
+import { BASIN_GATE, HALF, Z0 } from "./open";
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -77,6 +79,9 @@ player.touchCam = TOUCH;
 player.cameraBlockers = world.cameraBlockers;
 player.camAvoid = (p) => p.x > AMBULANCE.minX - 0.2 && p.x < AMBULANCE.maxX + 0.2 && p.z > AMBULANCE.minZ - 0.2 && p.z < AMBULANCE.maxZ + 0.35 && p.y < 3.1;
 export const enemies = new EnemyManager(scene, world.colliders);
+/** the open world around the valley: streamed ground and woods */
+export const outer = new OuterWorld(scene, world.groundMat, world.forest);
+enemies.extraColliders = outer.near;
 export const voice = new Voice();
 export const sfx = new Sfx();
 voice.audioCtx = () => sfx.ctx; // recorded lines play through the game's audio
@@ -156,21 +161,40 @@ export const bounds = {
       else if (i === 2) p.z = b.minZ;
       else p.z = b.maxZ;
     }
-    const cx = p.x;
-    const cz = p.z - 20;
-    const d = Math.hypot(cx, cz);
-    // the Basin joins the world north of the Warden's circle once it's open
-    const bx = p.x - BASIN_C.x;
-    const bz = p.z - BASIN_C.z;
-    const db = Math.hypot(bx, bz);
-    const inBasin = world.basinOpen && db < BASIN_R - 2;
-    if (d > WORLD_RADIUS - 5 && !inBasin) {
-      if (world.basinOpen && db - (BASIN_R - 2) < d - (WORLD_RADIUS - 5)) {
-        p.x = BASIN_C.x + (bx / db) * (BASIN_R - 2);
-        p.z = BASIN_C.z + (bz / db) * (BASIN_R - 2);
-      } else {
+    // the open world's trees
+    for (const c of outer.near) {
+      const dx = p.x - c.x;
+      const dz = p.z - c.z;
+      const d = Math.hypot(dx, dz);
+      const min = c.r + r;
+      if (d < min && d > 1e-4) {
+        p.x = c.x + (dx / d) * min;
+        p.z = c.z + (dz / d) * min;
+      }
+    }
+    // a survival night is fought in the valley: its old edge holds
+    if (state.mode === "night") {
+      const cx = p.x;
+      const cz = p.z - 20;
+      const d = Math.hypot(cx, cz);
+      if (d > WORLD_RADIUS - 5) {
         p.x = (cx / d) * (WORLD_RADIUS - 5);
         p.z = (cz / d) * (WORLD_RADIUS - 5) + 20;
+      }
+    }
+    // the world's edge: the hills climb into a wall before it
+    const lim = HALF - 40;
+    p.x = THREE.MathUtils.clamp(p.x, -lim, lim);
+    p.z = THREE.MathUtils.clamp(p.z, Z0 - lim, Z0 + lim);
+    // the Basin is closed off until the story opens it
+    if (!world.basinOpen) {
+      const bx = p.x - BASIN_C.x;
+      const bz = p.z - BASIN_C.z;
+      const db = Math.hypot(bx, bz);
+      const gate = BASIN_R + BASIN_GATE;
+      if (db < gate && db > 1e-4) {
+        p.x = BASIN_C.x + (bx / db) * gate;
+        p.z = BASIN_C.z + (bz / db) * gate;
       }
     }
   },

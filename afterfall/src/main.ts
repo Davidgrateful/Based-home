@@ -33,6 +33,7 @@ import {
   world,
   adaptResolution,
   renderer,
+  outer,
 } from "./ctx";
 import { echoProgress } from "./echo";
 import { codeOf, night, nightDebug, nightOnDeath, nightTarget, nightUpdate, renderShop, run, seedOf, startLongNight } from "./night";
@@ -869,6 +870,9 @@ function tick(now?: number) {
   }
   coopUpdate(dt, camera);
   world.update(dt, t, player.pos, camera);
+  outer.update(dt, t, player.pos, camera);
+  enemies.extraAt.x = outer.blockAt.x;
+  enemies.extraAt.z = outer.blockAt.z;
   {
     // inside the wreck, the plane's cabin or a flashback, there is no weather
     const under = world.indoor || document.body.classList.contains("flashback") || (state.mode !== "title" && !state.exited);
@@ -986,6 +990,7 @@ requestAnimationFrame(() =>
   towers: _towers,
   village: _village,
   watch: _watch,
+  outer,
   solids,
   solidsDebug: () => solidsDebug(world.scene),
   signsFresh: () => signs.freshCount,

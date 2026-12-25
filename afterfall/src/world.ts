@@ -2,6 +2,7 @@
 // wrecked medevac plane, the ambulance the player wakes up in, alien forest,
 // resonance pylons and the Warden's arena.
 
+import { inCore, inWorld, outerGrow, shapeOuter } from "./open";
 import { motion } from "./motion";
 import * as THREE from "three";
 import { PAPER, paperSheet } from "./grime";
@@ -172,7 +173,12 @@ export function heightAt(x: number, z: number) {
   return pondCarve(x, z, g, POND.y);
 }
 
+/** The valley's ground, and the open world's land around it. */
 function terrain(x: number, z: number) {
+  return shapeOuter(x, z, valley(x, z));
+}
+
+function valley(x: number, z: number) {
   const h =
     Math.sin(x * 0.021) * 5 +
     Math.cos(z * 0.017) * 5 +
@@ -431,6 +437,10 @@ export class World {
   fallingPlane!: THREE.Group;
   /** The trees (instanced, near/far detail). */
   forest!: Forest;
+  /** the sky dome, far ridges and moons: they keep their distance as you travel */
+  skyRig = new THREE.Group();
+  /** the forest floor's material, shared with the open world's tiles */
+  groundMat!: THREE.Material;
   /** Grass and ferns around the player. */
   near!: NearField;
   /** the Old Camp's pond */
@@ -627,10 +637,11 @@ export class World {
           gl_FragColor = vec4(c * uTint, 1.0);
         }`,
     });
+    scene.add(this.skyRig);
     const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), this.skyMat);
     sky.renderOrder = -1;
     sky.frustumCulled = false;
-    scene.add(sky);
+    this.skyRig.add(sky);
 
     // Far ridges: two rings of mountain silhouette well beyond where you can
     // walk, made of the same haze as the horizon (darker toward their crests),
@@ -670,7 +681,7 @@ export class World {
       );
       m.frustumCulled = false;
       m.renderOrder = -1;
-      scene.add(m);
+      this.skyRig.add(m);
     };
     ridge(520, 20, 95, 0.72, 1.7); // the farthest range: barely there
     ridge(400, 5, 55, 0.5, 4.2); // nearer hills: a firmer silhouette
@@ -706,13 +717,13 @@ export class World {
         }),
       );
       m.position.copy(pos);
-      scene.add(m);
+      this.skyRig.add(m);
       const halo = new THREE.Sprite(
         new THREE.SpriteMaterial({ map: glowTexture(), color, transparent: true, opacity: 0.12, fog: false, depthWrite: false, blending: THREE.AdditiveBlending }),
       );
       halo.scale.setScalar(r * 3.6);
       halo.position.copy(pos);
-      scene.add(halo);
+      this.skyRig.add(halo);
       this.moonVis.push({ u: (m.material as THREE.ShaderMaterial).uniforms.uVis, halo: halo.material, base: 0.12, mesh: m, glow: halo });
       return { color: uColor };
     };
@@ -769,6 +780,7 @@ export class World {
     geo.setAttribute("fx", new THREE.BufferAttribute(fx, 3));
     geo.computeVertexNormals();
     const ground = new THREE.Mesh(geo, groundMaterial());
+    this.groundMat = ground.material as THREE.Material;
     ground.receiveShadow = true;
     scene.add(ground);
 
@@ -2013,11 +2025,11 @@ export class World {
     this.near = new NearField(heightAt, (x, z) => {
       const f = floorFx(x, z);
       const drift = smoothstep(-0.35, 0.55, Math.sin(x * 0.045 + Math.sin(z * 0.03) * 2) * Math.cos(z * 0.052 - x * 0.012) + Math.sin(x * 0.17 + z * 0.11) * 0.25);
-      const grow = (1 - f.dirt) * (1 - f.scorch) * (1 - f.choir) * (1 - f.basin * 0.9) * (0.5 + 0.5 * drift) * (Math.hypot(x, z - 20) < WORLD_RADIUS + 10 ? 1 : 0);
+      const grow = (1 - f.dirt) * (1 - f.scorch) * (1 - f.choir) * (1 - f.basin * 0.9) * (0.5 + 0.5 * drift) * (Math.hypot(x, z - 20) < WORLD_RADIUS + 10 ? 1 : outerGrow(x, z));
       const pd = pondDist(x, z);
       const vd = Math.hypot(x - VILLAGE.x, z - VILLAGE.z);
       const vk = vd < VILLAGE_CLEAR + 4 ? villageGrow(x - VILLAGE.x, z - VILLAGE.z) : 1;
-      return { grow: grow * vk * THREE.MathUtils.smoothstep(pd, POND.r - 0.5, POND.r + 1.5), dark: x < BLACKWOOD_X, wild: free(x, z) && pd > POND.r + 2.5 };
+      return { grow: grow * vk * THREE.MathUtils.smoothstep(pd, POND.r - 0.5, POND.r + 1.5), dark: x < BLACKWOOD_X, wild: (free(x, z) || (!inCore(x, z) && outerGrow(x, z) > 0.5 && inWorld(x, z))) && pd > POND.r + 2.5 };
     });
     this.scene.add(this.near.group);
 
@@ -2913,6 +2925,15 @@ export class World {
 
     if (this.fallingPlane.visible) this.aircraft.update(dt, t);
     if (camera) this.forest.update(dt, t, camera.position, camera.getWorldDirection(this.camFwd));
+    // the sky travels with you once you leave the valley (in it, it stays put,
+    // exactly as it always was)
+    if (camera) {
+      const dx = camera.position.x;
+      const dz = camera.position.z - 80;
+      const d = Math.hypot(dx, dz);
+      const k = d > 150 ? 1 - 150 / d : 0;
+      this.skyRig.position.set(dx * k, 0, dz * k);
+    }
     this.near.update(t, focus);
     // falling plane fire/smoke trail
     if (this.fallingPlane.visible && this.planeTrail) {

@@ -192,18 +192,30 @@ export class Forest {
   private last = new THREE.Vector3(1e9, 0, 0);
   private lastFwd = new THREE.Vector2(1, 0);
 
-  constructor(spots: TreeSpot[]) {
+  /** `share`: another forest whose grown trees this one reuses (the open
+   *  world's streamed woods share the valley's geometry and materials). */
+  constructor(spots: TreeSpot[], share?: Forest) {
     this.spots = spots;
     let seed = 41;
+    let pi = 0;
     KINDS.forEach((kind, k) => {
       kind.presets.forEach((preset) => {
         const s = seed++;
-        const full = grow(preset, s, false);
-        const low = grow(preset, s, true);
-        const barkMat = nearFade(full.bark.clone(), 0.4, 1.3);
-        (barkMat as THREE.MeshPhongMaterial).aoMap = null; // instancing has no uv2 needs; keeps it simple
-        const fullV: Variant = { branch: full.branch, leaves: full.leaves, barkMat, leafMat: leafMaterial(full.leafMap, full.alphaTest) };
-        const lowV: Variant = { branch: low.branch, leaves: low.leaves, barkMat, leafMat: leafMaterial(low.leafMap, low.alphaTest) };
+        const shared = share?.parts[pi++];
+        let fullV: Variant;
+        let lowV: Variant;
+        if (shared) {
+          fullV = shared.full;
+          lowV = shared.low;
+        } else {
+          const full = grow(preset, s, false);
+          const low = grow(preset, s, true);
+          const barkMat = nearFade(full.bark.clone(), 0.4, 1.3);
+          (barkMat as THREE.MeshPhongMaterial).aoMap = null; // instancing has no uv2 needs; keeps it simple
+          fullV = { branch: full.branch, leaves: full.leaves, barkMat, leafMat: leafMaterial(full.leafMap, full.alphaTest) };
+          lowV = { branch: low.branch, leaves: low.leaves, barkMat, leafMat: leafMaterial(low.leafMap, low.alphaTest) };
+        }
+        const barkMat = fullV.barkMat;
         const mine = spots.map((sp, i) => (sp.kind === k && Math.floor(sp.pick * kind.presets.length) === kind.presets.indexOf(preset) ? i : -1)).filter((i) => i >= 0);
         const n = Math.max(1, mine.length);
         const im = (g: THREE.BufferGeometry, m: THREE.Material, shadow: boolean) => {
@@ -232,6 +244,44 @@ export class Forest {
         });
       });
     });
+    this.tint();
+  }
+
+  /** Swap in a new set of trees (the open world streams them in and out as
+   *  you travel). Meshes grow when a part needs more room than it has. */
+  reset(spots: TreeSpot[]) {
+    this.spots = spots;
+    let pi = 0;
+    KINDS.forEach((kind, k) => {
+      kind.presets.forEach((preset) => {
+        const part = this.parts[pi++];
+        part.spots = spots.map((sp, i) => (sp.kind === k && Math.floor(sp.pick * kind.presets.length) === kind.presets.indexOf(preset) ? i : -1)).filter((i) => i >= 0);
+        const cap = part.meshes.fullB.instanceMatrix.count;
+        if (part.spots.length <= cap) return;
+        const n = Math.ceil(part.spots.length * 1.4);
+        const M = part.meshes as Record<string, THREE.InstancedMesh>;
+        for (const key of Object.keys(M)) {
+          const old = M[key];
+          const x = new THREE.InstancedMesh(old.geometry, old.material, n);
+          x.castShadow = old.castShadow;
+          x.receiveShadow = true;
+          x.count = 0;
+          x.frustumCulled = false;
+          x.layers.mask = old.layers.mask;
+          this.group.remove(old);
+          old.dispose();
+          this.group.add(x);
+          M[key] = x;
+        }
+      });
+    });
+    this.tint();
+    this.refreshT = 0;
+    this.last.set(1e9, 0, 0);
+  }
+
+  private tint() {
+    const spots = this.spots;
     // per-instance tints: the kind's leaf colours, varied a little per tree
     const col = new THREE.Color();
     for (const part of this.parts)
@@ -245,6 +295,7 @@ export class Forest {
           mesh.setColorAt(j, col);
         });
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        tintStore.delete(mesh);
       }
   }
 
