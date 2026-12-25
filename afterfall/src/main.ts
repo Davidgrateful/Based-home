@@ -34,6 +34,7 @@ import {
   adaptResolution,
   renderer,
   outer,
+  highway,
 } from "./ctx";
 import { echoProgress } from "./echo";
 import { codeOf, night, nightDebug, nightOnDeath, nightTarget, nightUpdate, renderShop, run, seedOf, startLongNight } from "./night";
@@ -871,6 +872,7 @@ function tick(now?: number) {
   coopUpdate(dt, camera);
   world.update(dt, t, player.pos, camera);
   outer.update(dt, t, player.pos, camera);
+  highway.update(dt, t, player.pos, player);
   enemies.extraAt.x = outer.blockAt.x;
   enemies.extraAt.z = outer.blockAt.z;
   {
@@ -991,6 +993,7 @@ requestAnimationFrame(() =>
   village: _village,
   watch: _watch,
   outer,
+  highway,
   solids,
   solidsDebug: () => solidsDebug(world.scene),
   signsFresh: () => signs.freshCount,

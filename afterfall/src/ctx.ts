@@ -16,9 +16,10 @@ import type { Line } from "./script";
 import { Q_HIGH, Q_LOW } from "./quality";
 import { TokenLink } from "./token";
 import { Voice } from "./voice";
-import { AMBULANCE, BASIN_C, BASIN_R, heightAt, World, WORLD_RADIUS } from "./world";
+import { AMBULANCE, BASIN_C, BASIN_R, glowTexture, heightAt, World, WORLD_RADIUS } from "./world";
 import { pushOut, solidTop } from "./solids";
 import { OuterWorld } from "./tiles";
+import { Highway } from "./highway";
 import { BASIN_GATE, HALF, Z0 } from "./open";
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -82,6 +83,8 @@ export const enemies = new EnemyManager(scene, world.colliders);
 /** the open world around the valley: streamed ground and woods */
 export const outer = new OuterWorld(scene, world.groundMat, world.forest);
 enemies.extraColliders = outer.near;
+/** the Evacuation Road, across the south */
+export const highway = new Highway(scene, glowTexture);
 export const voice = new Voice();
 export const sfx = new Sfx();
 voice.audioCtx = () => sfx.ctx; // recorded lines play through the game's audio

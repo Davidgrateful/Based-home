@@ -439,6 +439,8 @@ export class World {
   forest!: Forest;
   /** the sky dome, far ridges and moons: they keep their distance as you travel */
   skyRig = new THREE.Group();
+  /** 0 in the valley, 1 well out in the open world: the far ridges pale */
+  private ridgeOpen = { value: 0 };
   /** the forest floor's material, shared with the open world's tiles */
   groundMat!: THREE.Material;
   /** Grass and ferns around the player. */
@@ -673,10 +675,12 @@ export class World {
         new THREE.ShaderMaterial({
           side: THREE.DoubleSide,
           fog: false,
-          uniforms: { uHaze: this.skyMat.uniforms.uHaze, uTint: this.skyMat.uniforms.uTint, uDark: { value: dark } },
+          uniforms: { uHaze: this.skyMat.uniforms.uHaze, uTint: this.skyMat.uniforms.uTint, uDark: { value: dark }, uOpen: this.ridgeOpen },
           vertexShader: `attribute float hf; varying float vH; void main(){ vH = hf; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-          fragmentShader: `uniform vec3 uHaze; uniform vec3 uTint; uniform float uDark; varying float vH;
-            void main(){ float k = mix(1.0, uDark, smoothstep(0.35, 1.0, vH)); gl_FragColor = vec4(uHaze * k * uTint, 1.0); }`,
+          // out in the open world the land in front of them is hazed too, so
+          // they stay as pale as the haze until their crests (uOpen)
+          fragmentShader: `uniform vec3 uHaze; uniform vec3 uTint; uniform float uDark; uniform float uOpen; varying float vH;
+            void main(){ float k = mix(1.0, mix(uDark, 0.86, uOpen), smoothstep(mix(0.35, 0.8, uOpen), 1.0, vH)); gl_FragColor = vec4(uHaze * k * uTint, 1.0); }`,
         }),
       );
       m.frustumCulled = false;
@@ -2933,6 +2937,7 @@ export class World {
       const d = Math.hypot(dx, dz);
       const k = d > 150 ? 1 - 150 / d : 0;
       this.skyRig.position.set(dx * k, 0, dz * k);
+      this.ridgeOpen.value = smoothstep(150, 320, d);
     }
     this.near.update(t, focus);
     // falling plane fire/smoke trail
