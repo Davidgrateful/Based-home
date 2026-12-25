@@ -277,7 +277,6 @@ async function woke(i: number) {
   persist();
   await say(pick === 0 ? S.ROAD_TAPE_PLAYED : S.ROAD_TAPE_KEPT);
   reward("road");
-  await say(S.ROAD_END);
   road.stop();
   road.onEnd();
 }

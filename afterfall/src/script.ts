@@ -1448,3 +1448,78 @@ export const ROAD_TAPE_KEPT: Line[] = [
 export const ROAD_END: Line[] = [["RHEA", "The Basin's ahead of you. Follow the white light. I'm right here."]];
 export const BASIN_ROAD_PLAYED: Line[] = [["RHEA", "Burnt bits. I keep thinking it. Sorry. Go on."]];
 export const BASIN_ROAD_KEPT: Line[] = [["RHEA", "You still owe me a recording. I haven't forgotten."]];
+
+// ---------------------------------------------------------------- INTERLUDE: THE WATCH
+// After the road, before the door: the lamp on the old watch post answers the
+// last relay. Somebody sat up there for years writing things down. It was Noah,
+// counting. The last lines in the book are not in his hand.
+export const WATCH_OPEN: Line[] = [
+  ["RHEA", "{name}, wait. Something answered the last box. A carrier, from the east."],
+  ["RHEA", "The old watch post by the station. Its lamp's blinking. Two, and a pause. Two, and a pause."],
+  ["YOU", "Someone's up there?"],
+  ["RHEA", "Someone sat up there for years writing things down. I told you I never found out who."],
+  ["RHEA", "The door will keep one more night. I don't think I will. I want to know."],
+  ["YOU", "Then we'll know. I'm going."],
+];
+export const WATCH_WALK: Line[] = [
+  ["RHEA", "When I first got here I'd see that lamp through the trees. I thought it meant someone was coming for us."],
+  ["RHEA", "Nobody came. It stayed on anyway. Every night."],
+  ["YOU", "Someone was keeping it on."],
+  ["RHEA", "Someone was keeping something."],
+];
+export const WATCH_ARRIVE: Line[] = [
+  ["YOU", "The lamp's stopped blinking. There's a ladder up the side."],
+  ["RHEA", "Nine metres of rust. Both hands, please."],
+];
+export const WATCH_TOP: Line[] = [
+  ["YOU", "Nobody here. A desk, a cot. Books. Hundreds of them."],
+  ["RHEA", "Ledgers. Meridian bought them by the crate. Read me one?"],
+];
+export const WATCH_READ_TYPED: Line[] = [
+  ["RHEA", "Two hundred and twelve. Then Meridian packed up and left the lamp burning."],
+  ["YOU", "Somebody kept it lit after that. The rest is in pencil."],
+];
+export const WATCH_READ_PENCIL: Line[] = [
+  ["RHEA", "...Read me that last line again."],
+  ["YOU", "'Ree isn't here. That's the whole point of counting.'"],
+  ["RHEA", "Look at his sevens. A little bar through every one. Noah's done that since school."],
+  ["RHEA", "He was up here. All those years I watched the lamp from the trees, he was right up there."],
+  ["YOU", "Rhea..."],
+  ["RHEA", "Keep reading. Please. If you stop, I'll have to think."],
+];
+export const WATCH_READ_LAST: Line[] = [
+  ["YOU", "Rhea. The last lines aren't his."],
+  ["RHEA", "No. He never wrote in ink. He said ink was for people who knew they were right."],
+  ["YOU", "It's the same hand as the registry at the fire. The line with my number on it."],
+  ["RHEA", "Then who's been keeping his lamp lit?"],
+  ["YOU", "Somebody who knew I'd come up the ladder tonight."],
+];
+export const WATCH_RING: Line[] = [
+  ["HOLLOW", "Count it.", { pitch: 0.4 }],
+  ["HOLLOW", "Ten thousand.", { pitch: 0.65 }],
+  ["HOLLOW", "And one. And one is in the tower.", { pitch: 0.5, rate: 0.85 }],
+  ["RHEA", "{name}. Look out the window. The ground."],
+  ["RHEA", "They're standing in a ring round the legs. Just standing. Looking up at the light."],
+  ["YOU", "Like they've done it every night."],
+  ["RHEA", "His lamp. They've been coming to his lamp for years. And he sat up here and counted them."],
+];
+export const WATCH_LAMP_OUT: Line[] = [
+  ["YOU", "He kept it lit long enough."],
+  ["RHEA", "...Thank you."],
+  ["RHEA", "Look. They're turning away. Back into the trees, like they've forgotten why they came."],
+  ["RHEA", "Goodnight, Noah. Nobody's counting."],
+];
+export const WATCH_LAMP_ON: Line[] = [
+  ["YOU", "The book says leave it on. Somebody's still coming."],
+  ["RHEA", "Then they'll find it burning. He'd have liked that."],
+  ["RHEA", "They're not leaving, {name}. They won't let you down quietly."],
+  ["YOU", "Then I'll go down loudly."],
+];
+export const WATCH_DOWN_QUIET: Line[] = [["RHEA", "Quietly now. Slip away while they're walking."]];
+export const WATCH_DOWN_LOUD: Line[] = [["HOLLOW", "The one comes down! Hold the one!", { pitch: 0.6 }]];
+export const WATCH_END: Line[] = [
+  ["RHEA", "You're clear. Thank you for reading them to me. All of them."],
+  ["RHEA", "Now the door. North, past the stones. Follow the white light. I'm right here."],
+];
+export const BASIN_WATCH_OUT: Line[] = [["RHEA", "The east's dark behind you now. First time in years. It looks like a different place."]];
+export const BASIN_WATCH_ON: Line[] = [["RHEA", "I can still see his lamp from here. Over your shoulder. Still burning."]];

@@ -230,7 +230,7 @@ const MARKS: Mark[] = [
   ...PYLONS.map((p, i) => ({ x: p.x, z: p.z, label: "Tower", kind: "rift" as const, lit: () => world.pylons[i]?.lit ?? false })),
   { x: ARENA.x, z: ARENA.z, label: "Stone circle", kind: "rift" },
   { x: SETTLEMENT.x, z: SETTLEMENT.z, label: "Settlement", kind: "fire", lit: () => farlands.live },
-  { x: VILLAGE.x, z: VILLAGE.z, label: "Lowmere", kind: "plain", known: () => save.regions.includes("village") || ["village", "road", "basin", "choir"].includes(String(save.flags.chapter ?? "")) },
+  { x: VILLAGE.x, z: VILLAGE.z, label: "Lowmere", kind: "plain", known: () => save.regions.includes("village") || ["village", "road", "watch", "basin", "choir"].includes(String(save.flags.chapter ?? "")) },
   { x: CHOIR_C.x, z: CHOIR_C.z, label: "White light ?", kind: "unknown", known: () => landmarkFound("whitelight") && !save.regions.includes("choir") },
   { x: CHOIR_C.x, z: CHOIR_C.z, label: "White light", kind: "white", known: () => save.regions.includes("choir") },
 ];

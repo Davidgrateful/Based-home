@@ -214,14 +214,18 @@ function makeLivery(): Livery {
     g.textBaseline = "middle";
     g.fillText("N10001", 0, 0);
     g.restore();
-    // a red cross aft of the door
+    // the medevac patch aft of the door: words, not an emblem
     g.save();
     g.translate(col(0.15), pxZ(5.35));
+    g.rotate(-Math.PI / 2);
+    g.scale(port ? 1 : -1, port ? -1 : 1);
     g.fillStyle = "#ffffff";
-    g.fillRect(-44, -44, 88, 88);
+    g.fillRect(-92, -26, 184, 52);
     g.fillStyle = "#c4161c";
-    g.fillRect(-12, -36, 24, 72);
-    g.fillRect(-36, -12, 72, 24);
+    g.font = "bold 34px Arial, Helvetica, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("MEDEVAC", 0, 2);
     g.restore();
   }
   // the windshield across the top of the nose

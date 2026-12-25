@@ -35,7 +35,7 @@ import type { Line } from "./script";
 
 type Kind = "observer" | "mimic" | "remnant" | "unspoken";
 
-const STAGE_ORDER = ["intro", "wake", "outside", "signs", "fire", "records", "first", "night1", "ch2", "ambush", "pylons", "boss", "ending", "changed", "settlement", "village", "road", "basin", "choir", "finale", "done"];
+const STAGE_ORDER = ["intro", "wake", "outside", "signs", "fire", "records", "first", "night1", "ch2", "ambush", "pylons", "boss", "ending", "changed", "settlement", "village", "road", "watch", "basin", "choir", "finale", "done"];
 const at = (s: string) => STAGE_ORDER.indexOf(s);
 const stageIn = (a: string, b: string) => {
   const i = at(story.stage);

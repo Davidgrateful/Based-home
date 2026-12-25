@@ -155,6 +155,8 @@ export class Player {
   cameraBlockers: THREE.Object3D[] = [];
   /** places the camera mustn't be (inside the ambulance from outside) */
   camAvoid?: (p: THREE.Vector3) => boolean;
+  /** the farthest the camera may sit from the head (small rooms pull it in) */
+  camCap = Infinity;
   swingYaw = 0;
   /** Returns the yaw toward a nearby enemy, or null. Used on touch screens. */
   /** The nearest enemy's bearing within range (and, if given, within `cone` radians of where you look). */
@@ -559,7 +561,8 @@ export class Player {
     // locked on: in tighter over the shoulder; talking: a slow push-in
     const want = (this.touchCam ? 5.6 : 6.1) - this.tension * 1.5 + this.sprintCam * 0.6 - this.focusK * 1.1 - this.talkK * 1.2;
     this.camDist += ((this.firstPerson ? 0 : want) - this.camDist) * Math.min(1, dt * 2.2);
-    const reach = Math.min(1, this.camDist / 5.2);
+    // a capped camera (a small room) keeps the pivot at head height, under the ceiling
+    const reach = Math.min(1, Math.min(this.camDist, this.camCap) / 5.2);
     // the pivot follows the head with a little lag; vertically more, so a jump
     // or a step doesn't yank the frame
     const headAt = new THREE.Vector3(this.pos.x, this.pos.y + 1.7 + reach * 0.5 - this.crouchK * 0.55, this.pos.z);
@@ -587,7 +590,7 @@ export class Player {
     );
     const camRight = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
     const side = reach * (0.62 + this.focusK * 0.28);
-    let dist = this.camDist;
+    let dist = Math.min(this.camDist, this.camCap);
     if (this.cameraBlockers.length && dist > 0.5) {
       // what's between the head and where the camera wants to be
       const back = dir.clone().multiplyScalar(-dist).addScaledVector(camRight, side);
@@ -607,7 +610,8 @@ export class Player {
     // never end up inside something you're standing outside of (the open
     // ambulance: the ray goes straight through the doorway)
     if (this.camAvoid && !this.camAvoid(head)) for (let k = 0; k < 10 && this.camAvoid(camPos); k++) camPos = at((dist *= 0.8));
-    camPos.y = Math.max(camPos.y, bounds.groundAt(camPos.x, camPos.z) + 0.4);
+    // the floor under the camera, not the roof over it
+    camPos.y = Math.max(camPos.y, bounds.groundAt(camPos.x, camPos.z, Math.min(camPos.y, head.y)) + 0.4);
     camera.position.copy(camPos);
     // shake as a smooth tremor (layered sines), not per-frame static; a faint
     // handheld sway at a sprint

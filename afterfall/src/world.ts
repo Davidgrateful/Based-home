@@ -233,6 +233,11 @@ export const OLD_CAMP = new THREE.Vector3(-58, 0, 4);
 /** Where the evidence lies (offsets from its place), for the props and the inspect prompts. */
 export const OC = { post: [3.6, -2.8], board: [-4.2, -2.4], graves: [0.4, -7.2], cot: [2.9, 2.6], bag: [-1.4, 1.9], can: [-2.4, -0.9], roll: [-2.6, 2.2], note: [-0.9, -3.4] } as const;
 export const WATCH = { camera: [-12, 4], desk: [-11, 0.6] } as const;
+/** The lookout on its legs south of the station; the cabin floor is LOOKOUT_H up. */
+export const LOOKOUT = new THREE.Vector3(STATION.x - 4, 0, STATION.z - 11);
+export const LOOKOUT_H = 9;
+/** where the ladder runs up (offset from the lookout): to the gap in the rail */
+export const WATCH_LADDER = [1.5, 2.86] as const;
 export const DEAD_TAG = [2.6, -1.8] as const;
 /** A Meridian shed past the Dead Tree: one bed, facing a wall. */
 export const SHED = new THREE.Vector3(-36, 0, 82);
@@ -394,6 +399,10 @@ export class World {
   private lanternGlass!: THREE.MeshStandardMaterial;
   private shedScreen!: THREE.MeshStandardMaterial;
   private lookoutWin!: THREE.MeshStandardMaterial;
+  /** the lookout and its lamp: 1 burning, 0 out; signal blinks it */
+  lookout!: THREE.Group;
+  lookoutLamp = 1;
+  lookoutSignal = false;
   private shedLight!: THREE.PointLight;
   /** The camera is inside the aircraft set (the outdoor light is dimmed). */
   indoor = false;
@@ -1626,7 +1635,7 @@ export class World {
     // pod on the rail. Someone built this to watch one place.
     const look = new THREE.Group();
     const lsteel = std(0x3a3d40, { metalness: 0.6, roughness: 0.5 });
-    const L = 9;
+    const L = LOOKOUT_H;
     for (const [x, z] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, L, 6), lsteel);
       leg.position.set(x * 1.15, L / 2, z * 1.15);
@@ -1642,41 +1651,123 @@ export class World {
         look.add(brace);
       }
     }
-    const cab = new THREE.Mesh(new RoundedBoxGeometry(3.4, 2.2, 3.4, 2, 0.06), surface(new THREE.MeshStandardMaterial({ color: 0x5d625e, roughness: 0.75, metalness: 0.4 }), "corrugated", { tile: 0.8, hue: 0.6 }));
-    cab.position.y = L + 1.1;
+    // the cabin: corrugated sheet on a steel frame, hollow, a door on the
+    // ladder side and the long window toward the crash
+    const sheet = surface(new THREE.MeshStandardMaterial({ color: 0x5d625e, roughness: 0.75, metalness: 0.4 }), "corrugated", { tile: 0.8, hue: 0.6 });
+    const ply = std(0x5b4a38, { roughness: 0.95 });
+    const CW = 3.4;
+    const CH = 2.2;
+    const T = 0.08;
+    const walls = new THREE.Group();
+    const panel = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), sheet);
+      m.position.set(x, L + y, z);
+      walls.add(m);
+      // plywood lining on the inside face
+      const lin = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.02, w - (d > w ? 0 : 0.02)), h, Math.max(0.02, d)), ply);
+      lin.scale.set(w > d ? 1 : 0.4, 1, w > d ? 0.4 : 1);
+      lin.position.set(x - (w > d ? 0 : Math.sign(x) * (T * 0.7)), L + y, z - (w > d ? Math.sign(z) * (T * 0.7) : 0));
+      walls.add(lin);
+      return m;
+    };
+    const h2 = CW / 2;
+    // back (-z) and the tally wall (+x)
+    panel(CW, CH, T, 0, CH / 2, -h2 + T / 2);
+    panel(T, CH, CW, h2 - T / 2, CH / 2, 0);
+    // the window wall (-x): sill, header and the two jambs around a 2.4 x 0.8 opening
+    panel(T, 0.95, CW, -h2 + T / 2, 0.475, 0);
+    panel(T, CH - 1.75, CW, -h2 + T / 2, 1.75 + (CH - 1.75) / 2, 0);
+    for (const sz of [-1, 1]) panel(T, 0.8, (CW - 2.4) / 2, -h2 + T / 2, 1.35, sz * (1.2 + (CW - 2.4) / 4));
+    // the door side (+z): either side of a 0.9 m doorway, and the lintel
+    for (const sx of [-1, 1]) panel((CW - 0.9) / 2, CH, T, sx * (0.45 + (CW - 0.9) / 4), CH / 2, h2 - T / 2);
+    panel(0.9, CH - 2.0, T, 0, 2.0 + (CH - 2.0) / 2, h2 - T / 2);
+    const ceil = new THREE.Mesh(new THREE.BoxGeometry(CW, 0.06, CW), ply);
+    ceil.position.y = L + CH - 0.03;
+    walls.add(ceil);
+    look.add(walls);
+    this.cameraBlockers.push(walls);
     const lroof = new THREE.Mesh(new THREE.ConeGeometry(2.8, 0.7, 4), lsteel);
     lroof.rotation.y = Math.PI / 4;
     lroof.position.y = L + 2.55;
-    look.add(cab, lroof);
-    // the window toward the crash: one lamp still flickers behind it
-    // its own lamp, dimmer than the station's, stuttering with it
-    this.lookoutWin = new THREE.MeshStandardMaterial({ color: 0x0a0c10, emissive: 0xdfe8ff, emissiveIntensity: 0.5 });
+    look.add(lroof);
+    // the window toward the crash: the glass glows from outside (one face
+    // only, so from in here you can see out through it)
+    this.lookoutWin = new THREE.MeshStandardMaterial({ color: 0x0a0c10, emissive: 0xffd9a0, emissiveIntensity: 0.5, transparent: true, opacity: 0.5 });
     const win = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.8), this.lookoutWin);
-    win.position.set(-1.71, L + 1.35, 0);
+    win.position.set(-h2 - 0.01, L + 1.35, 0);
     win.rotation.y = -Math.PI / 2;
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.1, 4.2), lsteel);
+    // the walkway: a metre all round, railed, open where the ladder comes up
+    const DW = 5.4;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(DW, 0.1, DW), lsteel);
     deck.position.y = L - 0.05;
     look.add(win, deck);
+    const rail = (w: number, d: number, x: number, z: number) => {
+      const r = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), lsteel);
+      r.position.set(x, L + 1.0, z);
+      const mid = r.clone();
+      mid.position.y = L + 0.5;
+      look.add(r, mid);
+    };
+    const e = DW / 2 - 0.03;
+    rail(DW, 0.05, 0, -e);
+    rail(0.05, DW, -e, 0);
+    rail(0.05, DW, e, 0);
+    rail(e + 1.1, 0.05, (-e + 1.1) / 2, e); // the +z edge, up to the ladder gap
+    rail(e - 1.9, 0.05, (e + 1.9) / 2, e);
+    for (let k = -2; k <= 2; k++)
+      for (const [x, z] of [[k * 1.3, -e], [k * 1.3, e], [-e, k * 1.3], [e, k * 1.3]]) {
+        if (Math.abs(z - e) < 0.01 && x > 1.0 && x < 2.0) continue;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.0, 5), lsteel);
+        post.position.set(x, L + 0.5, z);
+        look.add(post);
+      }
+    // struts from the legs out to the walkway's corners
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.9, 5), lsteel);
+      st.position.set(x * 2.2, L - 0.75, z * 2.2);
+      st.rotation.set(z * 0.6, 0, -x * 0.6);
+      look.add(st);
+    }
     const pod = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.3, 0.3, 2, 0.05), std(0xd4d6d2, { roughness: 0.4 }));
     pod.position.set(-1.9, L + 2.1, 1.3);
     const podLens = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.12, 12), std(0x111214, { roughness: 0.2 }));
     podLens.rotation.z = Math.PI / 2;
     podLens.position.set(-2.18, L + 2.1, 1.3);
     look.add(pod, podLens);
-    // a ladder up one leg
-    for (let y = 0.4; y < L; y += 0.4) {
-      const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.45, 4), lsteel);
+    // a ladder up the outside, to the gap in the rail
+    const LX = WATCH_LADDER[0];
+    const LZ = WATCH_LADDER[1];
+    for (const sx of [-0.24, 0.24]) {
+      const side = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, L + 1.0, 5), lsteel);
+      side.position.set(LX + sx, (L + 1.0) / 2, LZ);
+      look.add(side);
+    }
+    for (let y = 0.3; y < L + 0.9; y += 0.32) {
+      const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.48, 4), lsteel);
       rung.rotation.z = Math.PI / 2;
-      rung.position.set(1.5, y, 1.75);
+      rung.position.set(LX, y, LZ);
       look.add(rung);
     }
     // its window looks east: toward the crash (east is -x)
-    const lx = S.x - 4;
-    const lz = S.z - 11;
+    const lx = LOOKOUT.x;
+    const lz = LOOKOUT.z;
     look.position.set(lx, heightAt(lx, lz), lz);
     look.traverse((m) => ((m as THREE.Mesh).isMesh && ((m.castShadow = true), (m.receiveShadow = true))));
     this.scene.add(look);
-    for (const [x, z] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) this.colliders.push({ x: lx + x, z: lz + z, r: 0.3 });
+    this.lookout = look;
+    look.updateMatrixWorld(true);
+    // what holds you up there, and what you can't walk through
+    addSolid(look, DW, 0.1, DW, 0, L - 0.05, 0, { footing: "metal" });
+    addSolid(look, CW, CH, T, 0, L + CH / 2, -h2 + T / 2);
+    addSolid(look, T, CH, CW, h2 - T / 2, L + CH / 2, 0);
+    addSolid(look, T, CH, CW, -h2 + T / 2, L + CH / 2, 0);
+    for (const sx of [-1, 1]) addSolid(look, (CW - 0.9) / 2, CH, T, sx * (0.45 + (CW - 0.9) / 4), L + CH / 2, h2 - T / 2);
+    addSolid(look, DW, 1.05, 0.06, 0, L + 0.52, -e);
+    addSolid(look, 0.06, 1.05, DW, -e, L + 0.52, 0);
+    addSolid(look, 0.06, 1.05, DW, e, L + 0.52, 0);
+    addSolid(look, e + 1.1, 1.05, 0.06, (-e + 1.1) / 2, L + 0.52, e);
+    addSolid(look, e - 1.9, 1.05, 0.06, (e + 1.9) / 2, L + 0.52, e);
+    for (const [x, z] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) this.colliders.push({ x: lx + x, z: lz + z, r: 0.3, h: L });
   }
 
   /** Two places to remember the way by. */
@@ -2908,7 +2999,9 @@ export class World {
     this.mastLight.opacity = this.mastDark ? 0 : t % 1.8 < 0.25 ? 0.95 : 0.3;
     this.stationLamp.intensity = this.stationDark ? 0 : 6 + Math.max(0, Math.sin(t * 2.4)) * 18;
     this.stationFlicker.emissiveIntensity = Math.random() < 0.08 ? 0.1 : Math.sin(t * 31) > -0.6 ? 1.6 : 0.3;
-    this.lookoutWin.emissiveIntensity = this.stationFlicker.emissiveIntensity * 0.35;
+    this.lookoutWin.emissiveIntensity = this.lookoutSignal
+      ? (t % 1.6 < 0.2 || (t % 1.6 > 0.4 && t % 1.6 < 0.6) ? 1.4 : 0.05)
+      : this.stationFlicker.emissiveIntensity * 0.35 * this.lookoutLamp;
     const blink = !this.beaconSpent && Math.sin(t * 5) > 0;
     this.beaconMat.emissiveIntensity = blink ? 3 : this.beaconSpent ? 0.05 : 0.2;
     this.beaconLight.intensity = blink ? 5 : this.beaconSpent ? 0 : 0.3;

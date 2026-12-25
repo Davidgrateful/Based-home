@@ -61,7 +61,8 @@ import { buildDiscoveries } from "./discoveries";
 import { base } from "./camp";
 import { chapterTwo } from "./chapter2";
 import { toggleMap } from "./map";
-import { road } from "./road";
+import { RELAYS, road } from "./road";
+import { watch } from "./watch";
 import { bindVillageStage, village } from "./village";
 import { towers } from "./towers";
 const SHAPE_X = SHAPE_POS.x;
@@ -69,7 +70,7 @@ const SHAPE_Z = SHAPE_POS.z;
 
 type Stage =
   | "intro" | "wake" | "outside" | "signs" | "fire" | "records" | "first" | "night1" | "ch2" | "ambush" | "pylons" | "boss" | "ending"
-  | "changed" | "settlement" | "village" | "road" | "basin" | "choir" | "finale" | "done";
+  | "changed" | "settlement" | "village" | "road" | "watch" | "basin" | "choir" | "finale" | "done";
 
 export const story = {
   stage: "intro" as Stage,
@@ -104,7 +105,8 @@ chapterTwo.build();
 chapterTwo.onEnd = () => void chapterThreeOpen();
 road.build();
 towers.build();
-road.onEnd = () => startBasin();
+road.onEnd = () => void startWatch();
+watch.onEnd = () => startBasin();
 bindVillageStage(() => story.stage);
 village.build();
 village.onEnd = () => {
@@ -776,9 +778,26 @@ async function startRoad(resumed = false) {
   await road.start(resumed);
 }
 
+// ------------------------------------------------------------------ INTERLUDE: THE WATCH
+async function startWatch(resumed = false) {
+  road.stop();
+  story.stage = "watch";
+  chapter("watch");
+  if (!resumed) {
+    // a fresh climb (New Game+ climbs it again); the lamp stays as you left it till then
+    for (const k of ["watchTyped", "watchPencil", "watchLast", "watchLamp"]) delete save.flags[k];
+    persist();
+  }
+  farlands.setLive(true);
+  checkpoint = RELAYS[2].clone().add(new THREE.Vector3(-3, 0, -3));
+  if (!resumed) card("INTERLUDE", "THE WATCH", "Somebody kept count", 3200);
+  await watch.start(resumed);
+}
+
 // ------------------------------------------------------------------ CHAPTER SIX: THE RIFT BASIN
 function startBasin() {
   road.stop();
+  watch.stop();
   story.stage = "basin";
   chapter("basin");
   world.basinOpen = true;
@@ -804,6 +823,8 @@ function basinUpdate(dt: number) {
       void say(S.BASIN_ENTER).then(() => {
         const tape = save.flags.roadTape;
         if (tape && story.stage === "basin") void say(tape === "played" ? S.BASIN_ROAD_PLAYED : S.BASIN_ROAD_KEPT);
+        const lamp = save.flags.watchLamp;
+        if (lamp && story.stage === "basin") window.setTimeout(() => { if (story.stage === "basin" && !voice.busy) void say(lamp === "out" ? S.BASIN_WATCH_OUT : S.BASIN_WATCH_ON); }, 9000);
       });
     }
     if (!late.echoSaid && late.basinT > 12 && !voice.busy) {
@@ -1118,6 +1139,7 @@ export async function storyPlayerDown() {
   remembers.onDeath(deaths);
   if (story.stage === "ch2") chapterTwo.onDeath(deaths);
   if (story.stage === "road") road.onDeath();
+  if (story.stage === "watch") watch.onDeath();
   if (story.stage === "village") village.onDeath();
   if (story.stage === "first") spawnFirstHollow(false);
 
@@ -1158,6 +1180,8 @@ export function storyTarget(): THREE.Vector3 | null {
       return village.target() ?? farlands.teo.pos;
     case "road":
       return road.target() ?? ARENA;
+    case "watch":
+      return watch.target() ?? ARENA;
     case "basin":
       return CHOIR_V;
     case "choir":
@@ -1206,7 +1230,7 @@ export function storyUpdate(dt: number) {
   }
 
   const echo = echoInteract();
-  const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...(story.stage === "road" ? road.interacts() : []), ...(story.stage === "village" ? village.interacts() : []), ...(story.stage === "pylons" ? towers.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
+  const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...(story.stage === "road" ? road.interacts() : []), ...(story.stage === "watch" ? watch.interacts() : []), ...(story.stage === "village" ? village.interacts() : []), ...(story.stage === "pylons" ? towers.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
   const quiet = [...stealth.interacts(), ...arsenal.interacts()];
   const finds = [...evidenceInteracts(), ...fileInteracts(), ...sideInteracts(world.scene), ...rheaInteracts(), ...vignetteInteracts(), ...directorInteracts()];
   runInteractions(echo ? [...quiet, ...interacts, ...sv, ...finds, echo] : [...quiet, ...interacts, ...sv, ...finds]);
@@ -1253,6 +1277,10 @@ export function storyUpdate(dt: number) {
   if (story.stage === "road") {
     road.update(dt);
     if (road.checkpoint) checkpoint = road.checkpoint;
+  }
+  if (story.stage === "watch") {
+    watch.update(dt);
+    if (watch.checkpoint) checkpoint = watch.checkpoint;
   }
   towers.update(dt, performance.now() / 1000);
   if (story.stage !== "pylons") towers.stop();
@@ -1324,7 +1352,7 @@ export function storySkip(to: Stage) {
   const sky: Partial<Record<Stage, Parameters<typeof world.setMood>[0]>> = {
     outside: "predawn", signs: "overcast", fire: "sunset", records: "sunset", first: "night", night1: "night",
     ch2: "morning", ambush: "morning", pylons: save.flags.breather ? "day" : "overcast", boss: "storm", ending: "storm",
-    changed: "golden", settlement: "golden", village: "deep", road: "deep",
+    changed: "golden", settlement: "golden", village: "deep", road: "deep", watch: "deep",
   };
   world.setMood(sky[to] ?? "night");
   world.snapMood();
@@ -1362,7 +1390,7 @@ export function storySkip(to: Stage) {
     world.pylons.forEach((p) => (p.lit = true));
     player.pos.set(0, heightAt(0, 128), 128);
   }
-  if (["changed", "settlement", "village", "road", "basin", "choir"].includes(to)) {
+  if (["changed", "settlement", "village", "road", "watch", "basin", "choir"].includes(to)) {
     world.pylons.forEach((p) => (p.lit = true));
     world.setCampfire(true);
     farlands.dressAs(save.look);
@@ -1387,6 +1415,11 @@ export function storySkip(to: Stage) {
     farlands.placeInes(null);
     player.pos.copy(GATE);
     void startRoad(true);
+  }
+  if (to === "watch") {
+    farlands.placeInes(null);
+    player.pos.copy(RELAYS[2]).add(new THREE.Vector3(-3, 0, -3));
+    void startWatch(true);
   }
   if (to === "basin") {
     player.pos.copy(ARENA).add(new THREE.Vector3(0, 0, 14));
@@ -1428,5 +1461,6 @@ export const CHAPTER_NAMES: Record<string, string> = {
   changed: "Chapter V · The People Who Came Before",
   village: "Interlude · The Village That Waited",
   road: "Interlude · The Long Road",
+  watch: "Interlude · The Watch",
   basin: "Chapter VI · The Door",
 };

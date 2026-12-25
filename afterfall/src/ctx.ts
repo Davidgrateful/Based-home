@@ -286,9 +286,13 @@ export interface Interact {
 export function runInteractions(list: Interact[]) {
   let near: Interact | null = null;
   let nd = Infinity;
+  // up a tower you can't reach what's on the ground under you, and back
+  const lifted = (x: number, y: number, z: number) => y - heightAt(x, z) > 3;
+  const high = lifted(player.pos.x, player.pos.y, player.pos.z);
   for (const it of list) {
     if (!it.when()) continue;
     const p = it.pos();
+    if (lifted(p.x, p.y, p.z) !== high) continue;
     const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
     if (d < it.r && d < nd) {
       near = it;

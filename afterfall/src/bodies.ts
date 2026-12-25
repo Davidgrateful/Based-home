@@ -263,7 +263,7 @@ export function dress(p: Person, role: Role | undefined, cloth: number): THREE.M
       return;
     }
     case "brute": {
-      // a living tank: plate over a dark suit, a medic's red cross on the chest
+      // a living tank: plate over a dark suit, a medic's red-banded patch on the chest
       p.pose = heave;
       p.boneScale = { spine_03: 1.12, Head: 0.92, upperarm_l: 1.24, upperarm_r: 1.24, lowerarm_l: 1.08, lowerarm_r: 1.08, hand_l: 1.3, hand_r: 1.3, thigh_l: 1.08, thigh_r: 1.08 };
       const steel = M(0x8a8c8a, { metalness: 0.5, roughness: 0.6 });
@@ -273,8 +273,8 @@ export function dress(p: Person, role: Role | undefined, cloth: number): THREE.M
       const chest = plate(p.torso, 0.4, 0.34, 0.05, steel, 0, 0.38, 0.16);
       chest.rotation.x = -0.08;
       put(chest, new THREE.BoxGeometry(0.16, 0.16, 0.01), white, 0, 0.02, 0.05);
-      put(chest, new THREE.BoxGeometry(0.11, 0.035, 0.012), red, 0, 0.02, 0.058);
-      put(chest, new THREE.BoxGeometry(0.035, 0.11, 0.012), red, 0, 0.02, 0.058);
+      put(chest, new THREE.BoxGeometry(0.15, 0.03, 0.012), red, 0, 0.055, 0.058);
+      put(chest, new THREE.BoxGeometry(0.15, 0.03, 0.012), red, 0, -0.015, 0.058);
       plate(p.torso, 0.4, 0.36, 0.05, dark, 0, 0.36, -0.16).rotation.y = Math.PI;
       // abdomen bands
       for (let i = 0; i < 2; i++) put(p.torso, new THREE.BoxGeometry(0.36 - i * 0.02, 0.07, 0.34), dark, 0, 0.16 - i * 0.075, 0);

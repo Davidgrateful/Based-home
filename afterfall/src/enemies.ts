@@ -665,7 +665,9 @@ export class EnemyManager {
         const strikeTarget = (mul = 1) => {
           let da = want - e.yaw;
           da = Math.atan2(Math.sin(da), Math.cos(da));
-          if (dist < e.range + 0.7 && Math.abs(da) < 1.0) {
+          // you're up a tower, a deck, a wreck: out of its reach, however close below
+          const above = !goFire && player.pos.y - (e.pos.y - e.lift) > 2.2;
+          if (dist < e.range + 0.7 && Math.abs(da) < 1.0 && !above) {
             if (goFire && fire) fire.damage(e.dmg * 0.7 * mul);
             else if (player.invuln <= 0) {
               player.damage(e.dmg * mul, e.pos);

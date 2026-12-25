@@ -49,6 +49,7 @@ import { initMap, mapUpdate } from "./map";
 import { regionAt, regionsUpdate } from "./regions";
 import { threats } from "./threats";
 import { _village, village } from "./village";
+import { _watch } from "./watch";
 import { solids, solidsDebug } from "./solids";
 village.threat = (k) => threats.force(k);
 import { FILES, renderFilesCount } from "./files";
@@ -984,6 +985,7 @@ requestAnimationFrame(() =>
   road: _road,
   towers: _towers,
   village: _village,
+  watch: _watch,
   solids,
   solidsDebug: () => solidsDebug(world.scene),
   signsFresh: () => signs.freshCount,

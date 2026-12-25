@@ -192,11 +192,24 @@ let reading = false;
 /** The E that closed a file is still in the game's input when it unpauses. */
 let closedAt = 0;
 async function openFile(f: MFile) {
+  const i = FILES.indexOf(f) + 1;
+  await openPage({ kind: f.kind, no: `File ${String(i).padStart(2, "0")} / ${FILES.length}`, title: f.title, body: f.body, sign: f.sign });
+}
+
+/** A page to read on the paper overlay: a file, a ledger, a letter. The game waits while you read. */
+export interface Page {
+  kind: string;
+  no: string;
+  title: string;
+  body: string[];
+  sign?: string;
+}
+export const pageOpen = () => reading;
+export async function openPage(f: Page) {
   reading = true;
   const el = $("mfile");
-  const i = FILES.indexOf(f) + 1;
   el.querySelector(".mf-kind")!.textContent = f.kind;
-  el.querySelector(".mf-no")!.textContent = `File ${String(i).padStart(2, "0")} / ${FILES.length}`;
+  el.querySelector(".mf-no")!.textContent = f.no;
   el.querySelector(".mf-title")!.textContent = f.title;
   el.querySelector(".mf-body")!.innerHTML = f.body.map((l) => `<p>${l}</p>`).join("") + (f.sign ? `<p class="mf-sign">${f.sign}</p>` : "");
   el.querySelector(".mf-hint")!.textContent = TOUCH ? "Tap to close" : "Press E to close";

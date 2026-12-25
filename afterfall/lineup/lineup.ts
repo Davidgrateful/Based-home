@@ -21,7 +21,7 @@ const person = (f: () => Humanoid, h = 1.9) => () => ({ root: f().root, h });
 const CELLS: Cell[] = [
   { name: "Hollow", note: "hospital gown · bandages · wristband · the empty mask", make: enemy("hollow") },
   { name: "Runner", note: "lean · raw red skin · long arms · bent low to sprint", make: enemy("runner") },
-  { name: "Brute", note: "heavy plate · a medic's red cross · massive arms · area smash", make: enemy("brute") },
+  { name: "Brute", note: "heavy plate · a medic's banded patch · massive arms · area smash", make: enemy("brute") },
   { name: "Shaman", note: "rift crown · cyan veins · long blue-grey robe · energy in the hand", make: enemy("shaman") },
   { name: "Thing", note: "a native predator: hound form · spines · ember eyes · hunts in packs", make: enemy("thing") },
   { name: "Warden", note: "dark plate · red tabard · the cleaver · Noah under the mask", make: enemy("warden") },
