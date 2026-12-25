@@ -161,8 +161,8 @@ class Medevac extends Tale {
         run: () => void this.holdNight(),
       },
       {
-        at: () => this.L(3.6, 1.2, 0.4),
-        r: 2.2,
+        at: () => this.L(4.0, 1.2, 2.4),
+        r: 1.5,
         label: "Read the flight log",
         when: () => this.step !== "" && this.step !== "meadow",
         run: async () => {
@@ -177,7 +177,7 @@ class Medevac extends Tale {
       },
       {
         at: () => this.L(3.0, 1.2, -1.2),
-        r: 2.4,
+        r: 2.0,
         label: "The flight recorder",
         when: () => this.step === "choose",
         run: () => void this.decide(),
@@ -343,7 +343,9 @@ class Medevac extends Tale {
     this.box(1.2, 0.06, 1.0, white, 4.0, this.G(4, 2), 2.4, 0.7, false);
     this.box(2.0, 0.25, 0.6, std(0x9aa0a4, { metalness: 0.6 }), 3.4, this.G(3.4, -2), -2.0, -0.3, false);
     this.box(0.35, 0.25, 0.45, std(0xff7a1a, { roughness: 0.5 }), 3.0, this.G(3, -1.2), -1.2, 0.4, false);
-    this.box(0.5, 0.3, 0.35, std(0xe86a1a), 3.8, this.G(3.8, 0.4), 0.4, 0.2, false);
+    // the kneeboard: a grey clipboard thrown onto the door panel
+    this.box(0.24, 0.025, 0.33, std(0x2c3034, { roughness: 0.7 }), 4.1, this.G(4, 2) + 0.06, 2.35, 1.1, false);
+    this.box(0.2, 0.01, 0.26, std(0xe8e2d4, { roughness: 0.9 }), 4.1, this.G(4, 2) + 0.085, 2.35, 1.1, false);
     const scorch = new THREE.Mesh(new THREE.CircleGeometry(4, 20), std(0x2a2420, { roughness: 1, transparent: true, opacity: 0.55, depthWrite: false }));
     scorch.rotation.x = -Math.PI / 2;
     scorch.position.set(-1, this.G(-1, 0) + 0.03, 0);
