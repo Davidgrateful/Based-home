@@ -10,6 +10,7 @@
 
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { addSolid } from "./solids";
 import { highwayY, HW_HALF, HW_Z, OVERPASS_X, overpassY } from "./open";
 import { heightAt } from "./world";
@@ -214,21 +215,45 @@ interface CarType {
   name: string;
   len: number;
   h: number;
+  /** body width (without mirrors) */
+  w: number;
   wheel: number;
+  /** wheelbase, and the front overhang (bumper to front axle) */
+  wb: number;
+  fo: number;
   /** the painted lower body, up to the window line */
   body: [number, number][];
   /** the greenhouse: all glass, with the roof panel laid on top */
   glass: [number, number][];
   /** roof panel: from x0 to x1 at height y */
   roof: [number, number, number];
+  /** a pickup's open bed: x from, x to, rail height */
+  bed?: [number, number, number];
+}
+// Profiles drawn once at a nominal size, then scaled to real measurements
+// (midsize sedan 4.8 x 1.85 x 1.44 m, wheelbase 2.85; compact hatch 4.1 x
+// 1.78 x 1.47; midsize SUV 4.75 x 1.92 x 1.75; full-size crew-cab pickup
+// 5.9 x 2.03 x 1.92, wheelbase 3.7).
+function sized(t: Omit<CarType, "len" | "h"> & { len0: number; h0: number }, len: number, h: number): CarType {
+  const sx = len / t.len0;
+  const sy = h / t.h0;
+  const P = (pts: [number, number][]) => pts.map(([x, y]) => [x * sx, y * sy] as [number, number]);
+  return {
+    ...t,
+    len,
+    h,
+    body: P(t.body),
+    glass: P(t.glass),
+    roof: [t.roof[0] * sx, t.roof[1] * sx, t.roof[2] * sy],
+    bed: t.bed ? [t.bed[0] * sx, t.bed[1] * sx, t.bed[2] * sy] : undefined,
+  };
 }
 const TYPES: CarType[] = [
-  { name: "sedan", len: 4.6, h: 1.45, wheel: 0.33, body: [[-2.3, 0.32], [2.3, 0.32], [2.3, 0.74], [2.02, 0.92], [1.15, 1.0], [-1.65, 1.03], [-2.3, 0.94]], glass: [[1.12, 0.99], [0.55, 1.4], [-0.95, 1.44], [-1.62, 1.02]], roof: [-0.98, 0.58, 1.44] },
-  { name: "hatch", len: 4.0, h: 1.46, wheel: 0.32, body: [[-2, 0.32], [2, 0.32], [2, 0.74], [1.72, 0.92], [0.9, 1.0], [-2, 1.03]], glass: [[0.88, 0.99], [0.34, 1.42], [-1.72, 1.45], [-1.96, 1.02]], roof: [-1.75, 0.37, 1.45] },
-  { name: "suv", len: 4.8, h: 1.82, wheel: 0.38, body: [[-2.4, 0.4], [2.4, 0.4], [2.4, 0.95], [2.12, 1.12], [1.25, 1.2], [-2.4, 1.22]], glass: [[1.22, 1.19], [0.84, 1.77], [-2.28, 1.82], [-2.38, 1.21]], roof: [-2.3, 0.86, 1.82] },
-  { name: "pickup", len: 5.3, h: 1.78, wheel: 0.38, body: [[-2.65, 0.4], [2.65, 0.4], [2.65, 0.95], [2.3, 1.1], [1.4, 1.15], [-2.65, 1.15]], glass: [[1.38, 1.14], [1.0, 1.74], [-0.32, 1.78], [-0.4, 1.14]], roof: [-0.36, 1.02, 1.78] },
+  sized({ name: "sedan", len0: 4.6, h0: 1.45, w: 1.85, wheel: 0.33, wb: 2.85, fo: 0.95, body: [[-2.3, 0.32], [2.3, 0.32], [2.3, 0.74], [2.02, 0.92], [1.15, 1.0], [-1.65, 1.03], [-2.3, 0.94]], glass: [[1.12, 0.99], [0.55, 1.4], [-0.95, 1.44], [-1.62, 1.02]], roof: [-0.98, 0.58, 1.44] }, 4.8, 1.44),
+  sized({ name: "hatch", len0: 4.0, h0: 1.46, w: 1.78, wheel: 0.31, wb: 2.6, fo: 0.82, body: [[-2, 0.32], [2, 0.32], [2, 0.74], [1.72, 0.92], [0.9, 1.0], [-2, 1.03]], glass: [[0.88, 0.99], [0.34, 1.42], [-1.72, 1.45], [-1.96, 1.02]], roof: [-1.75, 0.37, 1.45] }, 4.1, 1.47),
+  sized({ name: "suv", len0: 4.8, h0: 1.82, w: 1.92, wheel: 0.37, wb: 2.8, fo: 0.92, body: [[-2.4, 0.4], [2.4, 0.4], [2.4, 0.95], [2.12, 1.12], [1.25, 1.2], [-2.4, 1.22]], glass: [[1.22, 1.19], [0.84, 1.77], [-2.28, 1.82], [-2.38, 1.21]], roof: [-2.3, 0.86, 1.82] }, 4.75, 1.75),
+  sized({ name: "pickup", len0: 5.3, h0: 1.78, w: 2.03, wheel: 0.4, wb: 3.7, fo: 0.98, body: [[-2.65, 0.4], [2.65, 0.4], [2.65, 0.95], [2.3, 1.1], [1.4, 1.15], [-2.65, 1.15]], glass: [[1.38, 1.14], [1.0, 1.74], [-0.32, 1.78], [-0.4, 1.14]], roof: [-0.36, 1.02, 1.78], bed: [-2.6, -0.45, 1.15] }, 5.9, 1.92),
 ];
-const WIDTH = 1.8;
 
 function extrude(profile: [number, number][], depth: number, bevel: number) {
   const s = new THREE.Shape(profile.map(([x, y]) => new THREE.Vector2(x, y)));
@@ -427,6 +452,7 @@ export class Highway {
     TYPES.forEach((T, ti) => {
       const mine = this.cars.filter((c) => c.t === ti);
       if (!mine.length) return;
+      const WIDTH = T.w;
       const body = new THREE.InstancedMesh(extrude(T.body, WIDTH - 0.1, 0.05), bodyMat, mine.length);
       const glass = new THREE.InstancedMesh(extrude(T.glass, WIDTH - 0.26, 0.03), glassMat, mine.length);
       const [r0, r1, ry] = T.roof;
@@ -443,6 +469,18 @@ export class Highway {
       const sillG = new THREE.BoxGeometry(T.len + 0.06, 0.2, WIDTH + 0.02);
       sillG.translate(0, T.wheel - 0.02, 0);
       const sill = new THREE.InstancedMesh(sillG, trimMat, mine.length);
+      // bumpers front and back, door mirrors at the base of the windscreen,
+      // and (a pickup) the open bed, dark inside
+      const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+      const belt = T.glass[0][1];
+      const parts = [
+        box(0.16, 0.24, WIDTH + 0.04, T.len / 2 + 0.02, T.wheel + 0.12, 0),
+        box(0.16, 0.24, WIDTH + 0.04, -T.len / 2 - 0.02, T.wheel + 0.12, 0),
+        box(0.18, 0.12, 0.2, T.glass[0][0] - 0.12, belt + 0.08, WIDTH / 2 + 0.1),
+        box(0.18, 0.12, 0.2, T.glass[0][0] - 0.12, belt + 0.08, -WIDTH / 2 - 0.1),
+      ];
+      if (T.bed) parts.push(box(T.bed[1] - T.bed[0], 0.04, WIDTH - 0.2, (T.bed[0] + T.bed[1]) / 2, T.bed[2] + 0.005, 0));
+      const trim = new THREE.InstancedMesh(mergeGeometries(parts), trimMat, mine.length);
       mine.forEach((c, i) => {
         const y = highwayY(c.x) + (Math.abs(c.z - HW_Z) > HW_HALF ? heightAt(c.x, c.z) - highwayY(c.x) : 0);
         m.compose(new THREE.Vector3(c.x, y, c.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(c.tilt, c.yaw, 0, "YXZ")), new THREE.Vector3(1, 1, 1));
@@ -450,6 +488,7 @@ export class Highway {
         glass.setMatrixAt(i, m);
         sill.setMatrixAt(i, m);
         roof.setMatrixAt(i, m);
+        trim.setMatrixAt(i, m);
         for (const sz of [-1, 1]) {
           const lm = new THREE.Matrix4().makeTranslation(0, 0, sz * (WIDTH / 2 - 0.3)).premultiply(m);
           heads.setMatrixAt(i * 2 + (sz > 0 ? 1 : 0), lm);
@@ -458,16 +497,16 @@ export class Highway {
         col.setHex(c.burnt ? 0x1d1a18 : c.color).multiplyScalar(0.8 + ((c.x * 13.1) % 1 + 1) % 1 * 0.25);
         body.setColorAt(i, col);
         roof.setColorAt(i, col);
-        const wx = T.len / 2 - 0.85;
-        for (const sx of [-1, 1])
+        const axF = T.len / 2 - T.fo;
+        for (const wx of [axF, axF - T.wb])
           for (const sz of [-1, 1]) {
-            wm.makeTranslation(sx * wx, T.wheel, sz * (WIDTH / 2 - 0.12)).scale(new THREE.Vector3(T.wheel, T.wheel, 1));
+            wm.makeTranslation(wx, T.wheel, sz * (WIDTH / 2 - 0.12)).scale(new THREE.Vector3(T.wheel, T.wheel, 1));
             wheelIM.setMatrixAt(wi++, wm.premultiply(m));
           }
         // solid: you can't walk through it, and you can stand on the roof
         addSolid(null, T.len, T.h, WIDTH, c.x, y + T.h / 2, c.z, { rot: [c.tilt, c.yaw, 0], footing: "metal" });
       });
-      for (const x of [body, glass, sill, roof, heads, tails]) {
+      for (const x of [body, glass, sill, roof, heads, tails, trim]) {
         x.castShadow = x.receiveShadow = true;
         this.group.add(x);
       }
@@ -559,7 +598,7 @@ export class Highway {
     // wheels
     const tyreG = new THREE.CylinderGeometry(0.52, 0.52, 0.34, 16);
     tyreG.rotateX(Math.PI / 2);
-    for (const x of [L / 2 - 1.3, -L / 2 + 2.2])
+    for (const x of [L / 2 + 0.55, -L / 2 + 2.8])
       for (const s of [-1, 1]) {
         const w = new THREE.Mesh(tyreG, black);
         w.position.set(x, 0.52, s * (W / 2 - 0.15));
@@ -633,6 +672,54 @@ export class Highway {
       g.add(s);
       this.hazard.push(mat);
     }
+    // the eight-light warning system: amber inboard, red outboard, front and back
+    const amberM = new THREE.MeshStandardMaterial({ color: 0x5a3a08, emissive: 0x2a1600, roughness: 0.3 });
+    const redM = new THREE.MeshStandardMaterial({ color: 0x4a0a08, emissive: 0x140202, roughness: 0.3 });
+    const lampG = new THREE.CylinderGeometry(0.1, 0.1, 0.06, 14).rotateZ(Math.PI / 2);
+    const header = (end: number) => {
+      const x = end * (L / 2 + 0.06);
+      for (const [z, m] of [[0.62, amberM], [-0.62, amberM], [1.0, redM], [-1.0, redM]] as const) {
+        const l = new THREE.Mesh(lampG, m);
+        l.position.set(x, TOP - 0.16, z);
+        g.add(l);
+      }
+      const word = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.95, 0.2),
+        new THREE.MeshStandardMaterial({
+          map: canvasTex(256, 54, (c) => {
+            c.fillStyle = "#cf9a1e";
+            c.fillRect(0, 0, 256, 54);
+            c.fillStyle = "#111";
+            c.font = "bold 40px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+            c.textAlign = "center";
+            c.fillText("SCHOOL BUS", 128, 42);
+          }),
+          roughness: 0.6,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+        }),
+      );
+      word.position.set(x + end * 0.01, TOP - 0.16, 0);
+      word.rotation.y = end > 0 ? Math.PI / 2 : -Math.PI / 2;
+      g.add(word);
+    };
+    header(1);
+    header(-1);
+    // glossy black bumpers
+    box(0.22, 0.32, W + 0.12, L / 2 + 1.28, 0.55, 0, black);
+    box(0.22, 0.32, W + 0.12, -L / 2 - 0.12, 0.55, 0, black);
+    // the crossing arm, folded against the front bumper on the door side
+    box(0.05, 0.05, 1.5, L / 2 + 1.42, 0.62, W / 2 - 0.75, yellow);
+    // mirrors: flat ones at the windscreen corners, convex cross-view ones on the hood
+    const chrome = std(0x1a1a1a, { roughness: 0.35, metalness: 0.6 });
+    for (const s of [-1, 1]) {
+      box(0.06, 0.42, 0.22, L / 2 + 0.05, 2.05, s * (W / 2 + 0.3), chrome);
+      box(0.04, 0.04, 0.32, L / 2 + 0.05, 2.05, s * (W / 2 + 0.14), chrome);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), std(0x2a2e32, { roughness: 0.15, metalness: 0.8 }));
+      ball.position.set(L / 2 + 1.15, 1.75, s * (W / 2 - 0.05));
+      g.add(ball);
+      box(0.03, 0.4, 0.03, L / 2 + 1.15, 1.5, s * (W / 2 - 0.05), chrome);
+    }
     // the stop arm, folded out
     const stop = new THREE.Mesh(
       new THREE.CircleGeometry(0.3, 8),
@@ -681,7 +768,7 @@ export class Highway {
     g.position.set(VAN_X, heightAt(VAN_X, VAN_Z), VAN_Z);
     g.rotation.set(0.02, Math.PI - 0.1, 0.03);
     this.group.add(g);
-    const T: CarType = { name: "van", len: 5.6, h: 2.45, wheel: 0.38, roof: [-2.8, 1.65, 2.42], body: [[-2.8, 0.4], [2.8, 0.4], [2.8, 1.0], [2.5, 1.22], [2.0, 1.45], [1.65, 2.35], [-2.8, 2.42]], glass: [[1.95, 1.5], [1.67, 2.25], [1.05, 2.27], [1.05, 1.5]] };
+    const T: CarType = { name: "van", len: 5.6, h: 2.45, w: 1.98, wb: 3.66, fo: 0.95, wheel: 0.38, roof: [-2.8, 1.65, 2.42], body: [[-2.8, 0.4], [2.8, 0.4], [2.8, 1.0], [2.5, 1.22], [2.0, 1.45], [1.65, 2.35], [-2.8, 2.42]], glass: [[1.95, 1.5], [1.67, 2.25], [1.05, 2.27], [1.05, 1.5]] };
     const body = new THREE.Mesh(extrude(T.body, 1.9, 0.05), std(0xe6e4de, { roughness: 0.4, metalness: 0.25 }));
     const glass = new THREE.Mesh(extrude(T.glass, 1.98, 0), new THREE.MeshStandardMaterial({ color: 0x0b0e12, roughness: 0.12, metalness: 0.7 }));
     body.castShadow = body.receiveShadow = true;
