@@ -64,6 +64,7 @@ import { toggleMap } from "./map";
 import { RELAYS, road } from "./road";
 import { watch } from "./watch";
 import { evac } from "./evac";
+import { drive_ } from "./drive";
 import { bindVillageStage, village } from "./village";
 import { towers } from "./towers";
 const SHAPE_X = SHAPE_POS.x;
@@ -1233,7 +1234,7 @@ export function storyUpdate(dt: number) {
   const echo = echoInteract();
   const sv = [...(story.stage === "ch2" ? chapterTwo.interacts() : []), ...(story.stage === "road" ? road.interacts() : []), ...(story.stage === "watch" ? watch.interacts() : []), ...(story.stage === "village" ? village.interacts() : []), ...(story.stage === "pylons" ? towers.interacts() : []), ...survival.interacts(story.stage), ...tradingPost.interacts(), ...(state.exited ? base.interacts(story.stage) : []), ...(state.exited ? safeRooms.interacts(String(save.flags.chapter ?? story.stage)) : [])];
   const quiet = [...stealth.interacts(), ...arsenal.interacts()];
-  const finds = [...evidenceInteracts(), ...fileInteracts(), ...sideInteracts(world.scene), ...(state.exited ? evac.interacts() : []), ...rheaInteracts(), ...vignetteInteracts(), ...directorInteracts()];
+  const finds = [...evidenceInteracts(), ...fileInteracts(), ...sideInteracts(world.scene), ...(state.exited ? evac.interacts() : []), ...(state.exited ? drive_.interacts() : []), ...rheaInteracts(), ...vignetteInteracts(), ...directorInteracts()];
   runInteractions(echo ? [...quiet, ...interacts, ...sv, ...finds, echo] : [...quiet, ...interacts, ...sv, ...finds]);
   survival.update(dt, story.stage);
   evac.update(dt);

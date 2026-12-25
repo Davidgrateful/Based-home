@@ -486,6 +486,7 @@ export interface AmbulanceParts {
   axe: THREE.Group;
   /** red / blue light-bar materials, flashed by the world */
   roofLights: THREE.MeshStandardMaterial[];
+  wheels: THREE.Group[];
 }
 
 export function buildAmbulance(glowTexture: () => THREE.Texture): AmbulanceParts {
@@ -762,6 +763,7 @@ export function buildAmbulance(glowTexture: () => THREE.Texture): AmbulanceParts
     }
   }
 
+  const wheels: THREE.Group[] = [];
   // ---------- wheels: single at the back (it's a van), the front left knocked askew
   {
     const tyreGeo = new THREE.TorusGeometry(0.29, 0.11, 12, 28);
@@ -772,6 +774,8 @@ export function buildAmbulance(glowTexture: () => THREE.Texture): AmbulanceParts
     const rim = std(0x7d8287, { metalness: 0.7, roughness: 0.4, envMap: env });
     const wheel = (x: number, z: number, steer = 0, camber = 0) => {
       const w = new THREE.Group();
+      w.userData = { front: z === AX_F, side: Math.sign(x) };
+      wheels.push(w);
       const tyre = new THREE.Mesh(tyreGeo, rubber);
       tyre.rotation.y = Math.PI / 2;
       tyre.scale.z = 1.45;
@@ -1106,7 +1110,7 @@ export function buildAmbulance(glowTexture: () => THREE.Texture): AmbulanceParts
   g.add(light);
 
   bake(g, statics);
-  return { group: g, doorL, doorR, light, monitor, axe, roofLights };
+  return { group: g, doorL, doorR, light, monitor, axe, roofLights, wheels };
 }
 
 /** Merge everything that never moves into one mesh per material: a few dozen

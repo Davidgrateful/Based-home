@@ -78,7 +78,30 @@ input.touch = TOUCH;
 export const player = new Player(scene);
 player.touchCam = TOUCH;
 player.cameraBlockers = world.cameraBlockers;
-player.camAvoid = (p) => p.x > AMBULANCE.minX - 0.2 && p.x < AMBULANCE.maxX + 0.2 && p.z > AMBULANCE.minZ - 0.2 && p.z < AMBULANCE.maxZ + 0.35 && p.y < 3.1;
+/** A point in the ambulance's own frame (it can be driven off its scar now). */
+const _al = { x: 0, z: 0, y: 0 };
+export function ambLocal(x: number, z: number, y = 0) {
+  const a = world.ambulance;
+  const dx = x - a.position.x;
+  const dz = z - a.position.z;
+  const c = Math.cos(a.rotation.y);
+  const s = Math.sin(a.rotation.y);
+  _al.x = dx * c - dz * s;
+  _al.z = dx * s + dz * c;
+  _al.y = y - a.position.y;
+  return _al;
+}
+/** ...and back out to the world */
+export function ambWorld(lx: number, lz: number) {
+  const a = world.ambulance;
+  const c = Math.cos(a.rotation.y);
+  const s = Math.sin(a.rotation.y);
+  return { x: a.position.x + lx * c + lz * s, z: a.position.z - lx * s + lz * c };
+}
+player.camAvoid = (p) => {
+  const l = ambLocal(p.x, p.z, p.y);
+  return l.x > AMBULANCE.minX - 0.2 && l.x < AMBULANCE.maxX + 0.2 && l.z > AMBULANCE.minZ - 0.2 && l.z < AMBULANCE.maxZ + 0.35 && l.y < 3.1;
+};
 export const enemies = new EnemyManager(scene, world.colliders);
 /** the open world around the valley: streamed ground and woods */
 export const outer = new OuterWorld(scene, world.groundMat, world.forest);
@@ -130,7 +153,8 @@ export const bounds = {
    *  under you that's no more than a step above `feet` (default: the terrain,
    *  so low floors count and roofs don't). */
   groundAt(x: number, z: number, feet?: number) {
-    if (x > AMBULANCE.minX && x < AMBULANCE.maxX && z > AMBULANCE.minZ && z < AMBULANCE.maxZ) return 0.36;
+    const l = ambLocal(x, z);
+    if (l.x > AMBULANCE.minX && l.x < AMBULANCE.maxX && l.z > AMBULANCE.minZ && l.z < AMBULANCE.maxZ) return world.ambulance.position.y + 0.36;
     const t = heightAt(x, z);
     return Math.max(t, solidTop(x, z, feet ?? t));
   },
@@ -156,13 +180,19 @@ export const bounds = {
       }
     }
     const b = { minX: AMBULANCE.minX - r, maxX: AMBULANCE.maxX + r, minZ: AMBULANCE.minZ - 2.1 - r, maxZ: AMBULANCE.maxZ + r };
-    if (p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ) {
-      const pen = [p.x - b.minX, b.maxX - p.x, p.z - b.minZ, b.maxZ - p.z];
+    const al = ambLocal(p.x, p.z, p.y);
+    // (riding in it, you're inside the box: no push)
+    if (!player.inVehicle && al.y < 3.2 && al.x > b.minX && al.x < b.maxX && al.z > b.minZ && al.z < b.maxZ) {
+      let { x, z } = al;
+      const pen = [x - b.minX, b.maxX - x, z - b.minZ, b.maxZ - z];
       const i = pen.indexOf(Math.min(...pen));
-      if (i === 0) p.x = b.minX;
-      else if (i === 1) p.x = b.maxX;
-      else if (i === 2) p.z = b.minZ;
-      else p.z = b.maxZ;
+      if (i === 0) x = b.minX;
+      else if (i === 1) x = b.maxX;
+      else if (i === 2) z = b.minZ;
+      else z = b.maxZ;
+      const w = ambWorld(x, z);
+      p.x = w.x;
+      p.z = w.z;
     }
     // the open world's trees
     for (const c of outer.near) {
@@ -310,7 +340,13 @@ export interface Interact {
   run: () => void;
 }
 
+/** Behind the wheel, the only thing you can do is get out. */
+let vehicleExit: Interact | null = null;
+export function setVehicleExit(i: Interact | null) {
+  vehicleExit = i;
+}
 export function runInteractions(list: Interact[]) {
+  if (vehicleExit) list = [vehicleExit];
   let near: Interact | null = null;
   let nd = Infinity;
   // up a tower you can't reach what's on the ground under you, and back

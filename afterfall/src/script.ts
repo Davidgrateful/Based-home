@@ -1578,3 +1578,19 @@ export const EVAC_TELL: Line[] = [
   ["RHEA", "Leave the bag with her. Let her keep it."],
 ];
 export const EVAC_END: Line[] = [["RHEA", "Everyone left the same night. Not everyone stopped trying to get someone home."]];
+
+// ------------------------------------------------------------------ side story: fix the ambulance
+export const AMB_LOOK: Line[] = [
+  ["YOU", "Battery's flat. Front left wheel's snapped on the hub. And the tank's bone dry."],
+  ["RHEA", "Everything on the highway was left with the keys in. Batteries, wheels, fuel. It's all down there, south."],
+  ["RHEA", "Get it running and I'll never walk to the Station again."],
+];
+export const AMB_BATTERY: Line[] = [["YOU", "The news van's battery. It still holds a charge. Just."]];
+export const AMB_WHEEL: Line[] = [["YOU", "Same bolt pattern, near enough. Sorry, whoever you were."]];
+export const AMB_FUEL: Line[] = [["YOU", "A jerry can behind the tent, half full. Meridian never came back for it."]];
+export const AMB_FIXED: Line[] = [
+  ["YOU", "Battery in. Wheel on. Fuel in."],
+  ["RHEA", "Go on, then. Turn it."],
+  ["YOU", "...She runs."],
+  ["RHEA", "Nine years I've walked everywhere. Don't you dare put it in a ditch."],
+];

@@ -389,6 +389,8 @@ export class World {
   interiorLight: THREE.PointLight;
   monitorMat: THREE.MeshStandardMaterial;
   axeProp: THREE.Group;
+  /** the four wheels (userData: front, side), for driving */
+  ambWheels: THREE.Group[] = [];
   roofLights: THREE.MeshStandardMaterial[] = [];
   fires: { light: THREE.PointLight; fire: Fire; base: number }[] = [];
   beaconLight: THREE.PointLight;
@@ -806,6 +808,7 @@ export class World {
     this.interiorLight = amb.light;
     this.monitorMat = amb.monitor;
     this.axeProp = amb.axe;
+    this.ambWheels = amb.wheels;
 
     this.buildPlane();
     this.buildCrashDebris();

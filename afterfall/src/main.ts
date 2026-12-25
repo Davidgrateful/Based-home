@@ -57,6 +57,7 @@ village.threat = (k) => threats.force(k);
 import { FILES, renderFilesCount } from "./files";
 import { _quests as sideQuests } from "./sidequests";
 import { evac, evacSpots } from "./evac";
+import { drive_ } from "./drive";
 import { footingAt, type Underfoot } from "./footing";
 import type { Enemy } from "./enemies";
 import { heightAt } from "./world";
@@ -840,6 +841,7 @@ function tick(now?: number) {
     }
     wasDead = state.dead;
     player.danger = enemies.list.some((e) => e.alive && e.kind !== "thing" && !e.unaware && e.model.root.visible && e.pos.distanceTo(player.pos) < 14);
+    if (!state.paused) drive_.update(dt);
     if (!state.dead && !state.paused) {
       bodyFeel(dt);
       lockUpdate(dt);
@@ -997,6 +999,7 @@ requestAnimationFrame(() =>
   highway,
   evac,
   evacSpots,
+  drive: drive_,
   solids,
   solidsDebug: () => solidsDebug(world.scene),
   signsFresh: () => signs.freshCount,

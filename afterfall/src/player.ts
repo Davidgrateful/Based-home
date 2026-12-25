@@ -157,6 +157,9 @@ export class Player {
   camAvoid?: (p: THREE.Vector3) => boolean;
   /** the farthest the camera may sit from the head (small rooms pull it in) */
   camCap = Infinity;
+  /** driving: the camera pulls back and up into a chase cam, the body hides */
+  camExtra = 0;
+  inVehicle = false;
   swingYaw = 0;
   /** Returns the yaw toward a nearby enemy, or null. Used on touch screens. */
   /** The nearest enemy's bearing within range (and, if given, within `cone` radians of where you look). */
@@ -546,7 +549,7 @@ export class Player {
       m.body.rotation.x = this.dashT > 0 ? 0.35 : 0;
     }
     }
-    m.root.visible = !this.firstPerson || this.camDist > 0.8;
+    m.root.visible = !this.inVehicle && (!this.firstPerson || this.camDist > 0.8);
 
     // ---- camera
     // A camera operator, not a rigid arm: it trails the body a fraction,
@@ -559,13 +562,13 @@ export class Player {
     this.focusK += ((this.camFocus ? 1 : 0) - this.focusK) * Math.min(1, dt * 3);
     if (this.camFocus) this.focusAt.copy(this.camFocus);
     // locked on: in tighter over the shoulder; talking: a slow push-in
-    const want = (this.touchCam ? 5.6 : 6.1) - this.tension * 1.5 + this.sprintCam * 0.6 - this.focusK * 1.1 - this.talkK * 1.2;
+    const want = (this.touchCam ? 5.6 : 6.1) + this.camExtra - this.tension * 1.5 + this.sprintCam * 0.6 - this.focusK * 1.1 - this.talkK * 1.2;
     this.camDist += ((this.firstPerson ? 0 : want) - this.camDist) * Math.min(1, dt * 2.2);
     // a capped camera (a small room) keeps the pivot at head height, under the ceiling
     const reach = Math.min(1, Math.min(this.camDist, this.camCap) / 5.2);
     // the pivot follows the head with a little lag; vertically more, so a jump
     // or a step doesn't yank the frame
-    const headAt = new THREE.Vector3(this.pos.x, this.pos.y + 1.7 + reach * 0.5 - this.crouchK * 0.55, this.pos.z);
+    const headAt = new THREE.Vector3(this.pos.x, this.pos.y + 1.7 + reach * 0.5 - this.crouchK * 0.55 + this.camExtra * 0.2, this.pos.z);
     if (!this.pivotInit || this.firstPerson || headAt.distanceToSquared(this.pivot) > 25) {
       this.pivot.copy(headAt);
       this.pivotInit = true;
@@ -589,7 +592,7 @@ export class Player {
       Math.cos(this.yaw) * Math.cos(this.pitch),
     );
     const camRight = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
-    const side = reach * (0.62 + this.focusK * 0.28);
+    const side = this.inVehicle ? 0 : reach * (0.62 + this.focusK * 0.28);
     let dist = Math.min(this.camDist, this.camCap);
     if (this.cameraBlockers.length && dist > 0.5) {
       // what's between the head and where the camera wants to be
