@@ -9,22 +9,57 @@ import { save } from "./save";
 import { regionAt, REGIONS } from "./regions";
 import { CASE_POS } from "./signs";
 import { ARENA, BASIN_C, BASIN_R, BEACON, CAMP, CHOIR_C, DEAD_TREE, heightAt, MAST, OLD_CAMP, PYLONS, SHED, SCAR, SETTLEMENT, STATION, TRADE, VILLAGE, WORLD_RADIUS } from "./world";
+import { ACCESS, forestDensity, HALF, HW_HALF, HW_Z, inCore, inWorld, OVERPASS_X, PLACES, Z0 } from "./open";
+import { BUS_X, BUS_Z, CHECKPOINT_X, VAN_X, VAN_Z } from "./highway";
+import { LOW } from "./ctx";
 import { designation, EVIDENCE, evidenceFound, knownPatients, LANDMARKS, landmarkFound } from "./history";
 
-// World window drawn by the map (north = +z is up, east = -x is right).
+// The sheet covers the whole open world (north = +z is up, east = -x is
+// right); the valley gets its own finer survey laid over the middle.
 const CX = 0;
-const CZ = 75;
-const SPAN = 520;
-const GRID = 72; // fog cells per side (~7.2 m each)
-const FOG_V = "v2:"; // bump when the window changes; older reveals are dropped
+const CZ = Z0;
+const SPAN = 2 * HALF;
+const GRID = 280; // fog cells per side (~7.1 m each)
+const FOG_V = "v3:"; // bump when the window changes
 const REVEAL = 26; // metres revealed around the player
+// the valley survey's window (and the v2 fog's, which covered only this)
+const VCX = 0;
+const VCZ = 75;
+const VSPAN = 520;
 
 const fog = new Uint8Array(GRID * GRID);
+/** bounds of what's been walked, kept as cells are revealed */
+const seenBox = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, n: 0 };
+const cellX = (k: number) => CX - (((k % GRID) + 0.5) / GRID - 0.5) * SPAN;
+const cellZ = (k: number) => CZ - ((Math.floor(k / GRID) + 0.5) / GRID - 0.5) * SPAN;
+function reveal(k: number) {
+  if (fog[k]) return false;
+  fog[k] = 1;
+  const x = cellX(k), z = cellZ(k);
+  seenBox.x0 = Math.min(seenBox.x0, x); seenBox.x1 = Math.max(seenBox.x1, x);
+  seenBox.z0 = Math.min(seenBox.z0, z); seenBox.z1 = Math.max(seenBox.z1, z);
+  seenBox.n++;
+  return true;
+}
 (() => {
   try {
-    if (!save.fog.startsWith(FOG_V)) return;
-    const bin = atob(save.fog.slice(FOG_V.length));
-    for (let i = 0; i < fog.length; i++) fog[i] = (bin.charCodeAt(i >> 3) >> (i & 7)) & 1;
+    if (save.fog.startsWith(FOG_V)) {
+      const bin = atob(save.fog.slice(FOG_V.length));
+      for (let i = 0; i < fog.length; i++) if ((bin.charCodeAt(i >> 3) >> (i & 7)) & 1) reveal(i);
+    } else if (save.fog.startsWith("v2:")) {
+      // the old valley-only sheet: carry every walked cell across
+      const G2 = 72;
+      const bin = atob(save.fog.slice(3));
+      for (let i = 0; i < G2 * G2; i++) {
+        if (!((bin.charCodeAt(i >> 3) >> (i & 7)) & 1)) continue;
+        const x = VCX - (((i % G2) + 0.5) / G2 - 0.5) * VSPAN;
+        const z = VCZ - ((Math.floor(i / G2) + 0.5) / G2 - 0.5) * VSPAN;
+        for (const [ox, oz] of [[0, 0], [-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]]) {
+          const c = cellOf(x + ox, z + oz);
+          if (c >= 0) reveal(c);
+        }
+      }
+    }
   } catch {}
 })();
 
@@ -37,13 +72,16 @@ function packFog() {
 }
 
 /** World → 0..1 map space. */
-const mx = (x: number) => 0.5 - (x - CX) / SPAN;
-const mz = (z: number) => 0.5 - (z - CZ) / SPAN;
-const cellOf = (x: number, z: number) => {
+function mx(x: number) { return 0.5 - (x - CX) / SPAN; }
+function mz(z: number) { return 0.5 - (z - CZ) / SPAN; }
+function cellOf(x: number, z: number) {
   const i = Math.floor(mx(x) * GRID);
   const j = Math.floor(mz(z) * GRID);
   return i < 0 || j < 0 || i >= GRID || j >= GRID ? -1 : j * GRID + i;
-};
+}
+/** valley survey space */
+const vx = (x: number) => 0.5 - (x - VCX) / VSPAN;
+const vz = (z: number) => 0.5 - (z - VCZ) / VSPAN;
 export const discovered = (x: number, z: number) => {
   const c = cellOf(x, z);
   return c >= 0 && fog[c] === 1;
@@ -71,11 +109,7 @@ export function mapUpdate(dt: number, walking: boolean) {
       for (let i = ci - n; i <= ci + n; i++) {
         if (i < 0 || j < 0 || i >= GRID || j >= GRID) continue;
         const d = Math.hypot(i - ci, j - cj) * cell;
-        const k = j * GRID + i;
-        if (d <= REVEAL && !fog[k]) {
-          fog[k] = 1;
-          dirty = true;
-        }
+        if (d <= REVEAL && reveal(j * GRID + i)) dirty = true;
       }
   }
   if (dirty && saveT <= 0) {
@@ -84,17 +118,31 @@ export function mapUpdate(dt: number, walking: boolean) {
     save.fog = packFog();
     persist();
   }
+  // draw the survey sheets a few rows a frame, so opening the map never stalls
+  if (!open && state.mode !== "title") sheets(3);
   if (open) draw();
+}
+
+let job: Generator<void, void> | null = null;
+/** Work on the survey sheets for up to `ms` milliseconds. */
+function sheets(ms: number) {
+  if (base && worldBase) return;
+  const t0 = performance.now();
+  while (!(base && worldBase) && performance.now() - t0 < ms) {
+    job ??= !base ? buildBase() : buildWorldBase();
+    if (job.next().done) job = null;
+  }
 }
 
 // ------------------------------------------------------------------ drawing
 let base: HTMLCanvasElement | null = null;
+let worldBase: HTMLCanvasElement | null = null;
 const BASE = 768;
 
 /** The survey sheet, drawn once: dark paper, hill shading, contour lines
  *  every 2.5 m (heavier every 10), the woods stippled in, the edge of the
  *  known world dashed. Fog is laid over it when the map is open. */
-function buildBase() {
+function* buildBase(): Generator<void, void> {
   const S = BASE;
   const c = document.createElement("canvas");
   c.width = c.height = S;
@@ -102,20 +150,20 @@ function buildBase() {
   const img = g.createImageData(S, S);
   const H = new Float32Array(S * S);
   const inside = new Uint8Array(S * S);
-  for (let py = 0; py < S; py++)
+  for (let py = 0; py < S; py++, py % 24 || (yield))
     for (let px = 0; px < S; px++) {
-      const x = CX - (px / S - 0.5) * SPAN;
-      const z = CZ - (py / S - 0.5) * SPAN;
+      const x = VCX - (px / S - 0.5) * VSPAN;
+      const z = VCZ - (py / S - 0.5) * VSPAN;
       const i = py * S + px;
       H[i] = heightAt(x, z);
       inside[i] = Math.hypot(x, z - 20) <= WORLD_RADIUS || Math.hypot(x - BASIN_C.x, z - BASIN_C.z) <= BASIN_R ? 1 : 0;
     }
-  for (let py = 0; py < S; py++)
+  for (let py = 0; py < S; py++, py % 24 || (yield))
     for (let px = 0; px < S; px++) {
       const i = py * S + px;
       const k = i * 4;
-      const x = CX - (px / S - 0.5) * SPAN;
-      const z = CZ - (py / S - 0.5) * SPAN;
+      const x = VCX - (px / S - 0.5) * VSPAN;
+      const z = VCZ - (py / S - 0.5) * VSPAN;
       // paper, with a little grain
       const grain = (Math.sin(px * 12.9898 + py * 78.233) * 43758.5453) % 1;
       let r = 30, gg = 28, b = 24;
@@ -135,10 +183,10 @@ function buildBase() {
       img.data[k] = r * n;
       img.data[k + 1] = gg * n;
       img.data[k + 2] = b * n;
-      img.data[k + 3] = 255;
+      img.data[k + 3] = inside[i] ? 255 : 0;
     }
   // contours: where the 2.5 m band changes between neighbours
-  for (let py = 0; py < S - 1; py++)
+  for (let py = 0; py < S - 1; py++, py % 24 || (yield))
     for (let px = 0; px < S - 1; px++) {
       const i = py * S + px;
       if (!inside[i]) continue;
@@ -154,8 +202,8 @@ function buildBase() {
   g.putImageData(img, 0, 0);
   // the woods: a stipple of small trunks; the Blackwood dense and dark
   for (const t of world.treeSpots) {
-    const x = mx(t.x) * S;
-    const y = mz(t.z) * S;
+    const x = vx(t.x) * S;
+    const y = vz(t.z) * S;
     if (t.kind === 1) {
       g.fillStyle = "rgba(10,12,11,0.85)";
       g.beginPath();
@@ -169,17 +217,68 @@ function buildBase() {
       g.stroke();
     }
   }
-  // edge of the known world
+  // the Basin's closed rim
   g.strokeStyle = "rgba(233,230,223,0.22)";
   g.setLineDash([4, 6]);
   g.beginPath();
-  g.arc(mx(0) * S, mz(20) * S, (WORLD_RADIUS / SPAN) * S, 0, Math.PI * 2);
-  g.stroke();
-  g.beginPath();
-  g.arc(mx(BASIN_C.x) * S, mz(BASIN_C.z) * S, (BASIN_R / SPAN) * S, 0, Math.PI * 2);
+  g.arc(vx(BASIN_C.x) * S, vz(BASIN_C.z) * S, (BASIN_R / VSPAN) * S, 0, Math.PI * 2);
   g.stroke();
   g.setLineDash([]);
   base = c;
+}
+
+/** The whole two kilometres at a coarser survey: hill shading, contours
+ *  every 10 m (heavier every 50), forest darker, the farms paler. */
+function* buildWorldBase(): Generator<void, void> {
+  const S = LOW ? 640 : 1024;
+  const c = document.createElement("canvas");
+  c.width = c.height = S;
+  const g = c.getContext("2d")!;
+  const img = g.createImageData(S, S);
+  const H = new Float32Array(S * S);
+  for (let py = 0; py < S; py++, py % 24 || (yield))
+    for (let px = 0; px < S; px++) H[py * S + px] = heightAt(CX - (px / S - 0.5) * SPAN, CZ - (py / S - 0.5) * SPAN);
+  for (let py = 0; py < S; py++, py % 24 || (yield))
+    for (let px = 0; px < S; px++) {
+      const i = py * S + px;
+      const k = i * 4;
+      const x = CX - (px / S - 0.5) * SPAN;
+      const z = CZ - (py / S - 0.5) * SPAN;
+      const grain = (Math.sin(px * 12.9898 + py * 78.233) * 43758.5453) % 1;
+      let r = 30, gg = 28, b = 24;
+      if (inWorld(x, z)) {
+        const hx = H[Math.min(i + 1, S * S - 1)] - H[i];
+        const shade = Math.max(-0.2, Math.min(0.2, -hx * 0.35));
+        const f = forestDensity(x, z);
+        r = 38 - f * 9; gg = 36 - f * 5; b = 31 - f * 4;
+        if (Math.hypot(x + 540, z + 330) < 300) { r += 6; gg += 5; b += 1; } // the farms
+        const l = 1 + shade;
+        r *= l; gg *= l; b *= l;
+        if (py < S - 1 && px < S - 1) {
+          const band = inCore(x, z) ? 2.5 : 10;
+          const a0 = Math.floor(H[i] / band);
+          const a1 = Math.floor(H[i + 1] / band);
+          const a2 = Math.floor(H[i + S] / band);
+          if (a0 !== a1 || a0 !== a2) {
+            const add = Math.max(a0, a1, a2) % (band === 10 ? 5 : 4) === 0 ? 30 : 15;
+            r += add; gg += add * 0.95; b += add * 0.85;
+          }
+        }
+      }
+      const n = 1 + (grain - 0.5) * 0.08;
+      img.data[k] = r * n;
+      img.data[k + 1] = gg * n;
+      img.data[k + 2] = b * n;
+      img.data[k + 3] = 255;
+    }
+  g.putImageData(img, 0, 0);
+  // the edge of the world: the hills close in past this
+  g.strokeStyle = "rgba(233,230,223,0.22)";
+  g.setLineDash([4, 6]);
+  const e = ((HALF - 30) / SPAN) * S;
+  g.strokeRect(S / 2 - e, S / 2 - e, e * 2, e * 2);
+  g.setLineDash([]);
+  worldBase = c;
 }
 
 /** Unsurveyed ground: darker paper, hatched. */
@@ -214,7 +313,11 @@ interface Mark {
 
 const near = (x: number, z: number) => () => discovered(x, z);
 const MARKS: Mark[] = [
-  { x: 0, z: 0, label: "Ambulance", kind: "warm" },
+  { get x() { return world.ambulance.position.x; }, get z() { return world.ambulance.position.z; }, label: "Ambulance", kind: "warm", known: () => true },
+  { x: BUS_X, z: BUS_Z, label: "School bus", kind: "plain" },
+  { x: VAN_X, z: VAN_Z, label: "News van", kind: "plain" },
+  { x: CHECKPOINT_X, z: HW_Z, label: "Checkpoint 3", kind: "danger" },
+  { x: OVERPASS_X, z: HW_Z, label: "Overpass", kind: "plain" },
   { x: CAMP.x, z: CAMP.z, label: "Fire", kind: "fire", lit: () => world.campfire.lit, known: () => !save.flags["camp:shelter"] },
   { x: CAMP.x, z: CAMP.z, label: "Camp", kind: "fire", lit: () => world.campfire.lit, known: () => !!save.flags["camp:shelter"] },
   { x: -12, z: 30, label: "Crash site", kind: "crash", known: () => true },
@@ -258,21 +361,18 @@ const tilt = (s: string) => {
 /** Frame what has been discovered (and you), so the first map is a small
  *  patch around the ambulance and it widens as you walk. */
 function fitView() {
-  let x0 = player.pos.x, x1 = x0, z0 = player.pos.z, z1 = z0;
   const cell = SPAN / GRID;
-  for (let k = 0; k < fog.length; k++) {
-    if (!fog[k]) continue;
-    const x = CX - (((k % GRID) + 0.5) / GRID - 0.5) * SPAN;
-    const z = CZ - ((Math.floor(k / GRID) + 0.5) / GRID - 0.5) * SPAN;
-    x0 = Math.min(x0, x - cell); x1 = Math.max(x1, x + cell);
-    z0 = Math.min(z0, z - cell); z1 = Math.max(z1, z + cell);
-  }
+  const x0 = Math.min(player.pos.x, seenBox.x0 - cell), x1 = Math.max(player.pos.x, seenBox.x1 + cell);
+  const z0 = Math.min(player.pos.z, seenBox.z0 - cell), z1 = Math.max(player.pos.z, seenBox.z1 + cell);
   const span = Math.min(SPAN, Math.max(130, Math.max(x1 - x0, z1 - z0) * 1.35));
   return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, span };
 }
 
+/** A1, B1 … Z1, AA1: survey squares lettered west to east. */
+const colName = (i: number) => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : "") + String.fromCharCode(65 + (i % 26));
+
 function draw() {
-  if (!base) buildBase();
+  sheets(Infinity);
   const S = canvas.width;
   const g = canvas.getContext("2d")!;
   const v = fitView();
@@ -282,7 +382,29 @@ function draw() {
   g.fillStyle = "#151412";
   g.fillRect(0, 0, S, S);
   g.imageSmoothingEnabled = true;
-  g.drawImage(base!, ...src(base!.width), 0, 0, S, S);
+  g.drawImage(worldBase!, ...src(worldBase!.width), 0, 0, S, S);
+  // the valley's finer survey, laid over its part of the sheet
+  const vs = (VSPAN / v.span) * S;
+  g.drawImage(base!, sx(VCX + VSPAN / 2), sz(VCZ + VSPAN / 2), vs, vs);
+  // roads, inked so they stay sharp at any zoom
+  const mpp = v.span / S; // metres per pixel
+  g.lineCap = "round";
+  g.strokeStyle = "rgba(14,14,13,0.9)";
+  g.lineWidth = Math.max(2, (HW_HALF * 2) / mpp);
+  g.beginPath(); g.moveTo(sx(HALF), sz(HW_Z)); g.lineTo(sx(-HALF), sz(HW_Z)); g.stroke();
+  g.strokeStyle = "rgba(233,230,223,0.28)";
+  g.lineWidth = Math.max(0.6, 0.25 / mpp);
+  g.setLineDash([Math.max(2, 3 / mpp), Math.max(3, 9 / mpp)]);
+  g.beginPath(); g.moveTo(sx(HALF), sz(HW_Z)); g.lineTo(sx(-HALF), sz(HW_Z)); g.stroke();
+  g.setLineDash([]);
+  g.strokeStyle = "rgba(20,19,17,0.85)";
+  g.lineWidth = Math.max(1.4, 7 / mpp);
+  g.beginPath(); g.moveTo(sx(OVERPASS_X), sz(HW_Z - 260)); g.lineTo(sx(OVERPASS_X), sz(HW_Z + 260)); g.stroke();
+  g.strokeStyle = "rgba(120,104,82,0.75)";
+  g.lineWidth = Math.max(1, 4 / mpp);
+  g.beginPath();
+  ACCESS.forEach(([ax, az], i) => (i ? g.lineTo(sx(ax), sz(az)) : g.moveTo(sx(ax), sz(az))));
+  g.stroke();
 
   // unsurveyed ground: hatched dark paper through a feathered mask
   const fg = fogCanvas.getContext("2d")!;
@@ -302,21 +424,23 @@ function draw() {
   g.drawImage(fogOut, 0, 0);
 
   const u = S / 600; // type scale
-  // survey grid: every 50 m, lettered along the top and numbered down the side
+  // survey grid: squares lettered west to east, numbered north to south,
+  // every 50 m close in and every 250 m across the whole sheet
+  const step = v.span > 900 ? 250 : v.span > 400 ? 100 : 50;
   g.strokeStyle = "rgba(233,230,223,0.07)";
   g.lineWidth = 1;
   g.font = `500 ${9 * u}px "IBM Plex Mono", monospace`;
   g.fillStyle = "rgba(233,230,223,0.32)";
   g.textAlign = "left";
-  for (let wx = Math.ceil((v.x - v.span / 2) / 50) * 50; wx <= v.x + v.span / 2; wx += 50) {
+  for (let wx = CX + HALF - Math.floor((CX + HALF - (v.x + v.span / 2)) / step) * step; wx >= v.x - v.span / 2; wx -= step) {
     const X = sx(wx);
     g.beginPath(); g.moveTo(X, 0); g.lineTo(X, S); g.stroke();
-    g.fillText(String.fromCharCode(72 - Math.round(wx / 50)), X + 3 * u, 12 * u);
+    g.fillText(colName(Math.round((CX + HALF - wx) / step)), X + 3 * u, 12 * u);
   }
-  for (let wz = Math.ceil((v.z - v.span / 2) / 50) * 50; wz <= v.z + v.span / 2; wz += 50) {
+  for (let wz = CZ + HALF - Math.floor((CZ + HALF - (v.z + v.span / 2)) / step) * step; wz >= v.z - v.span / 2; wz -= step) {
     const Y = sz(wz);
     g.beginPath(); g.moveTo(0, Y); g.lineTo(S, Y); g.stroke();
-    g.fillText(String(Math.round(wz / 50) + 4), 4 * u, Y - 3 * u);
+    g.fillText(String(Math.round((CZ + HALF - wz) / step) + 1), 4 * u, Y - 3 * u);
   }
   // north
   g.save();
@@ -338,22 +462,22 @@ function draw() {
     if (!discovered(wx, wz)) g.fillText("U N K N O W N   T E R R I T O R Y", fx * S, fz * S);
   }
 
-  // each walked region is named over the middle of the part you've seen
-  const sum = new Map<string, [number, number, number]>();
-  for (let k = 0; k < fog.length; k++) {
-    if (!fog[k]) continue;
-    const x = CX - (((k % GRID) + 0.5) / GRID - 0.5) * SPAN;
-    const z = CZ - ((Math.floor(k / GRID) + 0.5) / GRID - 0.5) * SPAN;
-    const r = regionAt(x, z);
-    if (!r) continue;
-    const a = sum.get(r.id) ?? [0, 0, 0];
-    sum.set(r.id, [a[0] + x, a[1] + z, a[2] + 1]);
-  }
+  // labels never overlap: each claims its box, and a later one that would
+  // land on it is left off (marks come in order of importance)
+  const taken: number[][] = [];
+  const claim = (x: number, y: number, w: number, h: number) => {
+    const r = [x - w / 2 - 2 * u, y - h, x + w / 2 + 2 * u, y + 3 * u];
+    if (taken.some((t) => r[0] < t[2] && r[2] > t[0] && r[1] < t[3] && r[3] > t[1])) return false;
+    taken.push(r);
+    return true;
+  };
+  // the arrow's label first: you are never hidden
+  const youTag = designation() >= 2 ? "10001" : "YOU";
+  g.font = `600 ${11 * u}px "IBM Plex Mono", monospace`;
+  claim(sx(player.pos.x), sz(player.pos.z) + 20 * u, g.measureText(youTag).width, 11 * u);
+  // each walked region is named at its own spot
   for (const r of REGIONS) {
-    const c = sum.get(r.id);
-    // hand-placed, so two neighbours never write over each other; only a
-    // place with no set spot falls back to the middle of what you've seen
-    void c;
+    // hand-placed, so two neighbours never write over each other
     const x = sx(r.label[0]);
     const y = sz(r.label[1]);
     g.save();
@@ -369,9 +493,26 @@ function draw() {
       g.fillText(garble(r.name.toUpperCase()), 0, 0);
     } else if (save.regions.includes(r.id)) {
       g.font = `600 ${15 * u}px "Barlow Condensed", sans-serif`;
+      if (!claim(x, y, g.measureText(r.name).width * 1.15, 15 * u)) {
+        g.restore();
+        continue;
+      }
       g.fillStyle = "rgba(233,230,223,0.6)";
       g.fillText(r.name.toUpperCase().split("").join(String.fromCharCode(8202)), 0, 0);
     }
+    g.restore();
+  }
+
+  // the open country: broad names, pencilled faintly once you've been near
+  g.font = `500 ${12 * u}px "Barlow Condensed", sans-serif`;
+  g.fillStyle = "rgba(233,230,223,0.34)";
+  g.textAlign = "center";
+  for (const pl of [PLACES.farms, PLACES.ridge]) {
+    if (!discovered(pl.x, pl.z)) continue;
+    g.save();
+    g.translate(sx(pl.x), sz(pl.z));
+    g.rotate(tilt(pl.name) - 0.04);
+    g.fillText(pl.name.toUpperCase().split("").join(" "), 0, 0);
     g.restore();
   }
 
@@ -413,7 +554,8 @@ function draw() {
       }
     }
     g.restore();
-    if (m.label) {
+    g.font = `500 ${11 * u}px "IBM Plex Mono", monospace`;
+    if (m.label && claim(x, y + 17 * u, g.measureText(m.label).width, 11 * u)) {
       g.save();
       g.translate(x, y + 17 * u);
       g.rotate(tilt(m.label));
@@ -494,14 +636,12 @@ function draw() {
   g.font = `600 ${11 * u}px "IBM Plex Mono", monospace`;
   g.textAlign = "center";
   g.fillStyle = designation() >= 2 ? COL.pencil : COL.fire;
-  g.fillText(designation() >= 2 ? "10001" : "YOU", px, py + 20 * u);
+  g.fillText(youTag, px, py + 20 * u);
 }
 
 /** The notes beside the sheet: how much is surveyed, the places, the numbers. */
 function notes() {
-  let seen = 0;
-  for (const f of fog) seen += f;
-  $("map-surveyed").textContent = `Surveyed ${Math.max(1, Math.round((seen / fog.length) * 100 * 2.1))}%`;
+  $("map-surveyed").textContent = `Surveyed ${Math.max(1, Math.round((seenBox.n / fog.length) * 100))}%`;
   const places: string[] = [];
   for (const r of REGIONS) if (save.regions.includes(r.id)) places.push(`<li><span>${r.no}</span>${r.name}</li>`);
   for (const l of LANDMARKS) if (landmarkFound(l.id)) places.push(`<li><span>··</span>${l.name}</li>`);
