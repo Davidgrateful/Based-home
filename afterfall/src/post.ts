@@ -13,6 +13,7 @@ import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { Pass, FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { BLOOM_LAYER, gfx, gfxFrame, installGfx } from "./gfx";
 import { fireGlare } from "./fire";
+import { settings } from "./settings";
 
 /** A look per place: shadows tinted (lift), highlights tinted (gain), saturation, contrast, vignette. */
 interface Grade {
@@ -86,6 +87,10 @@ const FinishShader = {
     uSat: { value: 1 },
     uCon: { value: 1 },
     uNight: { value: 0 },
+    // the camera itself: shutter streak, lens
+    uBlur: { value: new THREE.Vector2() },
+    uCA: { value: 0 },
+    uFlare: { value: 0 },
     uVig: { value: 0.45 },
     uGrain: { value: 0.022 },
     uTime: { value: 0 },
@@ -98,11 +103,31 @@ const FinishShader = {
     uniform vec2 uSun;
     uniform vec3 uSunCol, uLift, uGain;
     uniform float uShaft, uAspect, uSat, uCon, uVig, uGrain, uTime, uNight;
+    uniform float uCA, uFlare;
+    uniform vec2 uBlur;
+    vec2 vogel(int i, int n, float phi) {
+      float r = sqrt((float(i) + 0.5) / float(n));
+      float a = float(i) * 2.39996323 + phi;
+      return vec2(cos(a), sin(a)) * r;
+    }
     varying vec2 vUv;
     const vec3 LW = vec3(0.2126, 0.7152, 0.0722);
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      // lateral chromatic aberration: a real lens bends red and blue a hair
+      // differently, more toward the frame's edge
+      vec2 fromC = vUv - 0.5;
+      vec2 ca = fromC * dot(fromC, fromC) * uCA;
+      vec3 c = uCA > 0.0001
+        ? vec3(texture2D(tDiffuse, vUv + ca).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - ca).b)
+        : texture2D(tDiffuse, vUv).rgb;
+      // motion blur: the streak a 180-degree shutter leaves while the camera turns
+      if (dot(uBlur, uBlur) > 1e-7) {
+        vec3 acc = c;
+        float j = hash(vUv * 917.0 + uTime) - 0.5;
+        for (int i = 1; i < 8; i++) acc += texture2D(tDiffuse, vUv + uBlur * ((float(i) + j) / 7.0 - 0.5)).rgb;
+        c = acc / 8.0;
+      }
       // light shafts: march toward the sun gathering open sky (the bright
       // gaps between leaves and branches), fading with every step
       if (uShaft > 0.002) {
@@ -117,6 +142,27 @@ const FinishShader = {
         }
         float near = 1.0 - smoothstep(0.0, 1.1, length((vUv - uSun) * vec2(uAspect, 1.0)));
         c += uSunCol * (acc / 11.0) * uShaft * near;
+      }
+      // lens flare: only when the sun's disc itself is in the frame and not
+      // behind a leaf or a wall. Ghosts lie on the line from the sun through
+      // the middle of the frame, as reflections between lens elements do.
+      if (uFlare > 0.002) {
+        float vis = 0.0;
+        for (int i = 0; i < 5; i++) vis += smoothstep(0.86, 0.98, dot(texture2D(tDiffuse, clamp(uSun + vogel(i, 5, 0.0) * 0.006, 0.0, 1.0)).rgb, LW));
+        vis *= 0.2 * uFlare;
+        if (vis > 0.001) {
+          vec2 axis = vec2(0.5) - uSun;
+          vec3 fl = vec3(0.0);
+          for (int i = 0; i < 5; i++) {
+            float t = float(i) * 0.42 + 0.35;
+            vec2 g = (vUv - (uSun + axis * t * 2.0)) * vec2(uAspect, 1.0);
+            float r = 0.025 + float(i) * 0.018;
+            float ring = smoothstep(r, r * 0.6, length(g));
+            fl += ring * mix(vec3(0.5, 0.75, 1.0), vec3(1.0, 0.75, 0.45), float(i) / 4.0) * (0.05 - float(i) * 0.006);
+          }
+          float glow = exp(-length((vUv - uSun) * vec2(uAspect, 1.0)) * 7.0);
+          c += (fl + uSunCol * glow * 0.12) * vis;
+        }
       }
       // grade, on the finished (tone-mapped) picture, as a colourist works:
       // night vision first, then saturation, slope and offset (ASC CDL), then
@@ -154,6 +200,12 @@ export interface PostLook {
   /** a region id (regions.ts), or site:<id> inside a story site */
   region: string | null;
   indoor: boolean;
+  /** the cinematic camera or photo mode: the lens can fall out of focus */
+  cine: boolean;
+  /** metres from the lens to the subject (the survivor), to focus on */
+  focus: number;
+  /** 0..1, just hurt: the picture swims a little at the edges */
+  hurt: number;
 }
 
 const TMP = new THREE.Vector3();
@@ -302,6 +354,92 @@ class LumaMeter extends Pass {
   }
 }
 
+/** Depth of field for the cinematic camera and photo mode: focus on whoever
+ *  is the survivor, as a 35 mm lens wide open would. Works on
+ *  the scene as drawn (before bloom and tone mapping, where a lens blurs) and
+ *  writes back in place, leaving the depth for the ambient occlusion after it.
+ *  Costs nothing while it's off. */
+class DofPass extends Pass {
+  amount = 0;
+  focus = 5;
+  private rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+  private blur = new FullScreenQuad(
+    new THREE.ShaderMaterial({
+      uniforms: { tColor: { value: null }, tDepth: { value: null }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uAmt: { value: 0 }, uAspect: { value: 1 }, uFocus: { value: 5 } },
+      vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tColor, tDepth;
+        uniform float uNear, uFar, uAmt, uAspect, uFocus;
+        varying vec2 vUv;
+        float viewZ(vec2 uv) {
+          float d = texture2D(tDepth, uv).x;
+          return uNear * uFar / (uFar - d * (uFar - uNear));
+        }
+        float coc(float z, float focus) { return clamp(abs(z - focus) / max(z, 0.1) * 1.6, 0.0, 1.0) * uAmt; }
+        void main() {
+          vec4 base = texture2D(tColor, vUv);
+          float focus = uFocus;
+          float c0 = coc(viewZ(vUv), focus);
+          if (c0 < 0.04) { gl_FragColor = base; return; }
+          float phi = fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831;
+          vec3 acc = vec3(0.0);
+          float wsum = 0.0;
+          for (int i = 0; i < 20; i++) {
+            float r = sqrt((float(i) + 0.5) / 20.0);
+            float a = float(i) * 2.39996323 + phi;
+            vec2 o = vec2(cos(a), sin(a)) * r * c0 * vec2(0.012 / uAspect, 0.012);
+            // a sharp thing in front doesn't smear over what's behind it
+            float w = step(0.04, coc(viewZ(vUv + o), focus)) + 0.05;
+            acc += texture2D(tColor, vUv + o).rgb * w;
+            wsum += w;
+          }
+          gl_FragColor = vec4(mix(base.rgb, acc / wsum, smoothstep(0.04, 0.25, c0)), base.a);
+        }`,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  private copy = new FullScreenQuad(
+    new THREE.ShaderMaterial({
+      uniforms: { tColor: { value: null } },
+      vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: "uniform sampler2D tColor; varying vec2 vUv; void main() { gl_FragColor = texture2D(tColor, vUv); }",
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  constructor(private camera: THREE.Camera) {
+    super();
+    this.needsSwap = false;
+  }
+  render(r: THREE.WebGLRenderer, _w: THREE.WebGLRenderTarget, rb: THREE.WebGLRenderTarget) {
+    if (this.amount < 0.01 || !rb.depthTexture) return;
+    if (this.rt.width !== rb.width || this.rt.height !== rb.height) this.rt.setSize(rb.width, rb.height);
+    const m = this.blur.material as THREE.ShaderMaterial;
+    const pc = this.camera as THREE.PerspectiveCamera;
+    m.uniforms.tColor.value = rb.texture;
+    m.uniforms.tDepth.value = rb.depthTexture;
+    m.uniforms.uNear.value = pc.near;
+    m.uniforms.uFar.value = pc.far;
+    m.uniforms.uAmt.value = this.amount;
+    m.uniforms.uFocus.value = this.focus;
+    m.uniforms.uAspect.value = rb.width / rb.height;
+    const auto = r.autoClear;
+    r.autoClear = false;
+    r.setRenderTarget(this.rt);
+    this.blur.render(r);
+    (this.copy.material as THREE.ShaderMaterial).uniforms.tColor.value = this.rt.texture;
+    r.setRenderTarget(rb); // colour only: the depth stays for the AO
+    this.copy.render(r);
+    r.autoClear = auto;
+  }
+}
+
+const PREV_VP = new THREE.Matrix4();
+const CUR_VP = new THREE.Matrix4();
+const AHEAD = new THREE.Vector3();
+let havePrev = false;
+
 export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, low: boolean) {
   installGfx({ low, high: !low && renderer.shadowMap.enabled, exposure: renderer.toneMappingExposure });
   if (low) {
@@ -350,6 +488,8 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
   // still in the buffer then) and added after it
   const bloomP = new EmissiveBloom(scene, camera, size.x, size.y);
   composer.addPass(bloomP);
+  const dof = new DofPass(camera);
+  composer.addPass(dof);
   composer.addPass(ao);
   const meter = new LumaMeter();
   composer.addPass(meter);
@@ -396,6 +536,32 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
       const want = l.indoor ? 0 : facing * THREE.MathUtils.smoothstep(l.day, 0.2, 0.7) * (1 - 0.75 * THREE.MathUtils.smoothstep(l.cloud, 0.45, 0.95)) * 0.55;
       u.uShaft.value += (want - u.uShaft.value) * Math.min(1, dt * 2);
       u.uSunCol.value.copy(l.sunColor);
+      // ---- the camera itself
+      const pc = camera as THREE.PerspectiveCamera;
+      dof.amount += ((l.cine ? 1 : 0) - dof.amount) * Math.min(1, dt * 3);
+      dof.focus += (l.focus - dof.focus) * Math.min(1, dt * 5); // a focus puller, not a snap
+      // where a point far ahead was on screen last frame: how far the view
+      // swung, which the shutter smears over half a frame (180 degrees)
+      CUR_VP.multiplyMatrices(pc.projectionMatrix, pc.matrixWorldInverse);
+      const blurOn = settings.blur && !settings.calm && dt > 0;
+      if (havePrev && blurOn) {
+        camera.getWorldDirection(AHEAD).multiplyScalar(80).add(camera.position);
+        AHEAD.applyMatrix4(PREV_VP);
+        // AHEAD is now last frame's NDC of a point at the middle of this one
+        let bx = -AHEAD.x * 0.5;
+        let by = -AHEAD.y * 0.5;
+        const len = Math.hypot(bx, by);
+        // half the swing; ignore jumps (a cut, a respawn) and the tiniest drift
+        const k = len > 0.25 || len < 0.0015 ? 0 : 0.5 * Math.min(1, 0.035 / Math.max(len * 0.5, 1e-6));
+        bx *= k;
+        by *= k;
+        u.uBlur.value.set(bx, by);
+      } else u.uBlur.value.set(0, 0);
+      PREV_VP.copy(CUR_VP);
+      havePrev = true;
+      u.uCA.value = settings.lens ? 0.006 + 0.03 * Math.min(1, l.hurt) : 0;
+      const sunIn = TMP.z < 1 && u.uSun.value.x > 0.02 && u.uSun.value.x < 0.98 && u.uSun.value.y > 0.02 && u.uSun.value.y < 0.98;
+      u.uFlare.value = settings.lens && !l.indoor && sunIn ? facing * THREE.MathUtils.smoothstep(l.day, 0.2, 0.6) * (1 - THREE.MathUtils.smoothstep(l.cloud, 0.4, 0.85)) : 0;
     },
   };
 }

@@ -994,6 +994,9 @@ function tick(now?: number) {
     cloud: world.cloudNow,
     region: state.mode === "title" ? null : gradeRegion(player.pos.x, player.pos.z),
     indoor: world.indoor,
+    cine: cine.active || photo.active,
+    hurt: player.hurtFlash,
+    focus: camera.position.distanceTo(player.pos) * 0.97 + 0.3, // the chest, not the feet
   });
   farCull.update(dt, camera.position);
   post.render();

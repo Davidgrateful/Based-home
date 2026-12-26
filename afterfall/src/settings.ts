@@ -60,6 +60,10 @@ export interface Settings {
   hudSize: number;
   /** the diamond that points at where you're going */
   marker: boolean;
+  /** camera-turn motion blur (desktop picture only; off under reduced motion) */
+  blur: boolean;
+  /** sun flare and a little colour fringing at the frame's edge (desktop) */
+  lens: boolean;
   /** action code → the physical key it's on now (only the ones you changed) */
   binds: Record<string, string>;
 }
@@ -81,6 +85,8 @@ const DEFAULTS: Settings = {
   hud: "full",
   hudSize: 1,
   marker: true,
+  blur: true,
+  lens: true,
   binds: {},
 };
 
@@ -333,7 +339,14 @@ function build() {
           },
           (v) => (v === "auto" ? "Low on phones and tablets, high on computers." : v === "low" ? "Faster: no shadows, fewer plants, lower resolution." : "Sharp shadows, dense forest. Needs a decent graphics card."),
         );
-        return [g, slider("Field of view", () => settings.fov, (v) => (settings.fov = v), 55, 90, 1, (v) => `${v}°`), need, reload];
+        return [
+          g,
+          slider("Field of view", () => settings.fov, (v) => (settings.fov = v), 55, 90, 1, (v) => `${v}°`),
+          toggle("Motion blur", () => settings.blur, (v) => (settings.blur = v)),
+          toggle("Lens flare and fringing", () => settings.lens, (v) => (settings.lens = v)),
+          need,
+          reload,
+        ];
       },
     ],
     [
