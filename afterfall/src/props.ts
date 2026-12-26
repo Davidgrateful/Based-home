@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { WIND_DECL, windGLSL, windUniforms } from "./wind";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { budgetModel } from "./texbudget";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { fetchModel } from "./assets";
 
@@ -46,6 +47,7 @@ function pieces(file: string): Promise<Piece[]> {
 
 async function loadPieces(file: string): Promise<Piece[]> {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await fetchModel(DIR, file), DIR);
+  budgetModel(gltf.scene); // phones: smaller maps, before first upload
   gltf.scene.updateMatrixWorld(true);
   const out: Piece[] = [];
   gltf.scene.traverse((o) => {

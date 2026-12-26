@@ -3,6 +3,7 @@
 
 import { glyph } from "./controls";
 import * as THREE from "three";
+import "./texbudget"; // phones: texture budget, before anything loads
 import { Sfx } from "./audio";
 import { Cine } from "./cinematic";
 import { Farlands } from "./farlands";

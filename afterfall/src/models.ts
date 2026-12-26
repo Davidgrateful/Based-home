@@ -3,6 +3,7 @@
 // with a wardrobe for the player's survivor.
 
 import * as THREE from "three";
+import { sharedTexture } from "./texbudget";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import barkUrl from "ez-tree-assets/bark/oak_color_1k.jpg";
 import { boneMask, Person, peopleOk, type Outfit } from "./people";
@@ -670,8 +671,7 @@ export function buildClub() {
 let _bark: THREE.MeshStandardMaterial | null = null;
 function barkMaterial() {
   if (_bark) return _bark;
-  const t = new THREE.TextureLoader().load(barkUrl);
-  t.colorSpace = THREE.SRGBColorSpace;
+  const t = sharedTexture(barkUrl);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(1, 2);
   _bark = new THREE.MeshStandardMaterial({ map: t, color: 0x8a7a6a, roughness: 0.95 });

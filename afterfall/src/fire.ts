@@ -8,6 +8,7 @@
 // One Fire per fire in the world; updateFires() runs them all.
 
 import * as THREE from "three";
+import { sharedTexture } from "./texbudget";
 import barkUrl from "ez-tree-assets/bark/oak_color_1k.jpg";
 import { stoneRing } from "./props";
 import { Q_LOW } from "./quality";
@@ -305,8 +306,7 @@ export class Fire {
   private buildLogs(S: number) {
     const g = new THREE.Group();
     if (!barkTex) {
-      barkTex = new THREE.TextureLoader().load(barkUrl);
-      barkTex.colorSpace = THREE.SRGBColorSpace;
+      barkTex = sharedTexture(barkUrl);
       barkTex.wrapS = barkTex.wrapT = THREE.RepeatWrapping;
       barkTex.repeat.set(1, 2);
     }

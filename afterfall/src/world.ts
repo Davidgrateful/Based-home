@@ -5,6 +5,7 @@
 import { inCore, inWorld, outerGrow, shapeOuter } from "./open";
 import { motion } from "./motion";
 import * as THREE from "three";
+import { sharedTexture } from "./texbudget";
 import { PAPER, paperSheet } from "./grime";
 import { surface } from "./surface";
 import { buildPond, POND, pondCarve, pondDist } from "./pond";
@@ -1219,8 +1220,7 @@ export class World {
     at(bl, -8.6, 24.3, 0.04).rotation.set(-Math.PI / 2, 0, 1.1);
 
     // the trees it went through: snapped at head height, their tops thrown down along the slide
-    const bark = new THREE.TextureLoader().load(barkUrl);
-    bark.colorSpace = THREE.SRGBColorSpace;
+    const bark = sharedTexture(barkUrl);
     bark.wrapS = bark.wrapT = THREE.RepeatWrapping;
     bark.repeat.set(1, 2);
     const wood = std(0x6a5c4e, { roughness: 1, map: bark });
@@ -1937,8 +1937,7 @@ export class World {
     }
     const geo = mergeGeometries(parts);
     // real bark, bleached: the oak scan tinted the grey of something long dead
-    const bark = new THREE.TextureLoader().load(barkUrl);
-    bark.colorSpace = THREE.SRGBColorSpace;
+    const bark = sharedTexture(barkUrl);
     bark.wrapS = bark.wrapT = THREE.RepeatWrapping;
     bark.repeat.set(2, 6);
     const tree = new THREE.Mesh(geo, std(0x8c8984, { roughness: 1, map: bark }));

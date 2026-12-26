@@ -10,6 +10,8 @@
 // Axes: nose toward +z, up +y, the left (port) wing toward +x.
 
 import * as THREE from "three";
+import { Q_LOW } from "./quality";
+import { shrinkTexture } from "./texbudget";
 import { moodEnv } from "./ibl";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -255,6 +257,11 @@ function makeLivery(): Livery {
   const glow = new THREE.CanvasTexture(e);
   glow.colorSpace = THREE.SRGBColorSpace;
   glow.flipY = false;
+  // painted once: phones keep a 1024 copy (half the memory of the 2048 one)
+  if (Q_LOW) {
+    shrinkTexture(map, 1024);
+    shrinkTexture(glow, 1024);
+  }
   livery = { map, glow };
   return livery;
 }

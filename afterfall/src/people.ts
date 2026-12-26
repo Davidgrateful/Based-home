@@ -14,6 +14,7 @@
 
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { budgetModel } from "./texbudget";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { fetchModel } from "./assets";
@@ -38,6 +39,7 @@ async function load(): Promise<void> {
   const tex = new THREE.TextureLoader();
   const get = async (f: string) => loader.parseAsync(await fetchModel(BASE, f), BASE);
   const [m, f, anims, ...hair] = await Promise.all([get("male.glb"), get("female.glb"), get("anims.glb"), ...HAIRS.map((h) => get(`hair-${h}.glb`))]);
+  for (const g of [m, f, ...hair]) budgetModel(g.scene); // phones: smaller maps, before first upload
   const dark = (s: string) =>
     tex.loadAsync(BASE + `skin-dark-${s}.webp`).then((t) => {
       t.flipY = false; // glTF texture convention

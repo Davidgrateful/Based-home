@@ -108,7 +108,7 @@ class Drift {
       return;
     }
     const m = this.pts.material as THREE.ShaderMaterial;
-    m.uniforms.uOpacity.value = this.spec.opacity * Math.min(1, this.weight);
+    m.uniforms.uOpacity.value = this.spec.opacity * THREE.MathUtils.clamp(this.weight, 0, 1);
     m.uniforms.uScale.value = scale;
     const [R, H] = this.spec.box;
     const p = this.pos;
@@ -217,7 +217,8 @@ class Leaves {
     scene.add(this.mesh);
   }
   update(dt: number, t: number, c: THREE.Vector3) {
-    const n = Math.round(this.p.length * Math.min(1, this.weight));
+    // weight eases toward its target and can dip under 0: a negative count is a GL error every frame
+    const n = Math.round(this.p.length * THREE.MathUtils.clamp(this.weight, 0, 1));
     this.mesh.count = n;
     if (!n) return;
     const wd = wind.uDir.value;
