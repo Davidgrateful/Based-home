@@ -13,7 +13,7 @@ const runMigrate = async () => {
     process.exit(0);
   }
 
-  const connection = postgres(process.env.POSTGRES_URL, { max: 1 });
+  const connection = postgres(process.env.POSTGRES_URL, { max: 1, connect_timeout: 15 });
   const db = drizzle(connection);
 
   console.log("⏳ Running migrations...");
@@ -29,5 +29,11 @@ const runMigrate = async () => {
 runMigrate().catch((err) => {
   console.error("❌ Migration failed");
   console.error(err);
+  // A preview's database can be missing, asleep or still being created; that
+  // shouldn't stop the preview from building. Production still fails loudly.
+  if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") {
+    console.warn("⚠️  Continuing the preview build without migrations");
+    process.exit(0);
+  }
   process.exit(1);
 });
