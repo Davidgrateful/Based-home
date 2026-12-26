@@ -18,6 +18,7 @@
 // steady red side lights halfway up.
 
 import * as THREE from "three";
+import { surface } from "../surface";
 import { enemies, player, toast } from "../ctx";
 import { showNote } from "../history";
 import { choose } from "../choice";
@@ -277,7 +278,7 @@ class Transmitter extends Tale {
 
   protected build() {
     const steel = std(0xa4a9aa, { metalness: 0.65, roughness: 0.45 });
-    const conc = std(0x9c9890, { roughness: 0.95 });
+    const conc = surface(std(0x9c9890, { roughness: 0.95 }), "concrete");
     const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
     // ---- the tower: three legs on a triangle, tapering, X-braced panels
@@ -345,7 +346,7 @@ class Transmitter extends Tale {
     const S = SHELTER;
     const gy = this.G(S.x, S.z);
     this.box(S.w + 0.4, 0.25, S.d + 0.4, conc, S.x, gy - 0.1, S.z, 0, false);
-    const wall = std(0xc9c4b6, { roughness: 0.9 });
+    const wall = surface(std(0xc9c4b6, { roughness: 0.9 }), "concrete"); // precast panels
     const t = 0.15;
     this.box(S.w, S.h, t, wall, S.x, gy, S.z - S.d / 2);
     this.box(S.w, S.h, t, wall, S.x, gy, S.z + S.d / 2);

@@ -14,6 +14,7 @@
 // the corner under a neon sign, a pool in the middle of the L.
 
 import * as THREE from "three";
+import { surface } from "../surface";
 import { enemies, player, toast } from "../ctx";
 import { choose } from "../choice";
 import { carMesh } from "../highway";
@@ -257,10 +258,10 @@ class Motel extends Tale {
   }
 
   protected build() {
-    const stucco = std(0xd8cdb8, { roughness: 0.95 });
+    const stucco = surface(std(0xd8cdb8, { roughness: 0.95 }), "stucco", { albedo: 0.8 });
     const trim = std(0x3a6a8a, { roughness: 0.6 });
     const doorM = std(0x2e5a78, { roughness: 0.5 });
-    const roofM = std(0x6a5a4a, { roughness: 0.9 });
+    const roofM = surface(std(0x6a5a4a, { roughness: 0.9 }), "asphalt"); // a flat tar-and-gravel roof
     const glass = new THREE.MeshStandardMaterial({ color: 0x6a8090, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.4, depthWrite: false });
     const gy = this.G(0, -RD / 2);
     // the row of rooms: back wall, party walls, front wall with door and window

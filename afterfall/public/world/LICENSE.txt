@@ -28,4 +28,9 @@ Surface textures (public/world/tex): Poly Haven (https://polyhaven.com), CC0 1.0
   worn_corrugated_iron: Jenelle van Heerden, Dimitrios Savva
   denim_fabric: Rob Tuytel
   rock_face: Greg Zaal, Dario Barresi
+  asphalt_02: Rob Tuytel
+  concrete_wall_007: Charlotte Baglioni, Dario Barresi, Rico Cilliers
+  red_brick_03: Rob Tuytel
+  white_stucco_02: Dimitrios Savva
+  grey_roof_01: Rob Tuytel
 Resized and converted by tools/world/textures.py.

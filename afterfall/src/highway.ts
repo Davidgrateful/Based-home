@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { addSolid } from "./solids";
+import { surface } from "./surface";
 import { highwayY, HW_HALF, HW_Z, OVERPASS_X, overpassY } from "./open";
 import { heightAt } from "./world";
 
@@ -318,7 +319,8 @@ export class Highway {
     g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2 }));
+    // the paint stays; the photo brings the aggregate, cracks and tyre polish
+    const m = new THREE.Mesh(g, surface(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2 }), "asphalt", { albedo: 0.7, normal: 0.8 }));
     m.receiveShadow = true;
     this.group.add(m);
     // the county road, up onto the overpass and away
@@ -344,7 +346,7 @@ export class Highway {
     cg.setAttribute("uv", new THREE.Float32BufferAttribute(cuv, 2));
     cg.setIndex(cidx);
     cg.computeVertexNormals();
-    const cm = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: 0x38393b, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const cm = new THREE.Mesh(cg, surface(new THREE.MeshStandardMaterial({ color: 0x38393b, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 }), "asphalt"));
     cm.receiveShadow = true;
     this.group.add(cm);
   }
@@ -375,7 +377,7 @@ export class Highway {
       spots.push(m);
       addSolid(null, 4, 0.82, 0.5, x + 2, (y0 + y1) / 2 + 0.41, HW_Z, { footing: "rock" });
     }
-    const im = new THREE.InstancedMesh(bg, std(0x9a978e, { roughness: 0.95 }), spots.length);
+    const im = new THREE.InstancedMesh(bg, surface(std(0x9a978e, { roughness: 0.95 }), "concrete"), spots.length);
     spots.forEach((m, i) => im.setMatrixAt(i, m));
     im.castShadow = im.receiveShadow = true;
     this.group.add(im);
@@ -823,7 +825,7 @@ export class Highway {
    *  floodlights, and the sign that told them to wait. */
   private checkpoint() {
     const x = CHECKPOINT_X;
-    const conc = std(0xa7a49a, { roughness: 0.95 });
+    const conc = surface(std(0xa7a49a, { roughness: 0.95 }), "concrete");
     const block = new THREE.BoxGeometry(1.2, 0.9, 2.4);
     const blocks: THREE.Matrix4[] = [];
     for (let z = HW_Z - 9; z <= HW_Z + 9; z += 2.6) {
@@ -891,7 +893,7 @@ export class Highway {
 
   /** The county road crosses over on a plain concrete bridge. */
   private overpass() {
-    const conc = std(0xa09d94, { roughness: 0.95 });
+    const conc = surface(std(0xa09d94, { roughness: 0.95 }), "concrete");
     const x = OVERPASS_X;
     const top = overpassY();
     const DECK = 52;
@@ -901,7 +903,7 @@ export class Highway {
     this.group.add(deck);
     addSolid(null, 9, 1.0, DECK, x, top - 0.5, HW_Z, { footing: "rock" });
     // the asphalt on top
-    const surf = new THREE.Mesh(new THREE.PlaneGeometry(6.8, DECK), std(0x38393b, { roughness: 0.95 }));
+    const surf = new THREE.Mesh(new THREE.PlaneGeometry(6.8, DECK), surface(std(0x38393b, { roughness: 0.95 }), "asphalt"));
     surf.rotation.x = -Math.PI / 2;
     surf.position.set(x, top + 0.02, HW_Z);
     this.group.add(surf);

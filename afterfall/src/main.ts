@@ -248,6 +248,13 @@ const reactive = new Reactive(world.scene, heightAt, sfx, {
 });
 const reactLast = new THREE.Vector3();
 const reactMovers: { pos: THREE.Vector3; vx: number; vz: number }[] = [];
+/** Which grade the picture takes here (post.ts): a story site's own look
+ *  inside 45 m of it, else the region's. */
+function gradeRegion(x: number, z: number): string | null {
+  for (const t of TALES) if (t.built && Math.hypot(x - t.C.x, z - t.C.z) < 45) return "site:" + t.id;
+  return regionAt(x, z)?.id ?? null;
+}
+
 function reactUpdate(dt: number, t: number, fight: boolean) {
   const out = state.exited && state.mode !== "title";
   const vx = dt > 0 ? (player.pos.x - reactLast.x) / dt : 0;
@@ -985,7 +992,7 @@ function tick(now?: number) {
     sunColor: world.sun.color,
     day: world.daylight,
     cloud: world.cloudNow,
-    region: state.mode === "title" ? null : (regionAt(player.pos.x, player.pos.z)?.id ?? null),
+    region: state.mode === "title" ? null : gradeRegion(player.pos.x, player.pos.z),
     indoor: world.indoor,
   });
   farCull.update(dt, camera.position);

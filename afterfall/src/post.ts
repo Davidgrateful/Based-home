@@ -45,6 +45,33 @@ const GRADES: Record<string, Grade> = {
   basin: G([0.0, 0.02, 0.026], [0.94, 1.02, 1.04], 0.9, 1.06, 0.55),
   /** white light: washed out */
   choir: G([0.02, 0.02, 0.024], [1, 1, 1], 0.6, 0.96, 0.25),
+  // the open world. References: the slate sky and washed-out earth tones of
+  // The Road (2009, shot by Javier Aguirresarobe); sodium-vapour amber for
+  // the roadside lots; hospital fluorescents' green.
+  /** the evacuation road: slate grey, earth tones washed out */
+  highway: G([0.006, 0.008, 0.012], [1.0, 0.99, 0.96], 0.76, 1.08, 0.48),
+  /** the farm: dust, ochre, sun-bleached */
+  farm: G([0.014, 0.008, 0.0], [1.03, 1.0, 0.92], 0.86, 1.05, 0.45),
+  /** Lowmere, the village that waited: cold and still */
+  village: G([0.0, 0.006, 0.016], [0.97, 0.99, 1.02], 0.78, 1.07, 0.52),
+  // the story sites, each its own place (site:<id>)
+  "site:hospital": G([0.0, 0.014, 0.012], [0.97, 1.01, 0.99], 0.8, 1.06, 0.5),
+  "site:motel": G([0.012, 0.005, 0.0], [1.05, 0.99, 0.87], 0.88, 1.06, 0.5),
+  "site:drivein": G([0.012, 0.004, 0.006], [1.04, 0.98, 0.9], 0.88, 1.07, 0.55),
+  "site:quarry": G([0.012, 0.01, 0.004], [1.02, 1.0, 0.95], 0.74, 1.03, 0.42),
+  "site:chapel": G([0.004, 0.006, 0.014], [0.98, 0.99, 1.02], 0.72, 1.05, 0.5),
+  "site:sawmill": G([0.016, 0.008, 0.0], [1.04, 0.99, 0.92], 0.9, 1.05, 0.48),
+  "site:railyard": G([0.016, 0.006, 0.0], [1.03, 0.98, 0.92], 0.82, 1.08, 0.5),
+  "site:orchard": G([0.01, 0.008, 0.0], [1.03, 1.0, 0.94], 0.92, 1.04, 0.45),
+  "site:barracks": G([0.004, 0.01, 0.0], [0.99, 1.0, 0.93], 0.78, 1.07, 0.5),
+  "site:medevac": G([0.004, 0.01, 0.0], [0.99, 1.0, 0.93], 0.78, 1.07, 0.5),
+  "site:substation": G([0.0, 0.012, 0.02], [0.97, 1.0, 1.03], 0.84, 1.06, 0.46),
+  "site:transmitter": G([0.0, 0.012, 0.02], [0.97, 1.0, 1.03], 0.84, 1.06, 0.46),
+  "site:observatory": G([0.0, 0.008, 0.024], [0.96, 0.99, 1.04], 0.8, 1.06, 0.5),
+  "site:boathouse": G([0.0, 0.016, 0.02], [0.96, 1.01, 1.02], 0.86, 1.05, 0.5),
+  "site:lookout": G([0.0, 0.014, 0.018], [0.97, 1.01, 1.02], 0.86, 1.05, 0.48),
+  "site:gym": G([0.01, 0.006, 0.002], [1.02, 0.99, 0.95], 0.84, 1.06, 0.5),
+  "site:longtable": G([0.018, 0.008, 0.0], [1.04, 0.99, 0.91], 0.92, 1.05, 0.5),
 };
 
 const FinishShader = {
@@ -58,6 +85,7 @@ const FinishShader = {
     uGain: { value: new THREE.Vector3(1, 1, 1) },
     uSat: { value: 1 },
     uCon: { value: 1 },
+    uNight: { value: 0 },
     uVig: { value: 0.45 },
     uGrain: { value: 0.022 },
     uTime: { value: 0 },
@@ -69,7 +97,7 @@ const FinishShader = {
     uniform sampler2D tDiffuse;
     uniform vec2 uSun;
     uniform vec3 uSunCol, uLift, uGain;
-    uniform float uShaft, uAspect, uSat, uCon, uVig, uGrain, uTime;
+    uniform float uShaft, uAspect, uSat, uCon, uVig, uGrain, uTime, uNight;
     varying vec2 vUv;
     const vec3 LW = vec3(0.2126, 0.7152, 0.0722);
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -90,11 +118,22 @@ const FinishShader = {
         float near = 1.0 - smoothstep(0.0, 1.1, length((vUv - uSun) * vec2(uAspect, 1.0)));
         c += uSunCol * (acc / 11.0) * uShaft * near;
       }
-      // grade
+      // grade, on the finished (tone-mapped) picture, as a colourist works:
+      // night vision first, then saturation, slope and offset (ASC CDL), then
+      // contrast as an S-curve about mid-grey
       float l = dot(c, LW);
+      // the Purkinje shift: in the dark the eye's rods take over, colour
+      // drains and what's left leans blue. Lamps and fires are bright enough
+      // for the cones, so they keep theirs.
+      float sc = uNight * (1.0 - smoothstep(0.03, 0.38, l));
+      c = mix(c, l * vec3(0.8, 0.94, 1.16), sc * 0.6);
       c = mix(vec3(l), c, uSat);
       c = c * uGain + uLift * (1.0 - smoothstep(0.0, 0.6, l));
-      c = (c - 0.5) * uCon + 0.5;
+      // bend toward black and white instead of clipping at them
+      c = clamp(c, 0.0, 1.0);
+      vec3 cLo = 0.42 * pow(c / 0.42, vec3(uCon));
+      vec3 cHi = 1.0 - 0.58 * pow((1.0 - c) / 0.58, vec3(uCon));
+      c = mix(cLo, cHi, step(0.42, c));
       // vignette, a touch oval
       float v = smoothstep(1.05, 0.3, length((vUv - 0.5) * vec2(uAspect * 0.75, 1.0)) * 1.15);
       c *= mix(1.0, v, uVig);
@@ -112,6 +151,7 @@ export interface PostLook {
   day: number;
   /** 0 clear .. 1 overcast */
   cloud: number;
+  /** a region id (regions.ts), or site:<id> inside a story site */
   region: string | null;
   indoor: boolean;
 }
@@ -343,7 +383,9 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
       cur.vig += (g.vig - cur.vig) * k;
       u.uLift.value.set(...cur.lift);
       u.uGain.value.set(...cur.gain);
-      u.uSat.value = cur.sat;
+      // overcast light is flatter and greyer; night drains colour (above)
+      u.uSat.value = cur.sat * (1 - 0.08 * l.cloud);
+      u.uNight.value = 1 - THREE.MathUtils.smoothstep(l.day, 0.04, 0.35);
       u.uCon.value = cur.con;
       u.uVig.value = cur.vig + (l.indoor ? 0.15 : 0);
       // shafts only with a low-ish sun in front of you, in daylight, through broken cloud

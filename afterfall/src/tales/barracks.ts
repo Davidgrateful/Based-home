@@ -17,6 +17,7 @@
 // charcoal, the trucks are white.
 
 import * as THREE from "three";
+import { surface } from "../surface";
 import { player, toast } from "../ctx";
 import { choose } from "../choice";
 import { showNote } from "../history";
@@ -263,7 +264,7 @@ class Barracks extends Tale {
   protected build() {
     const gy = this.G(0, 0);
     const hut = std(0xb8bab4, { roughness: 0.7, metalness: 0.2 });
-    const roof = std(0x5a5e60, { metalness: 0.5, roughness: 0.5 });
+    const roof = surface(std(0x5a5e60, { metalness: 0.5, roughness: 0.5 }), "corrugated", { tile: 0.8, hue: 0.6 });
     // the huts: long prefab buildings on blocks, ribbed roofs
     for (const [x, z, w, l] of [[GYM.x, GYM.z, 10, 7], [MESS.x, MESS.z, 8, 6], [ARMS.x, ARMS.z, 6, 5], [8, 4, 10, 5]] as const) {
       this.box(w, 3, l, hut, x, this.G(x, z) + 0.3, z);

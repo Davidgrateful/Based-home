@@ -14,6 +14,7 @@
 // about 30 x 20 m with a roof eight metres up on steel trusses.
 
 import * as THREE from "three";
+import { surface } from "../surface";
 import { player, sfx, toast } from "../ctx";
 import { choose } from "../choice";
 import type { Person } from "../people";
@@ -245,7 +246,7 @@ class Gym extends Tale {
 
   protected build() {
     const gy = this.G(0, 0);
-    const brick = std(0x8a5a44, { roughness: 0.95 });
+    const brick = surface(std(0x8a5a44, { roughness: 0.95 }), "brick", { hue: 0.4 });
     const block = std(0xc8c0ae, { roughness: 0.9 });
     // the floor: maple, with the court painted on it
     const c = document.createElement("canvas");

@@ -17,6 +17,7 @@
 // a warm room beside it.
 
 import * as THREE from "three";
+import { surface } from "../surface";
 import { player, sfx, toast } from "../ctx";
 import { choose } from "../choice";
 import { showNote } from "../history";
@@ -272,7 +273,7 @@ class Observatory extends Tale {
     this.dome.add(this.shutter);
     this.root.add(this.dome);
     // the pier and telescope: a concrete pier, a fork mount, a 16-inch tube
-    this.box(0.8, 1.2, 0.8, std(0x9a9690), 0, gy, 0, 0, false);
+    this.box(0.8, 1.2, 0.8, surface(std(0x9a9690), "concrete"), 0, gy, 0, 0, false);
     this.scope.position.set(0, gy + 1.6, 0);
     const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.8, 18), std(0x1a1a1e, { metalness: 0.4, roughness: 0.5 }));
     tube.rotation.x = Math.PI / 2;
