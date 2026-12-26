@@ -289,6 +289,24 @@ export class Sfx {
     }
   }
   /** A strike that missed you by an inch: air tearing past, then a held, ringing quiet. */
+  /** Steel turned on steel at the last instant: a bright ring over a knock. */
+  parry() {
+    this.noise(0.07, 3400, 2.2, 0.55, "bandpass");
+    this.noise(0.14, 320, 1, 0.55, "lowpass");
+    this.tone(1760, 0.42, 0.05, "triangle", 1640);
+    this.tone(2630, 0.3, 0.028, "sine", 2580, 0.005);
+  }
+  /** A blow taken on the haft: a dead wooden knock; a broken guard cracks. */
+  block(broke = false) {
+    this.noise(broke ? 0.22 : 0.13, broke ? 380 : 520, 1.1, broke ? 1.1 : 0.8, "lowpass");
+    this.tone(broke ? 95 : 150, broke ? 0.2 : 0.11, 0.22, "square", broke ? 55 : 80);
+    if (broke) this.noise(0.18, 1300, 0.8, 0.5, "bandpass", 0.02);
+  }
+  /** The haft driven into a body: a heavy push and a breath out. */
+  shove() {
+    this.noise(0.16, 240, 0.9, 0.8, "lowpass");
+    this.noise(0.12, 850, 1, 0.22, "bandpass", 0.03);
+  }
   perfectDodge() {
     this.noise(0.22, 1800, 0.5, 0.16, "bandpass");
     this.noise(0.35, 600, 0.7, 0.08, "lowpass", 0.05);

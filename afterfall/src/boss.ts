@@ -262,7 +262,7 @@ class Boss {
         sfx.from(s.at, () => sfx.slam());
         const d = Math.hypot(player.pos.x - s.at.x, player.pos.z - s.at.z);
         if (d < 2.1 && !player.airborne && player.invuln <= 0) {
-          player.damage(12, s.at);
+          player.damage(12, s.at, { unblockable: true }); // a shockwave through the ground
           enemies.onHitPlayer?.();
         }
         player.shake = Math.max(player.shake, 0.25);
@@ -505,7 +505,7 @@ class Boss {
       // the landing
       const pd = Math.hypot(player.pos.x - b.pos.x, player.pos.z - b.pos.z);
       if (pd < LEAP_R && !player.airborne && player.invuln <= 0) {
-        player.damage(b.dmg * 1.1, b.pos);
+        player.damage(b.dmg * 1.1, b.pos, { unblockable: true }); // all of it, landing on you
         enemies.onHitPlayer?.();
       }
       enemies.onSlam?.(b);
@@ -602,7 +602,7 @@ class Boss {
           fx.sparks(new THREE.Vector3(x, heightAt(x, z) + 0.2, z), 8, 7);
         }
         if (this.onCrack(c.a)) {
-          player.damage(13, player.pos.clone().add(new THREE.Vector3(Math.cos(c.a), 0, -Math.sin(c.a))));
+          player.damage(13, player.pos.clone().add(new THREE.Vector3(Math.cos(c.a), 0, -Math.sin(c.a))), { unblockable: true });
           enemies.onHitPlayer?.();
         }
         c.hot = false;

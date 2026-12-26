@@ -51,7 +51,7 @@ export const DEFS: Record<WeaponId, Def> = {
   knife: {
     name: "Knife",
     desc: "A hunting knife, the edge kept. Four quick cuts to a chain; you have to be close.",
-    gear: { swing: 0.2, cd: 0.24, heavySwing: 0.26, heavyCd: 0.4, combo: 4, allHeavy: false, dmg: 0.62, reach: 2.15, arc: 0.95, ranged: false },
+    gear: { swing: 0.22, cd: 0.28, heavySwing: 0.3, heavyCd: 0.46, combo: 4, guard: 1.6, oneHand: true, allHeavy: false, dmg: 0.62, reach: 2.15, arc: 0.95, ranged: false },
     dur: 55,
     breaks: true,
     icon: "M6 26l4-4 M10 22l3 1 12-15-3-1-13 12z",
@@ -59,7 +59,7 @@ export const DEFS: Record<WeaponId, Def> = {
   pipe: {
     name: "Pipe",
     desc: "A length of hydraulic line off the wreck, heavy at one end. Slow, but every blow knocks them back.",
-    gear: { swing: 0.46, cd: 0.7, heavySwing: 0.46, heavyCd: 0.7, combo: 2, allHeavy: true, dmg: 1.55, reach: 3.05, arc: 1.4, ranged: false },
+    gear: { swing: 0.5, cd: 0.76, heavySwing: 0.5, heavyCd: 0.76, combo: 2, guard: 0.8, allHeavy: true, dmg: 1.55, reach: 3.05, arc: 1.4, ranged: false },
     dur: 40,
     breaks: true,
     icon: "M7 25 24 8 M21 6l5 5 M5 23l4 4",

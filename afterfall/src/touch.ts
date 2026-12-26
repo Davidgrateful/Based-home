@@ -19,6 +19,10 @@ const ICONS: Record<string, string> = {
   lock: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
   // a hatchet
   attack: svg('<path d="M5 19 15 9"/><path d="M13 5c3-1 6 0 7 2-2 0-3 1-4 3l-3-3c0-1 0-1.5 0-2Z"/>'),
+  // the haft held level between two fists: the guard
+  guard: svg('<path d="M3 10h18"/><path d="M7 7v6M16 7v6"/><path d="M19 7l2 3-2 3"/>'),
+  // a push: arrow into a bar
+  shove: svg('<path d="M3 12h12"/><path d="m11 7 5 5-5 5"/><path d="M20 5v14"/>'),
   // a roll: an arc with an arrowhead
   dodge: svg('<path d="M19 13a7 7 0 1 1-2.1-5"/><path d="M17.5 3.5 17 8l-4.5-.6"/>'),
   jump: svg('<path d="M12 19V6"/><path d="m6 11 6-6 6 6"/>'),
@@ -62,6 +66,8 @@ export function initTouch(onPause: () => void) {
   };
   const attack = mk("attack", "Swing");
   mk("dodge", "Dodge");
+  const guard = mk("guard", "Guard (hold)");
+  mk("shove", "Shove");
   mk("jump", "Jump");
   const use = mk("use", "Use");
   const heal = mk("heal", "Heal");
@@ -154,6 +160,14 @@ export function initTouch(onPause: () => void) {
         input.dash = true;
         buzz(18);
         break;
+      case "guard":
+        input.keys.add("Guard");
+        buzz(8);
+        break;
+      case "shove":
+        input.pressed.add("Shove");
+        buzz(16);
+        break;
       case "jump":
         input.pressed.add("Space");
         break;
@@ -189,6 +203,7 @@ export function initTouch(onPause: () => void) {
     if (!b) return;
     b.classList.remove("down");
     if (b.dataset.act === "talk") voiceChat.setPtt(false);
+    if (b.dataset.act === "guard") input.keys.delete("Guard");
   };
   btns.addEventListener("pointerup", release);
   btns.addEventListener("pointercancel", release);
@@ -217,6 +232,7 @@ export function initTouch(onPause: () => void) {
     // the medkit button only when there's something to heal and something to heal with
     heal.classList.toggle("idle", !(player.hp < player.maxHp && player.medkits > 0));
     crouch.classList.toggle("on", player.crouched);
+    guard.classList.toggle("on", player.guarding);
     tool.hidden = !hasQuickTool();
     swap.hidden = !document.getElementById("weapon")?.classList.contains("show");
     talk.hidden = !net.active || voiceChat.mode === "off";

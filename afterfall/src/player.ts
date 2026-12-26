@@ -7,7 +7,20 @@ import { buildAxe, buildPlayerModel, DEFAULT_LOOK, type Humanoid, type Look } fr
 import { Person } from "./people";
 
 /** How the thing in your hand handles. */
+/** The first moments of a raised guard: a blow met then is turned aside (a parry). */
+export const PARRY_WIN = 0.2;
+const SHOVE_T = 0.32;
+const SHOVE_COST = 14;
+/** stamina a swing costs (light, heavy); with less than that you swing tired */
+const SWING_COST = [8, 16];
+
+export type HurtResult = "none" | "hit" | "block" | "parry" | "broke";
+
 export interface Gear {
+  /** stamina a blocked blow costs, times its damage (a knife blocks badly; default 1) */
+  guard?: number;
+  /** one-handed: the off hand stays off it (a knife) */
+  oneHand?: boolean;
   /** seconds a light swing takes, and until the next */
   swing: number;
   cd: number;
@@ -23,7 +36,7 @@ export interface Gear {
   arc: number;
   ranged: boolean;
 }
-export const AXE_GEAR: Gear = { swing: 0.34, cd: 0.38, heavySwing: 0.5, heavyCd: 0.62, combo: 3, allHeavy: false, dmg: 1, reach: 2.7, arc: 1.2, ranged: false };
+export const AXE_GEAR: Gear = { swing: 0.4, cd: 0.46, heavySwing: 0.58, heavyCd: 0.74, combo: 3, allHeavy: false, dmg: 1, reach: 2.7, arc: 1.2, ranged: false };
 
 export class Input {
   keys = new Set<string>();
@@ -32,6 +45,8 @@ export class Input {
   mdy = 0;
   attack = false;
   dash = false;
+  /** Right mouse held: the guard. */
+  guard = false;
   locked = false;
   /** Touch: analog stick (x = strike right, y = forward), -1..1 */
   moveX = 0;
@@ -54,15 +69,21 @@ export class Input {
       if (["Space", "Tab", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault();
     });
     addEventListener("keyup", (e) => this.keys.delete(e.code));
-    addEventListener("blur", () => this.keys.clear());
+    addEventListener("blur", () => {
+      this.keys.clear();
+      this.guard = false;
+    });
     el.addEventListener("mousedown", (e) => {
       if (!this.locked) return;
       if (e.button === 0) this.attack = true;
-      if (e.button === 2) this.dash = true;
+      if (e.button === 2) this.guard = true;
       if (e.button === 1) {
         e.preventDefault();
         this.pressed.add("Tab"); // middle click: lock on
       }
+    });
+    addEventListener("mouseup", (e) => {
+      if (e.button === 2) this.guard = false;
     });
     addEventListener("contextmenu", (e) => e.preventDefault());
     document.addEventListener("pointerlockchange", () => {
@@ -86,6 +107,10 @@ export class Input {
 
   down(c: string) {
     return this.keys.has(c);
+  }
+  /** Guard held on any device: right mouse, X, a pad's LB, the touch button. */
+  get guarding() {
+    return this.guard || this.keys.has("KeyX") || this.keys.has("Guard");
   }
   tap(c: string) {
     return this.pressed.has(c);
@@ -153,6 +178,35 @@ export class Player {
   walk = 0;
   shake = 0;
   onSwingHit?: (facing: number, dmg: number, heavy: boolean) => number;
+  // ---- the guard: hold to block, raise it on the blow to parry, swing from it to shove
+  /** guard up this frame */
+  guarding = false;
+  /** seconds since it came up: under PARRY_WIN a blow is parried */
+  guardT = 0;
+  /** dropped and raised again too soon: no parry in that one */
+  private parryLock = 0;
+  /** knocked open: no guard until this runs out */
+  guardBreak = 0;
+  shoveT = 0;
+  private shoveCd = 0;
+  private shoveDone = false;
+  /** spent stamina: it starts coming back after this */
+  private restT = 0;
+  /** this swing was thrown with nothing left: slower and weaker */
+  private tiredSwing = false;
+  /** the stance, eased: how much of the two-handed guard the arms hold */
+  private stanceW = 0;
+  private blockK = 0;
+  private stanceT = 0;
+  readonly guardPose = { w: 0, block: 0, shove: 0, offOnly: 0, t: 0, oneHand: false };
+  /** a blow taken on the guard (true: it broke the guard) */
+  onBlock?: (broke: boolean) => void;
+  /** a blow turned aside on the guard's first instant */
+  onParry?: (from: THREE.Vector3) => void;
+  /** the shove lands: push what's in front of you; returns how many */
+  onShove?: (facing: number) => number;
+  /** the guard came up */
+  onGuard?: () => void;
   onHurt?: () => void;
   cameraBlockers: THREE.Object3D[] = [];
   /** places the camera mustn't be (inside the ambulance from outside) */
@@ -262,8 +316,49 @@ export class Player {
     this.model.weapon.add(this.axe);
   }
 
-  damage(n: number, from: THREE.Vector3) {
-    if (this.invuln > 0 || this.hp <= 0) return;
+  /**
+   * Something hits you. A guard facing it takes the blow on the haft: at the
+   * very start of the guard it's turned aside (a parry), after that it costs
+   * stamina, and with too little stamina the guard breaks and half gets through.
+   * `unblockable`: a slam, a grab; `ranged`: blocked, never parried.
+   */
+  damage(n: number, from: THREE.Vector3, o: { unblockable?: boolean; ranged?: boolean } = {}): HurtResult {
+    if (this.invuln > 0 || this.hp <= 0) return "none";
+    let broke = false;
+    if (this.guarding && !o.unblockable) {
+      const toward = Math.atan2(from.x - this.pos.x, from.z - this.pos.z);
+      if (Math.abs(angleDiff(this.facing, toward)) < 1.2) {
+        if (this.guardT < PARRY_WIN && !o.ranged) {
+          this.invuln = 0.3;
+          this.stamina = Math.min(this.maxStamina, this.stamina + 12);
+          this.shake = Math.max(this.shake, 0.22);
+          this.guardT = PARRY_WIN; // one parry per raise
+          this.onParry?.(from);
+          return "parry";
+        }
+        const cost = n * 1.6 * (this.gear.guard ?? 1);
+        if (this.stamina >= cost) {
+          this.stamina -= cost;
+          this.restT = 0.7;
+          this.invuln = 0.25;
+          this.shake = Math.max(this.shake, 0.16);
+          // the blow still shoves you back a step
+          const k = new THREE.Vector3(this.pos.x - from.x, 0, this.pos.z - from.z).normalize();
+          this.dashDir.copy(k).multiplyScalar(Math.min(7, 2 + n * 0.2));
+          this.dashT = -0.12;
+          this.onBlock?.(false);
+          return "block";
+        }
+        // nothing left to hold it with: the guard is knocked aside
+        this.stamina = 0;
+        this.restT = 1.1;
+        this.guardBreak = 1.1;
+        this.guarding = false;
+        n *= 0.5;
+        broke = true;
+        this.onBlock?.(true);
+      }
+    }
     this.hp = Math.max(0, this.hp - n);
     this.invuln = 0.6;
     this.hurtFlash = 1;
@@ -273,6 +368,7 @@ export class Player {
     this.dashT = -0.18; // negative dashT = knockback, no i-frames from it
     if (this.model instanceof Person && this.attackT <= 0) void this.model.play(Math.random() < 0.5 ? "hitChest" : "hitHead", 1.1);
     this.onHurt?.();
+    return broke ? "broke" : "hit";
   }
 
   heal() {
@@ -299,6 +395,50 @@ export class Player {
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2);
     this.attackCd = Math.max(0, this.attackCd - dt);
     this.shake = Math.max(0, this.shake - dt);
+
+    // ---- guard and shove
+    const melee = this.hasAxe && !this.gear.ranged;
+    this.guardBreak = Math.max(0, this.guardBreak - dt);
+    this.parryLock = Math.max(0, this.parryLock - dt);
+    this.shoveCd = Math.max(0, this.shoveCd - dt);
+    this.restT = Math.max(0, this.restT - dt);
+    // committed: no guard mid-swing or mid-roll; it comes up the moment you're free
+    const wantGuard = input.guarding && melee && !this.frozen && !this.inVehicle && this.guardBreak <= 0 && this.dashT <= 0 && this.attackT <= 0;
+    if (wantGuard && !this.guarding) {
+      this.guarding = true;
+      this.guardT = this.parryLock > 0 ? PARRY_WIN : 0; // flicking it gives no parry
+      this.onGuard?.();
+    } else if (!wantGuard && this.guarding) {
+      this.guarding = false;
+      if (this.guardT < 0.6) this.parryLock = 0.45;
+    }
+    if (this.guarding) this.guardT += dt;
+    // a swing from the guard is a shove: the haft driven out two-handed
+    const swingPress = input.attack || input.tap("KeyF");
+    const shovePress = (this.guarding && swingPress) || input.tap("Shove");
+    if (shovePress && melee && !this.frozen && this.shoveT <= 0 && this.shoveCd <= 0 && this.dashT <= 0 && this.attackT <= 0) {
+      if (this.stamina >= SHOVE_COST * 0.5) {
+        this.stamina = Math.max(0, this.stamina - SHOVE_COST);
+        this.restT = 0.6;
+        this.shoveT = SHOVE_T;
+        this.shoveCd = 0.85;
+        this.shoveDone = false;
+        const assisted = this.lockYaw ?? this.aimAssist?.(this.pos, 2.6) ?? null;
+        this.swingYaw = assisted ?? this.yaw;
+        this.facing = this.swingYaw;
+        this.onSwing?.(false);
+      }
+    }
+    if (this.shoveT > 0) {
+      this.shoveT = Math.max(0, this.shoveT - dt);
+      this.facing = lerpAngle(this.facing, this.swingYaw, Math.min(1, dt * 20));
+      if (!this.shoveDone && this.shoveT < SHOVE_T * 0.5) {
+        this.shoveDone = true;
+        if (this.onShove?.(this.facing)) this.shake = Math.max(this.shake, 0.12);
+      }
+    }
+    // the swing press went into the shove
+    const swingNow = swingPress && !shovePress;
 
     // ---- move
     // Momentum, not teleporting velocity: the survivor leans into a start,
@@ -330,15 +470,18 @@ export class Player {
     if (input.tap("KeyZ") && !this.firstPerson && !this.airborne) this.crouched = !this.crouched;
     if (this.crouched && (this.airborne || this.dashT > 0 || ((input.down("ShiftLeft") || input.down("ShiftRight")) && moving))) this.crouched = false;
     this.crouchK += ((this.crouched ? 1 : 0) - this.crouchK) * Math.min(1, dt * 7);
-    const sprint = moving && !this.crouched && (input.down("ShiftLeft") || input.down("ShiftRight") || stick > 0.93) && this.stamina > 1 && !this.firstPerson;
+    const sprint = moving && !this.crouched && !this.guarding && (input.down("ShiftLeft") || input.down("ShiftRight") || stick > 0.93) && this.stamina > 1 && !this.firstPerson;
     // a held sprint that runs dry drops to a jog, and has to breathe before it sprints again
     if (this.stamina <= 1) this.winded = 1.2;
     this.winded = Math.max(0, this.winded - dt);
     const canSprint = sprint && this.winded <= 0;
-    this.stamina = THREE.MathUtils.clamp(this.stamina + (canSprint ? -22 * (1 + Math.max(0, grade) * 1.6 + this.wade) : 18 * this.regenMul) * dt, 0, this.maxStamina);
+    // breath comes back after a moment's rest, slowly behind a held guard
+    const regen = this.restT > 0 ? 0 : 18 * this.regenMul * (this.guarding ? 0.4 : 1);
+    this.stamina = THREE.MathUtils.clamp(this.stamina + (canSprint ? -22 * (1 + Math.max(0, grade) * 1.6 + this.wade) : regen) * dt, 0, this.maxStamina);
     let top = this.firstPerson ? 2.4 : canSprint ? 8.6 : 5.2;
     if (stick > 0 && !canSprint) top *= Math.max(0.3, Math.min(1, stick * 1.2));
-    if (this.attackT > 0) top *= 0.45;
+    if (this.attackT > 0 || this.shoveT > 0) top *= 0.45;
+    if (this.guarding) top = Math.min(top, 2.1);
     if (this.crouched) top = Math.min(top, 2.3);
     // water, brush and slope (set each frame from what's underfoot)
     top *= this.groundMul * this.slopeMul;
@@ -347,9 +490,10 @@ export class Player {
     // so a sprint carves a curve and a standing turn is quick
     const prevFacing = this.facing;
     let target = moving ? top : 0;
-    if (moving && !this.firstPerson && this.attackT <= 0) {
-      // locked on and not sprinting: square up to it and step around it
-      const want = this.lockYaw !== null && !canSprint ? this.lockYaw : Math.atan2(wish.x, wish.z);
+    const squareTo = this.lockYaw !== null && !canSprint ? this.lockYaw : this.guarding ? this.yaw : null;
+    if (moving && !this.firstPerson && this.attackT <= 0 && this.shoveT <= 0) {
+      // locked on (or guarding) and not sprinting: square up to it and step around it
+      const want = squareTo ?? Math.atan2(wish.x, wish.z);
       const diff = angleDiff(this.facing, want);
       const sp = this.spd / 8.6;
       // a hard reversal at speed: brake and pivot rather than moonwalk
@@ -376,8 +520,8 @@ export class Player {
       this.skidCd = 0.7;
     }
     // which way the body actually travels
-    if (!moving && this.lockYaw !== null && !this.firstPerson && this.attackT <= 0) this.facing = lerpAngle(this.facing, this.lockYaw, Math.min(1, dt * 10));
-    const strafing = this.lockYaw !== null && !canSprint;
+    if (!moving && squareTo !== null && !this.firstPerson && this.attackT <= 0 && this.shoveT <= 0) this.facing = lerpAngle(this.facing, squareTo, Math.min(1, dt * 10));
+    const strafing = squareTo !== null;
     const dirAngle = this.firstPerson || this.attackT > 0 || strafing ? (moving ? Math.atan2(wish.x, wish.z) : this.moveAngle) : this.facing;
     if (moving || this.firstPerson) this.moveAngle = dirAngle;
     const travel = new THREE.Vector3(Math.sin(this.moveAngle), 0, Math.cos(this.moveAngle));
@@ -458,7 +602,7 @@ export class Player {
     // 3-hit combo: left, right, then an overhead heavy that hits harder.
     this.comboWindow = Math.max(0, this.comboWindow - dt);
     // input buffer: a press during the cooldown still lands when it ends
-    if (input.attack || input.tap("KeyF")) this.attackBuffer = 0.3;
+    if (swingNow && !this.guarding) this.attackBuffer = 0.3;
     else this.attackBuffer = Math.max(0, this.attackBuffer - dt);
     const g = this.gear;
     if (!this.frozen && this.hasAxe && g.ranged && this.attackBuffer > 0 && this.attackCd <= 0) {
@@ -472,20 +616,27 @@ export class Player {
         if (this.model instanceof Person) void this.model.play("cast", 1.6);
       } else this.attackCd = 0.4;
     }
-    if (!this.frozen && this.hasAxe && !g.ranged && this.attackBuffer > 0 && this.attackCd <= 0) {
+    if (!this.frozen && this.hasAxe && !g.ranged && this.attackBuffer > 0 && this.attackCd <= 0 && this.shoveT <= 0 && !this.guarding) {
       this.attackBuffer = 0;
       this.combo = this.comboWindow > 0 ? (this.combo + 1) % g.combo : 0;
       const heavy = g.allHeavy || (g.combo === 3 && this.combo === 2);
-      this.swingDur = heavy ? g.heavySwing : g.swing;
+      // every swing costs breath; thrown with too little it's slow and weak, and the chain resets
+      const cost = SWING_COST[heavy ? 1 : 0] * (g.combo >= 4 ? 0.6 : 1);
+      this.tiredSwing = this.stamina < cost;
+      this.stamina = Math.max(0, this.stamina - cost);
+      this.restT = 0.55;
+      const slow = this.tiredSwing ? 1.35 : 1;
+      if (this.tiredSwing) this.combo = 0;
+      this.swingDur = (heavy ? g.heavySwing : g.swing) * slow;
       this.attackT = this.swingDur;
-      this.attackCd = heavy ? g.heavyCd : g.cd;
+      this.attackCd = (heavy ? g.heavyCd : g.cd) * slow;
       this.comboWindow = this.attackCd + 0.45;
       this.swingDone = false;
       // touch: swing toward the nearest enemy instead of the camera
       const assisted = this.lockYaw ?? (input.touch ? this.aimAssist?.(this.pos) : null);
       this.swingYaw = assisted ?? this.yaw;
       this.facing = this.swingYaw;
-      if (this.model instanceof Person) void this.model.play("attack", (heavy ? 1.9 : 2.8) * (0.34 / g.swing) ** (heavy ? 0 : 0.6));
+      if (this.model instanceof Person) void this.model.play("attack", ((heavy ? 1.9 : 2.8) * (0.34 / g.swing) ** (heavy ? 0 : 0.6)) / slow);
       this.onSwing?.(heavy);
     }
     if (this.attackT > 0) {
@@ -493,7 +644,7 @@ export class Player {
       if (!this.swingDone && this.attackT < this.swingDur * 0.5) {
         this.swingDone = true;
         const heavy = this.gear.allHeavy || (this.gear.combo === 3 && this.combo === 2);
-        const hits = this.onSwingHit?.(this.facing, this.damagePerHit * this.gear.dmg * (heavy && !this.gear.allHeavy ? 2 : 1), heavy) ?? 0;
+        const hits = this.onSwingHit?.(this.facing, this.damagePerHit * this.gear.dmg * (heavy && !this.gear.allHeavy ? 2 : 1) * (this.tiredSwing ? 0.7 : 1), heavy) ?? 0;
         if (hits) this.shake = Math.max(this.shake, heavy ? 0.25 : 0.12);
       }
     }
@@ -525,6 +676,28 @@ export class Player {
       if (this.seated) m.setBase(this.seated, 0.8, 0.5);
       else m.locomote(dt, this.airborne || this.frozen ? 0 : stride, { combat: this.hasAxe, airborne: this.airborne && this.pos.y - ground > 0.25, crouch: this.crouchK });
       m.body.rotation.set(this.firstPerson ? 0 : this.bodyPitch, 0, this.firstPerson ? 0 : this.lean);
+      // the two-handed low guard, laid over the clip (guard.ts): held standing
+      // and walking, up across the chest to block, driven out in a shove; the
+      // off hand stays on the haft through a swing; a run carries it in one hand
+      const gp = this.guardPose;
+      const free = melee && !this.inVehicle && !this.seated && !this.frozen && !this.firstPerson && this.dashT <= 0 && !(this.airborne && this.pos.y - ground > 0.25);
+      gp.oneHand = !!this.gear.oneHand;
+      const swinging = this.attackT > 0;
+      let want = 0;
+      if (free) {
+        if (this.guarding || this.shoveT > 0) want = 1;
+        else if (swinging) want = gp.oneHand ? 0 : 1;
+        else want = (1 - THREE.MathUtils.smoothstep(this.spd, 2.4, 4.6)) * (this.crouched ? 0.85 : 1);
+      }
+      this.stanceW += (want - this.stanceW) * Math.min(1, dt * (want > this.stanceW ? 9 : 14));
+      this.blockK += ((this.guarding ? 1 : 0) - this.blockK) * Math.min(1, dt * 16);
+      gp.offOnly += ((swinging ? 1 : 0) - gp.offOnly) * Math.min(1, dt * 24);
+      gp.shove = this.shoveT > 0 ? Math.sin(Math.PI * (1 - this.shoveT / SHOVE_T)) : 0;
+      gp.w = this.stanceW;
+      gp.block = this.blockK * (1 - gp.shove * 0.6);
+      this.stanceT += dt;
+      gp.t = this.stanceT;
+      m.guardPose = gp;
       // on a slope the downhill foot reaches further: settle the hips a little
       m.body.position.y = 0.95 - this.landDip * 0.09 - Math.min(0.07, Math.abs(this.grade) * 0.09);
     } else {

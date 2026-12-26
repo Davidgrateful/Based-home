@@ -289,6 +289,9 @@ body.touch canvas#game { touch-action: none; }
 #t-btns [data-act="jump"] { right: 14px; bottom: 98px; width: 60px; height: 60px; }
 #t-btns [data-act="use"] { right: 92px; bottom: 76px; width: 56px; height: 56px; }
 #t-btns [data-act="use"].ready { border-color: var(--accent); color: var(--ink); background: rgba(217, 100, 58, 0.25); }
+#t-btns [data-act="guard"] { right: 88px; bottom: 140px; width: 58px; height: 58px; }
+#t-btns [data-act="guard"].on { border-color: var(--accent); background: rgba(217, 100, 58, 0.25); }
+#t-btns [data-act="shove"] { right: 152px; bottom: 180px; width: 46px; height: 46px; }
 #t-btns [data-act="heal"] { right: 168px; bottom: 74px; width: 46px; height: 46px; font-size: 10px; }
 #t-btns [data-act="lock"] { right: 16px; bottom: 172px; width: 46px; height: 46px; }
 #t-btns [data-act="talk"] { right: 166px; bottom: 6px; width: 52px; height: 52px; font-size: 10px; }

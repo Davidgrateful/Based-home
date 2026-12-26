@@ -32,7 +32,7 @@ const BUTTON_KEY: Record<number, string> = {
   1: "KeyC",
   2: "KeyE",
   3: "KeyQ",
-  4: "Tab",
+  4: "Guard", // LB held: the guard (LB + RB shoves); LT still locks on
   5: "KeyF",
   6: "Tab",
   7: "KeyF",
@@ -48,9 +48,10 @@ const BUTTON_KEY: Record<number, string> = {
 /** What to print for a key in a prompt, for whichever device you're using. */
 export function glyph(code: string): string {
   if (device === "pad") {
-    const g: Record<string, string> = { KeyE: "X", KeyQ: "Y", Space: "A", KeyC: "B", Digit1: "◀", Digit2: "▶", KeyV: "R3", KeyI: "View", KeyM: "▲", KeyZ: "R3", KeyG: "L3" };
+    const g: Record<string, string> = { KeyE: "X", KeyQ: "Y", Space: "A", KeyC: "B", Guard: "LB", Digit1: "◀", Digit2: "▶", KeyV: "R3", KeyI: "View", KeyM: "▲", KeyZ: "R3", KeyG: "L3" };
     if (g[code]) return g[code];
   }
+  if (code === "Guard") return "Right mouse";
   return code.replace(/^Key|^Digit/, "");
 }
 export const usingPad = () => device === "pad";

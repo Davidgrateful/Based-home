@@ -34,7 +34,8 @@ export interface PlayerLike {
   dashT?: number;
   airborne: boolean;
   down?: boolean;
-  damage(n: number, from: THREE.Vector3): void;
+  /** the local player answers how the blow went ("parry", "block", ...); a remote one doesn't */
+  damage(n: number, from: THREE.Vector3, o?: { unblockable?: boolean; ranged?: boolean }): unknown;
 }
 
 // Order is the network id: only ever append.
@@ -95,6 +96,8 @@ export class Enemy {
   guard = 1;
   /** While > 0 the body does nothing of its own (a boss kneeling, leaping). */
   stunT = 0;
+  /** parried: open, and the next blow lands like a heavy */
+  openT = 0;
   /** A held pose that overrides the AI's animation (the Warden kneeling). */
   pose: Pose | null = null;
   /** Height above the ground (a boss in the air). */
@@ -283,6 +286,10 @@ export class EnemyManager {
   /** A native has noticed someone (first growl, first sighting line). */
   onNotice?: (e: Enemy) => void;
   onHitPlayer?: () => void;
+  /** a blow taken on the guard / turned aside by a parry / a shove that moved n */
+  onBlocked?: (e: Enemy) => void;
+  onParried?: (e: Enemy) => void;
+  onShoved?: (n: number) => void;
   onDeath?: (e: Enemy) => void;
   onSlam?: (e: Enemy) => void;
   onSummon?: (e: Enemy) => void;
@@ -358,10 +365,66 @@ export class EnemyManager {
     this.list = [];
   }
 
-  /** Player swing: returns number of enemies hit. */
-  hit(from: THREE.Vector3, facing: number, reach: number, arc: number, dmg: number, heavy: boolean, apply = true) {
+  /**
+   * Your guard met its blow on the instant: the blow glances off and it
+   * reels, wide open. The big ones barely rock, and not for long.
+   */
+  parried(e: Enemy, from: THREE.Vector3) {
+    const big = e.kind === "brute" || e.kind === "warden";
+    const dx = e.pos.x - from.x;
+    const dz = e.pos.z - from.z;
+    e.state = "recover";
+    e.timer = big ? 0.5 : 1.05;
+    e.combo = 0;
+    e.feint = false;
+    e.charge = 0;
+    e.openT = big ? 0.55 : 1.15;
+    e.knock.set(dx, 0, dz).normalize().multiplyScalar(big ? 1.5 : 6);
+    e.flinch.set(dx, 0, dz).normalize().multiplyScalar(big ? 0.1 : 0.4);
+    if (e.model instanceof Person) void e.model.play("hitHead", 1.2);
+    this.onParried?.(e);
+  }
+
+  /**
+   * The haft driven out two-handed: whatever's close in front is pushed off
+   * you and its blow broken off. No damage. Something the size of a Brute
+   * gives a step and keeps coming. Returns how many it moved.
+   */
+  shove(from: THREE.Vector3, facing: number) {
     let n = 0;
     for (const e of this.list) {
+      if (!e.alive || e.state === "spawn" || !e.model.root.visible) continue;
+      const dx = e.pos.x - from.x;
+      const dz = e.pos.z - from.z;
+      const dist = Math.hypot(dx, dz) - (e.scale - 1) * 0.6;
+      if (dist > 2.1) continue;
+      let da = Math.atan2(dx, dz) - facing;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      if (Math.abs(da) > 1.0 && dist > 0.8) continue;
+      const big = e.kind === "brute" || e.kind === "warden";
+      e.provoked = true;
+      if (e.unaware) this.alert(e);
+      e.knock.set(dx, 0, dz).normalize().multiplyScalar(e.kind === "warden" ? 1 : big ? 3.5 : 12);
+      e.flinch.set(dx, 0, dz).normalize().multiplyScalar(big ? 0.08 : 0.34);
+      if (!big && e.state !== "dead") {
+        e.state = "recover";
+        e.timer = 0.7;
+        e.combo = 0;
+        e.feint = false;
+        e.charge = 0;
+        if (e.model instanceof Person) void e.model.play("hitChest", 1.3);
+      }
+      n++;
+    }
+    if (n) this.onShoved?.(n);
+    return n;
+  }
+
+  /** Player swing: returns number of enemies hit. */
+  hit(from: THREE.Vector3, facing: number, reach: number, arc: number, dmg: number, heavy0: boolean, apply = true) {
+    let n = 0;
+    for (const e of this.list) {
+      let heavy = heavy0;
       if (!e.alive || e.state === "spawn" || !e.model.root.visible) continue;
       const dx = e.pos.x - from.x;
       const dz = e.pos.z - from.z;
@@ -385,8 +448,14 @@ export class EnemyManager {
         n++;
         continue;
       }
-      dmg *= e.guard;
-      e.hp = Math.max(e.hp - dmg, e.floor);
+      let d = dmg * e.guard;
+      // caught open after a parry: it lands like the heaviest blow you have
+      if (e.openT > 0) {
+        d *= 1.6;
+        heavy = true;
+        e.openT = 0;
+      }
+      e.hp = Math.max(e.hp - d, e.floor);
       const k = e.kind === "warden" ? (heavy ? 3 : 1.5) : e.kind === "brute" ? (heavy ? 5 : 2) : heavy ? 13 : 7;
       e.knock.set(dx, 0, dz).normalize().multiplyScalar(k);
       // the blow lands from your side: the body snaps away from it, the big ones barely
@@ -639,6 +708,7 @@ export class EnemyManager {
       }
 
       e.timer -= dt;
+      e.openT = Math.max(0, e.openT - dt);
       let move = 0;
       if (this.puppet) {
         // mirror the host: glide to its position, keep its state for animation
@@ -674,8 +744,10 @@ export class EnemyManager {
           if (dist < e.range + 0.7 && Math.abs(da) < 1.0 && !above) {
             if (goFire && fire) fire.damage(e.dmg * 0.7 * mul);
             else if (player.invuln <= 0) {
-              player.damage(e.dmg * mul, e.pos);
-              if (player === me) this.onHitPlayer?.();
+              const r = player.damage(e.dmg * mul, e.pos);
+              if (r === "parry") this.parried(e, player.pos);
+              else if (r === "block") this.onBlocked?.(e);
+              else if (player === me && r !== "none") this.onHitPlayer?.();
             } else if (player === me && (player.dashT ?? 0) > 0) this.onDodged?.(e);
           }
         };
@@ -845,7 +917,7 @@ export class EnemyManager {
               for (const p of targets) {
                 const pd = Math.hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z);
                 if (pd < 7 && !p.airborne && p.invuln <= 0) {
-                  p.damage(e.dmg * 1.2, e.pos);
+                  p.damage(e.dmg * 1.2, e.pos, { unblockable: true });
                   if (p === me) this.onHitPlayer?.();
                 }
               }
@@ -1370,7 +1442,7 @@ export class EnemyManager {
       const hitP = players.find((pl) => Math.hypot(p.x - pl.pos.x, p.y - (pl.pos.y + 1.1), p.z - pl.pos.z) < 0.9);
       if (hitP) {
         if (hitP.invuln <= 0 && !this.puppet) {
-          hitP.damage(b.dmg, p);
+          hitP.damage(b.dmg, p, { ranged: true });
           if (hitP === me) this.onHitPlayer?.();
         } else if (hitP === me && (hitP.dashT ?? 0) > 0) this.onDodged?.(null);
         b.life = 0;

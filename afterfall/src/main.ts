@@ -188,6 +188,33 @@ enemies.onHit = (e, _dmg, heavy) => {
     rumble(heavy ? 0.6 : 0.3, heavy ? 120 : 60);
   }
 };
+// ---- the guard: a block knocks, a parry rings and the world catches its breath, a shove thuds
+const handAt = () => player.pos.clone().add(new THREE.Vector3(Math.sin(player.facing) * 0.55, 1.3, Math.cos(player.facing) * 0.55));
+player.onBlock = (broke) => {
+  sfx.block(broke);
+  arsenal.wear(1); // the haft takes it
+  fx.sparks(handAt(), broke ? 6 : 3, broke ? 5 : 3);
+  state.hitStop = Math.max(state.hitStop, broke ? 0.07 : 0.04);
+  rumble(broke ? 0.8 : 0.45, broke ? 200 : 90);
+  if (broke) {
+    hurtFlash();
+    toast("Guard broken: no breath left to hold it");
+  }
+};
+player.onParry = () => {
+  sfx.parry();
+  fx.sparks(handAt(), 14, 7);
+  state.hitStop = Math.max(state.hitStop, 0.11);
+  rumble(0.7, 130, [20, 50, 30]);
+  document.body.classList.add("focus");
+  setTimeout(() => document.body.classList.remove("focus"), 380);
+};
+player.onShove = (facing) => (net.isClient ? 0 : enemies.shove(player.pos, facing));
+enemies.onShoved = () => {
+  sfx.shove();
+  state.hitStop = Math.max(state.hitStop, 0.05);
+  rumble(0.5, 90);
+};
 let dodgeCd = 0;
 enemies.onDodged = () => {
   if (dodgeCd > 0) return;

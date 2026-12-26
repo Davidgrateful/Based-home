@@ -13,6 +13,7 @@
 // head and right-hand bones); the limb groups are inert stand-ins.
 
 import * as THREE from "three";
+import { applyGuard, type GuardPose } from "./guard";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { budgetModel } from "./texbudget";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
@@ -554,6 +555,8 @@ export class Person implements Humanoid {
   /** A held posture layered over every clip (the Runner's crawl, the Brute's
    *  stance): called each frame after the mixer; use bend() and lower(). */
   pose: ((p: Person) => void) | null = null;
+  /** The two-handed guard laid over the clip each frame (the player's; guard.ts). */
+  guardPose: GuardPose | null = null;
   /** Bone scales set once the body exists (long arms, heavy fists). */
   boneScale: Record<string, number> = {};
   /** The skin's glow follows this material's emissiveIntensity (an attack tell). */
@@ -977,6 +980,7 @@ export class Person implements Humanoid {
         this.bend("spine_03", "x", this.stoop * 0.5);
         this.bend("neck_01", "x", -this.stoop * 0.7);
       }
+      if (this.guardPose) applyGuard(this, this.bones, this.weapon, this.guardPose);
     }
     if (this.glowFrom && this.skinMat) this.skinMat.emissiveIntensity = this.glowFrom.base + this.glowFrom.m.emissiveIntensity * this.glowFrom.gain;
     const k = Math.min(1, dt * 5);

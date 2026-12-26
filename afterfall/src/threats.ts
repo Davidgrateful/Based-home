@@ -374,7 +374,7 @@ function startUnspoken(): boolean {
       // on top of you and you're still making noise
       if (!struck && d < 1.7 && n > 0.2) {
         struck = true;
-        if (!first) player.damage(30, a.root.position);
+        if (!first) player.damage(30, a.root.position, { unblockable: true });
         sfx.sting();
         met("unspoken");
         return false;
