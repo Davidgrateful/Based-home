@@ -67,7 +67,7 @@ import { gfx } from "./gfx";
 import { drive_ } from "./drive";
 import { footingAt, type Underfoot } from "./footing";
 import type { Enemy } from "./enemies";
-import { heightAt } from "./world";
+import { heightAt, SNOW_LINE } from "./world";
 import { Music } from "./music";
 import { PhotoMode } from "./photo";
 import { safeRooms } from "./saferooms";
@@ -962,7 +962,10 @@ function tick(now?: number) {
   {
     // inside the wreck, the plane's cabin or a flashback, there is no weather
     const under = world.indoor || document.body.classList.contains("flashback") || (state.mode !== "title" && !state.exited);
-    weather.update(dt, t, camera, regionAt(camera.position.x, camera.position.z)?.id ?? null, world.daylight, world.rain, under);
+    // it snows when the sky says so, or up on the peaks under a grey sky (rain up there falls as snow)
+    const high = THREE.MathUtils.smoothstep(camera.position.y, SNOW_LINE - 12, SNOW_LINE + 18);
+    const snowing = Math.max(world.snow, high * Math.max(world.rain * 1.4, THREE.MathUtils.smoothstep(world.cloud, 0.55, 0.85) * 0.55));
+    weather.update(dt, t, camera, regionAt(camera.position.x, camera.position.z)?.id ?? null, world.daylight, world.rain, under, snowing);
     sfx.rainTo(weather.raining);
   }
   survival.visuals(dt);
@@ -1045,6 +1048,7 @@ function tick(now?: number) {
     cine: cine.active || photo.active,
     hurt: player.hurtFlash,
     focus: camera.position.distanceTo(player.pos) * 0.97 + 0.3, // the chest, not the feet
+    wet: wetness(),
   });
   farCull.update(dt, camera.position);
   post.render();
@@ -1097,6 +1101,7 @@ requestAnimationFrame(() =>
   TALES,
   crates,
   needs,
+  post,
   gfx,
   drive: drive_,
   solids,

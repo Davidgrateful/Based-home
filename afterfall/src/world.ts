@@ -151,6 +151,7 @@ function groundMaterial() {
       tStony: { value: stonyD }, tStonyN: { value: stonyN },
       tRock: { value: rockD }, tRockN: { value: rockN },
       tBurnt: { value: burnt },
+      ...SNOW_U,
     });
     if (Q_LOW) s.defines = { ...(s.defines ?? {}), GROUND_FAST: "" };
     s.vertexShader = s.vertexShader
@@ -161,6 +162,7 @@ function groundMaterial() {
         "#include <common>",
         `#include <common>
         uniform sampler2D tGrass, tGrassN, tDirt, tDirtN, tStony, tStonyN, tRock, tRockN, tBurnt;
+        uniform float uSnow, uSnowLine;
         varying vec3 vFx;
         varying vec3 vFx2;
         varying vec3 vGP;
@@ -203,7 +205,25 @@ function groundMaterial() {
         vec2 wuv = vec2(vGP.x, -vGP.z);
         float macro = gNoise(wuv * 0.045) * 0.7 + gNoise(wuv * 0.13) * 0.3;
         float kx = smoothstep(0.3, 0.7, gNoise(wuv * 0.07 + 11.0));
-        vec2 uF = wuv / 4.0, uG = wuv / 5.0, uD = wuv / 3.6, uS = wuv / 3.2, uR = wuv / 4.5;
+        // parallax: the high parts of stony and trodden ground shift toward you
+        // as you look across them, so stones and ruts read as relief up close
+        // (one offset step with offset limiting, Welsh 2004; no divide, so it
+        // never swims at a grazing angle)
+        vec2 puv = wuv;
+        #ifndef GROUND_FAST
+        vec3 gV = cameraPosition - vGP;
+        float gDist = length(gV);
+        gV /= gDist;
+        float pFade = 1.0 - smoothstep(6.0, 24.0, gDist);
+        if (pFade > 0.0) {
+          float hD0 = texture2D(tDirt, wuv / 3.6).a;
+          float hS0 = texture2D(tStony, wuv / 3.2).a;
+          float rough = clamp(vFx.x + vFx2.y, 0.0, 1.0);
+          float ph = mix(hD0, hS0, clamp(vFx2.y / max(vFx.x + vFx2.y, 1e-3), 0.0, 1.0));
+          puv += vec2(gV.x, -gV.z) * (ph - 0.5) * 0.05 * (0.25 + 0.75 * rough) * pFade;
+        }
+        #endif
+        vec2 uF = puv / 4.0, uG = puv / 5.0, uD = puv / 3.6, uS = puv / 3.2, uR = puv / 4.5;
         vec4 cF = gSample(map, uF, kx);
         vec4 cG = gSample(tGrass, uG, kx);
         vec4 cD = gSample(tDirt, uD, kx);
@@ -243,12 +263,18 @@ function groundMaterial() {
         vec3 bc = texture2D(tBurnt, uD * 0.9).rgb;
         gcol = mix(gcol, bc * 0.8, vFx.y);
         gcol = mix(gcol, vec3(0.78, 0.82, 0.83) * (0.85 + 0.3 * cD.r), vFx.z);
+        // snow lies where the ground's level enough to hold it, thins over the
+        // tops of stones and grass tufts first, and never on rock faces
+        float sAlt = smoothstep(uSnowLine, uSnowLine + 28.0, vGP.y + (macro - 0.5) * 14.0);
+        float sAmt = max(uSnow, sAlt);
+        float sK = sAmt * smoothstep(0.62, 0.86, gn.y + (macro - 0.5) * 0.22 - (hv.y - 0.5) * 0.12 * (1.0 - sAmt)) * (1.0 - br * 0.85);
+        gcol = mix(gcol, vec3(0.80, 0.83, 0.88) * (0.94 + 0.08 * macro), sK);
         diffuseColor.rgb *= gcol;`,
       )
       .replace(
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
-        roughnessFactor = dot(b4, vec4(0.96, 0.93, 0.9, 0.86)) + br * 0.8;`,
+        roughnessFactor = mix(dot(b4, vec4(0.96, 0.93, 0.9, 0.86)) + br * 0.8, 0.7, sK);`,
       )
       .replace(
         "#include <normal_fragment_maps>",
@@ -429,13 +455,21 @@ interface Mood {
   wind?: number;
   /** 0..1 how hard it's raining */
   rain?: number;
+  /** 0..1 how hard it's snowing (settles on the ground over a few minutes) */
+  snow?: number;
 }
+
+/** Snow on the ground: what's settled from snowfall (0..1), and the snowline,
+ *  above which the high ground holds snow whatever the weather (as peaks do). */
+export const SNOW_LINE = 70;
+export const SNOW_U = { uSnow: { value: 0 }, uSnowLine: { value: SNOW_LINE } };
 
 /** The realistic forest drinks light: lift the dark moods (not the Choir's
  *  white-out) so faces and silhouettes still read at night. */
 const lift = (hemi: number) => (hemi < 2 ? 1.35 : 1);
 
 export const MOODS = {
+  snow: { fog: 0xb4bbc2, density: 0.013, hemi: 1.55, tint: [0.96, 1, 1.05], sun: 0.7, day: 0.7, cloud: 0.96, sunColor: 0xdfe6ee, sky: 0xc5ccd4, ground: 0x8c9196, wind: 0.55, snow: 1 },
   basin: { fog: 0x0f2129, density: 0.017, hemi: 1.1, tint: [0.7, 1.25, 1.35], sun: 1.2, wind: 0.2 },
   choir: { fog: 0xd9e4e8, density: 0.03, hemi: 2.6, tint: [2.6, 2.7, 2.75], sun: 2.4, wind: 0.05 },
   night: { fog: 0x1a2130, density: 0.0115, hemi: 1.2, tint: [1, 1, 1], sun: 1.5, wind: 0.4 },
@@ -588,6 +622,9 @@ export class World {
   /** a strike happened; thunder should follow after `delay` seconds */
   onThunder?: (delay: number, near: number) => void;
   private rainNow = 0;
+  private snowNow = 0;
+  /** how much snow lies on the ground (0..1): builds while it snows, melts after */
+  snowCover = 0;
   /** the moons and their halos: they fade into a day sky and behind cloud */
   private moonVis: { u: { value: number }; halo: THREE.SpriteMaterial; base: number; mesh: THREE.Object3D; glow: THREE.Object3D }[] = [];
   /** 0 clear .. 1 overcast, eased */
@@ -2895,6 +2932,7 @@ export class World {
     this.dayNow = mood.day ?? 0;
     this.windNow = mood.wind ?? 0.45;
     this.rainNow = mood.rain ?? 0;
+    this.snowNow = mood.snow ?? 0;
     this.cloudNow = mood.cloud ?? 0.35;
     this.sunDirNow.set(...(mood.sunDir ?? NIGHT_LIGHT)).normalize();
     this.sunColNow.set(mood.sunColor ?? 0xc9d2e6);
@@ -2918,6 +2956,11 @@ export class World {
   get rain() {
     return this.rainNow;
   }
+  /** 0..1 how hard it's snowing (weather.ts draws it). */
+  get snow() {
+    return this.snowNow;
+  }
+
   get cloud() {
     return this.cloudNow;
   }
@@ -2976,6 +3019,10 @@ export class World {
     const kw = Math.min(1, dt * Math.max(this.moodRate, 0.25));
     this.windNow += ((mood.wind ?? 0.45) - this.windNow) * kw;
     this.rainNow += ((mood.rain ?? 0) - this.rainNow) * kw;
+    this.snowNow += ((mood.snow ?? 0) - this.snowNow) * kw;
+    // a few minutes of steady snow to whiten the ground; longer to melt
+    this.snowCover += (this.snowNow > this.snowCover ? (this.snowNow - this.snowCover) / 180 : -this.snowCover / 420) * dt;
+    SNOW_U.uSnow.value = this.snowCover * 0.9;
     this.pond?.update(this.indoor ? 0 : this.rainNow, this.moodFog);
     WIND.uTime.value = t;
     WIND.uGust.value = this.windNow;
