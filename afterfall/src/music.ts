@@ -5,6 +5,7 @@
 //  - a pulse (low drum, then ticks on the off-beats) once you're fighting
 //  - a sting when a fight starts, and a chord that lets go when it ends
 import type { Sfx } from "./audio";
+import { RegionMusic } from "./regionmusic";
 
 const D2 = 73.42;
 
@@ -24,9 +25,13 @@ export class Music {
   private safeK = 0;
   /** 0..1 how loud the score sits in the mix */
   volume = 1;
+  /** Set from outside: the region you're in (each has its own piece while you explore). */
+  region: string | null = null;
+  private regional: RegionMusic;
 
   constructor(sfx: Sfx) {
     this.sfx = sfx;
+    this.regional = new RegionMusic(sfx);
   }
 
   private start() {
@@ -101,7 +106,10 @@ export class Music {
     L.calm += (want.calm - L.calm) * Math.min(1, dt * 0.4);
     L.danger += (want.danger - L.danger) * Math.min(1, dt * (want.danger > L.danger ? 0.8 : 0.3));
     L.combat += (want.combat - L.combat) * Math.min(1, dt * (want.combat > L.combat ? 2.5 : 0.35));
-    this.pad.gain.setTargetAtTime(L.calm * 0.32 * this.volume, now, 0.5);
+    // a region's own piece while you explore; danger and fights push it under
+    const placeLevel = quiet ? 0 : L.calm * (1 - Math.max(L.danger, L.combat) * 0.85) * (1 - this.safeK) * this.volume;
+    const presence = this.regional.update(dt, quiet ? null : this.region, placeLevel);
+    this.pad.gain.setTargetAtTime(L.calm * 0.32 * this.volume * (1 - presence * 0.85), now, 0.5);
     this.high.gain.setTargetAtTime(Math.max(0, L.danger - 0.25) * 0.55 * this.volume, now, 0.4);
     this.padFilter!.frequency.setTargetAtTime(380 + L.combat * 500, now, 0.6);
 

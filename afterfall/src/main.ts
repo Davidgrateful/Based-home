@@ -1069,6 +1069,7 @@ function tick(now?: number) {
       arsenal.keys();
     }
     music.safe = safeRooms.safe;
+    music.region = regionAt(player.pos.x, player.pos.z)?.id ?? null;
     music.update(dt, tension, fight, cine.active || !state.exited);
     if (running) caseUpdate(dt);
     reactUpdate(dt, t, fight > 0.7);
