@@ -166,6 +166,18 @@ export class Enemy {
   charge = 0;
   hurtRun = 0;
   hurtOnce = false;
+  /** Poise: how much punishment it takes before its footing goes (the
+   *  big ones too). Spent by blows, back after a breather. */
+  poise = -1;
+  poiseMax = 1;
+  sinceHit = 9;
+  /** Swings thrown close together: past four it has to stop and blow. */
+  tire = 0;
+  windedT = 0;
+  /** Shaken by a mate going down near it: backs off before it comes again. */
+  shaken = 0;
+  /** Gathering on the others before going back in. */
+  regroupT = 0;
   /** when it's not its turn to attack, it circles at this side */
   circleT = 0;
   /** whether it's this one's turn to go in (set each frame) */
@@ -253,6 +265,9 @@ function applyFlinch(root: THREE.Object3D, e: { yaw: number; flinch: THREE.Vecto
   root.quaternion.premultiply(_tiltQ.setFromAxisAngle(_tiltAxis, a));
 }
 
+const TMPW = new THREE.Vector3();
+const TMPW2 = new THREE.Vector3();
+
 export class EnemyManager {
   list: Enemy[] = [];
   kills = 0;
@@ -299,6 +314,14 @@ export class EnemyManager {
   onBlocked?: (e: Enemy) => void;
   onParried?: (e: Enemy) => void;
   onShoved?: (n: number) => void;
+  /** a body's poise gone: reeling and open */
+  onBroken?: (e: Enemy) => void;
+  /** out of breath after a flurry */
+  onWinded?: (e: Enemy) => void;
+  /** shoved into a wall or a trunk */
+  onWallSlam?: (e: Enemy) => void;
+  /** how hard a wall slam hurts (a share of a light blow's damage) */
+  wallDmg = 1;
   onDeath?: (e: Enemy) => void;
   onSlam?: (e: Enemy) => void;
   onSummon?: (e: Enemy) => void;
@@ -415,6 +438,21 @@ export class EnemyManager {
       if (e.unaware) this.alert(e);
       e.knock.set(dx, 0, dz).normalize().multiplyScalar(e.kind === "warden" ? 1 : big ? 3.5 : 12);
       e.flinch.set(dx, 0, dz).normalize().multiplyScalar(big ? 0.08 : 0.34);
+      // driven back into a wall, a trunk, a wreck: it hits it hard, and it's open
+      if (e.kind !== "warden" && e.state !== "dead" && this.wallBehind(e, dx, dz)) {
+        e.knock.set(0, 0, 0);
+        e.hp = Math.max(e.hp - this.wallDmg * (big ? 1 : 1.5), e.floor);
+        e.flash = 0.15;
+        this.onWallSlam?.(e);
+        if (e.hp <= 0) {
+          this.kill(e);
+          n++;
+          continue;
+        }
+        this.breakPoise(e, -dx, -dz);
+        n++;
+        continue;
+      }
       if (!big && e.state !== "dead") {
         e.state = "recover";
         e.timer = 0.7;
@@ -429,8 +467,43 @@ export class EnemyManager {
     return n;
   }
 
+  /** A body's footing goes: it reels, wide open, for a long beat. */
+  private breakPoise(e: Enemy, dx: number, dz: number) {
+    const big = e.kind === "brute" || e.kind === "warden";
+    e.poise = e.poiseMax;
+    if (e.kind === "warden" && (e.stunT > 0 || e.pose)) return; // kneeling, leaping: a phase, not a stagger
+    e.state = "recover";
+    e.timer = big ? 1.35 : 1.6;
+    e.combo = 0;
+    e.feint = false;
+    e.charge = 0;
+    e.openT = big ? 1.4 : 1.6;
+    e.knock.set(dx, 0, dz).normalize().multiplyScalar(big ? 4 : 9);
+    e.flinch.set(dx, 0, dz).normalize().multiplyScalar(big ? 0.32 : 0.5);
+    if (e.model instanceof Person) void e.model.play("hitHead", 0.8);
+    this.onBroken?.(e);
+  }
+  /** Spend poise; true if this blow broke it. */
+  private spendPoise(e: Enemy, d: number, heavy: boolean, charged: boolean) {
+    if (e.poise < 0) {
+      const k = e.kind === "warden" ? 0.18 : e.kind === "brute" ? 0.36 : 0.75;
+      e.poiseMax = e.poise = e.maxHp * k;
+    }
+    e.sinceHit = 0;
+    e.poise -= d * (charged ? 2.4 : heavy ? 1.5 : 1);
+    return e.poise <= 0 && e.hp > 0;
+  }
+  /** Something solid right behind it, the way it's being driven. */
+  private wallBehind(e: Enemy, dx: number, dz: number) {
+    const l = Math.hypot(dx, dz) || 1;
+    const p = TMPW.set(e.pos.x + (dx / l) * 1.15, e.pos.y, e.pos.z + (dz / l) * 1.15);
+    const q = TMPW2.copy(p);
+    pushOut(q, 0.32 * e.scale, e.pos.y);
+    return Math.hypot(q.x - p.x, q.z - p.z) > 0.25;
+  }
+
   /** Player swing: returns number of enemies hit. */
-  hit(from: THREE.Vector3, facing: number, reach: number, arc: number, dmg: number, heavy0: boolean, apply = true) {
+  hit(from: THREE.Vector3, facing: number, reach: number, arc: number, dmg: number, heavy0: boolean, apply = true, charged = false) {
     let n = 0;
     for (const e of this.list) {
       let heavy = heavy0;
@@ -475,8 +548,10 @@ export class EnemyManager {
         e.state = "recover";
         e.timer = heavy ? 0.8 : 0.45;
       }
+      const broke = this.spendPoise(e, d, heavy, charged);
       this.onHit?.(e, dmg, heavy);
-      if (e.hp > 0 && e.model instanceof Person && (e.state === "chase" || e.state === "recover")) void e.model.play(heavy ? "hitHead" : "hitChest", 1.1);
+      if (broke) this.breakPoise(e, dx, dz);
+      else if (e.hp > 0 && e.model instanceof Person && (e.state === "chase" || e.state === "recover")) void e.model.play(heavy ? "hitHead" : "hitChest", 1.1);
       if (e.hp <= 0) this.kill(e);
       n++;
     }
@@ -512,7 +587,8 @@ export class EnemyManager {
       return;
     }
     if (e.unaware) this.alert(e);
-    if (e.model instanceof Person && (e.state === "chase" || e.state === "recover")) void e.model.play("hitChest", 1.1);
+    if (this.spendPoise(e, dmg, !!o.heavy, false)) this.breakPoise(e, dx, dz);
+    else if (e.model instanceof Person && (e.state === "chase" || e.state === "recover")) void e.model.play("hitChest", 1.1);
   }
 
   /** Something loud enough that every unaware thing nearby looks up. */
@@ -626,6 +702,13 @@ export class EnemyManager {
     e.bar.visible = false;
     if (e.ring) (e.ring.material as THREE.MeshBasicMaterial).opacity = 0;
     this.kills++;
+    // the ones near it see it go down: the plain ones lose their nerve a moment
+    const nearDead = this.list.filter((o) => o !== e && o.alive && o.state !== "spawn" && !o.unaware && o.kind !== "warden" && o.kind !== "brute" && o.kind !== "shaman" && Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < 12);
+    const left = this.list.filter((o) => o.alive && o.kind !== "warden").length;
+    for (const o of nearDead) {
+      // the last one standing is likelier to break off and look for the others
+      if (Math.random() < (left <= 1 ? 0.75 : 0.45)) o.shaken = Math.max(o.shaken, 1.1 + Math.random() * 0.9);
+    }
     this.onDeath?.(e);
   }
 
@@ -701,6 +784,17 @@ export class EnemyManager {
       const dist = Math.hypot(dx, dz) - (goFire ? 0.8 : 0);
       let want = Math.atan2(dx, dz);
 
+      // poise comes back after a breather; a flurry's tiredness wears off
+      e.sinceHit += dt;
+      if (e.poise >= 0 && e.sinceHit > 2.5) e.poise = Math.min(e.poiseMax, e.poise + e.poiseMax * 0.5 * dt);
+      e.tire = Math.max(0, e.tire - dt * 0.2);
+      e.windedT = Math.max(0, e.windedT - dt);
+      if (m instanceof Person) {
+        // winded: bent over its knees, heaving
+        const want = e.windedT > 0 ? 0.55 + 0.12 * Math.sin(t * 7) : 0;
+        m.stoop += (want - m.stoop) * Math.min(1, dt * 6);
+        if (Math.abs(m.stoop) < 0.002) m.stoop = 0;
+      }
       // hit flash
       e.flash = Math.max(0, e.flash - dt);
       for (const mm of m.mats) mm.emissive.setRGB(e.flash > 0 ? 1 : 0, e.flash > 0 ? 0.3 : 0, e.flash > 0 ? 0.3 : 0);
@@ -911,6 +1005,7 @@ export class EnemyManager {
             if (e.timer <= 0) {
               e.state = "strike";
               e.timer = 0.15;
+              if (e.kind !== "warden" && e.kind !== "shaman") e.tire += 1;
               if (e.kind === "shaman" && !goFire) {
                 this.castBolt(e, player);
                 e.castCd = 2.6 + Math.random() * 1.2;
@@ -932,6 +1027,15 @@ export class EnemyManager {
               if (e.kind === "hollow" && !e.stalk && Math.random() < 0.3) e.combo = 1;
               e.state = "recover";
               e.timer = e.kind === "warden" ? 0.9 : e.kind === "runner" ? 0.5 : 0.8;
+              // swung itself out: it has to stop and get its breath, and it's open
+              if (e.tire >= 4) {
+                e.tire = 0;
+                e.combo = 0;
+                e.timer = 1.7;
+                e.windedT = 1.7;
+                e.openT = 1.2;
+                this.onWinded?.(e);
+              }
             }
             break;
           case "slamUp": {
@@ -1136,7 +1240,30 @@ export class EnemyManager {
     }
     if (e.hurtRun > 0) {
       e.hurtRun -= dt;
+      if (e.hurtRun <= 0) e.regroupT = 2.4;
       return { want: toward + Math.PI + e.strafe * 0.4, move: e.speed * 0.55, rate: 5, mayStrike: false };
+    }
+    // a mate went down beside it: it backs off, then goes to the others
+    if (e.shaken > 0) {
+      e.shaken -= dt;
+      if (e.shaken <= 0) e.regroupT = 2.4;
+      return { want: toward + Math.PI + e.strafe * 0.6, move: e.speed * (dist < 4 ? 0.75 : 0.35), rate: 5, mayStrike: false };
+    }
+    // regroup: close up on the nearest of the others before going back in together
+    if (e.regroupT > 0) {
+      e.regroupT -= dt;
+      let mate: Enemy | null = null;
+      let md = Infinity;
+      for (const o of this.list) {
+        if (o === e || !o.alive || o.state === "spawn") continue;
+        const d = Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z);
+        if (d < md && d < 30) {
+          md = d;
+          mate = o;
+        }
+      }
+      if (mate && md > 2.6 && dist > 3) return { want: Math.atan2(mate.pos.x - e.pos.x, mate.pos.z - e.pos.z), move: e.speed * 0.8, rate: 5, mayStrike: false };
+      e.regroupT = 0;
     }
     // the brute's charge: lines up, then comes straight at you, hard to turn
     if (e.kind === "brute") {

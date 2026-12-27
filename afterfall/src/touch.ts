@@ -154,6 +154,7 @@ export function initTouch(onPause: () => void) {
     switch (b.dataset.act) {
       case "attack":
         input.attack = true;
+        input.keys.add("AttackHold");
         buzz(12);
         break;
       case "dodge":
@@ -204,6 +205,7 @@ export function initTouch(onPause: () => void) {
     b.classList.remove("down");
     if (b.dataset.act === "talk") voiceChat.setPtt(false);
     if (b.dataset.act === "guard") input.keys.delete("Guard");
+    if (b.dataset.act === "attack") input.keys.delete("AttackHold");
   };
   btns.addEventListener("pointerup", release);
   btns.addEventListener("pointercancel", release);

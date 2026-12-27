@@ -798,3 +798,14 @@ body.hud-off #marker, body.no-marker #marker { visibility: hidden !important; }
 body.touch #compass { top: calc(8px + env(safe-area-inset-top)); width: 260px; height: 32px; }
 body.touch #minimap { width: 112px; height: 112px; top: calc(96px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); }
 body.hud-min #minimap, body.hud-off #minimap, body.hud-off #compass, body.hud-off #needs { display: none !important; }
+
+/* an impact frame: one dark beat on the biggest blows */
+#impact {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.35) 0%, #000 100%);
+  opacity: 0;
+  transition: opacity 0.11s ease-out;
+  z-index: 6;
+}

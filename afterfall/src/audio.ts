@@ -167,9 +167,49 @@ export class Sfx {
   }
 
   swing() { this.noise(0.18, 1800, 0.8, 0.35, "bandpass"); }
-  hit(heavy = false) {
-    this.noise(heavy ? 0.22 : 0.12, heavy ? 250 : 400, 1, heavy ? 1.2 : 0.8, "lowpass");
-    this.tone(heavy ? 90 : 120, heavy ? 0.25 : 0.15, 0.4, "square", 40);
+  /**
+   * A blow landing, in layers the way a foley artist builds one: the meat of
+   * it (a low thump through the body), the snap of cloth and skin on top, a
+   * crack under a heavy, and a deep weight behind a charged one. Each a little
+   * off pitch from the last, so ten in a row don't sound like one.
+   */
+  hit(heavy = false, charged = false) {
+    const v = 0.9 + Math.random() * 0.2;
+    this.noise(heavy ? 0.22 : 0.12, (heavy ? 250 : 400) * v, 1, heavy ? 1.2 : 0.8, "lowpass");
+    this.tone((heavy ? 90 : 120) * v, heavy ? 0.25 : 0.15, 0.4, "square", 40);
+    this.noise(0.03, 3200 * v, 1.4, heavy ? 0.26 : 0.15, "bandpass", 0, (Math.random() - 0.5) * 0.3);
+    if (heavy) this.noise(0.05, 1900 * v, 2.2, 0.3, "bandpass", 0.012);
+    if (charged) {
+      this.tone(52, 0.45, 0.5, "sine", 30);
+      this.noise(0.4, 140, 0.7, 0.6, "lowpass", 0.02);
+    }
+  }
+  /** Its footing gone: the knees buckle, a hard breath knocked out of it. */
+  poiseBreak() {
+    this.noise(0.08, 1500, 1.8, 0.35, "bandpass");
+    this.noise(0.3, 420, 0.8, 0.5, "lowpass", 0.03);
+    this.tone(140, 0.32, 0.12, "sawtooth", 70, 0.03);
+  }
+  /** A body driven into something solid. */
+  wallSlam() {
+    this.noise(0.28, 160, 0.8, 1.1, "lowpass");
+    this.tone(62, 0.35, 0.5, "sine", 38);
+    this.noise(0.09, 900, 1.2, 0.4, "bandpass", 0.01);
+    for (let i = 0; i < 3; i++) this.noise(0.04, 1200 + Math.random() * 1500, 2, 0.08, "bandpass", 0.12 + i * 0.07 + Math.random() * 0.04);
+  }
+  /** Drawing the weapon back: the grip tightening, a breath held. */
+  chargeStart() {
+    this.noise(0.35, 700, 0.9, 0.12, "bandpass");
+    this.noise(0.5, 2400, 0.6, 0.05, "highpass", 0.05);
+  }
+  /** As far back as it'll go: the creak of the haft in the hands. */
+  chargeFull() {
+    this.noise(0.06, 1100, 3, 0.16, "bandpass");
+    this.tone(220, 0.12, 0.04, "triangle", 200);
+  }
+  /** It swung itself out: ragged breaths. */
+  winded() {
+    for (let i = 0; i < 3; i++) this.noise(0.22, 900, 0.7, 0.12, "bandpass", i * 0.42);
   }
   /** A wooden crate staved in: the crack of the boards, then the slats coming down. */
   splinter() {

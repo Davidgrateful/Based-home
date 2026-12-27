@@ -945,6 +945,25 @@ export class Person implements Humanoid {
     });
   }
 
+  /** Hold a one-shot at a point in it (0..1 of the clip): a wind-up drawn and kept there. */
+  holdAt(name: Pose, frac: number) {
+    if (!this.ready) return;
+    const layered = this.loco && UPPER_ONLY.has(name);
+    const a = layered ? this.upperAction(name) : this.actions[name];
+    if (!a) return;
+    if (this.oneShot !== a) {
+      if (this.oneShot) this.oneShot.fadeOut(0.12);
+      this.oneShot = a;
+      this.oneShotFull = !layered && this.loco;
+      a.reset();
+      a.setLoop(THREE.LoopOnce, 1);
+      a.clampWhenFinished = true;
+      a.setEffectiveWeight(layered ? 12 : 1).fadeIn(0.12).play();
+    }
+    a.timeScale = 0;
+    a.time = frac * a.getClip().duration;
+  }
+
   /** Drop any held one-shot (after a death pose, on a respawn). */
   clear() {
     if (!this.oneShot) return;
