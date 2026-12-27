@@ -9,10 +9,19 @@
 
 import * as THREE from "three";
 import { pushOut, solidTop } from "./solids";
+import { Q_LOW } from "./quality";
 import { Person, type Pose } from "./people";
 import { buildHandOrb, buildWardenBlade } from "./bodies";
 import { buildHumanoid, buildSpear, buildThing, type Humanoid } from "./models";
 import { type Circle, glowTexture, heightAt } from "./world";
+
+/** the low tier (phones): the clips' own feet are close enough, and the time goes elsewhere */
+const IK_OFF = Q_LOW;
+const UP = new THREE.Vector3(0, 1, 0);
+const DN = new THREE.Vector3();
+const DQ = new THREE.Quaternion();
+const DQ2 = new THREE.Quaternion();
+const IDQ = new THREE.Quaternion();
 
 /** the ground under an enemy: terrain, or a floor it's on */
 const groundUnder = (x: number, z: number, feet: number) => {
@@ -612,6 +621,8 @@ export class EnemyManager {
     if (e.model instanceof Person) void e.model.play("die", dieSpeed, true);
     e.state = "dead";
     e.deadFor = 0;
+    // the killing blow throws it a little further than the others did
+    e.knock.multiplyScalar(e.kind === "brute" || e.kind === "warden" ? 1 : 1.35);
     e.bar.visible = false;
     if (e.ring) (e.ring.material as THREE.MeshBasicMaterial).opacity = 0;
     this.kills++;
@@ -697,7 +708,26 @@ export class EnemyManager {
       if (e.state === "dead") {
         e.deadFor += dt;
         if (e.kind === "thing") m.root.rotation.z = Math.min(Math.PI / 2, m.root.rotation.z + dt * 4);
-        else if (m instanceof Person) m.root.position.y = ground - Math.max(0, e.deadFor - 2.4) * 0.5;
+        else if (m instanceof Person) {
+          // the body carries the blow that dropped it: it skids, scraping to a
+          // stop, then settles into the lie of the ground under it
+          if (e.knock.lengthSq() > 0.01) {
+            e.pos.x += e.knock.x * dt;
+            e.pos.z += e.knock.z * dt;
+            e.knock.multiplyScalar(Math.exp(-dt * 4.5));
+            pushOut(e.pos, 0.32 * e.scale, e.pos.y);
+          }
+          const g = groundUnder(e.pos.x, e.pos.z, e.pos.y + 0.5);
+          e.pos.y = g;
+          m.root.position.set(e.pos.x, g - Math.max(0, e.deadFor - 2.4) * 0.5, e.pos.z);
+          const lie = THREE.MathUtils.smoothstep(e.deadFor, 0.7, 1.3);
+          if (lie > 0) {
+            DN.set(heightAt(e.pos.x - 0.5, e.pos.z) - heightAt(e.pos.x + 0.5, e.pos.z), 1, heightAt(e.pos.x, e.pos.z - 0.5) - heightAt(e.pos.x, e.pos.z + 0.5)).normalize();
+            DQ.setFromUnitVectors(UP, DN);
+            DQ2.setFromAxisAngle(UP, e.yaw);
+            m.root.quaternion.copy(DQ2).premultiply(DQ.slerp(IDQ, 1 - lie));
+          }
+        }
         else m.root.rotation.x = Math.min(Math.PI / 2, m.root.rotation.x + dt * 4);
         if (!(m instanceof Person)) m.root.position.y = ground + 0.2 * e.scale - Math.max(0, e.deadFor - 2) * 0.6;
         if (e.deadFor > 4) {
@@ -1008,6 +1038,12 @@ export class EnemyManager {
       const sw = Math.sin(e.walk) * Math.min(1, am / 3) * 0.7;
       e.flinch.multiplyScalar(Math.exp(-dt * 7));
       if (m instanceof Person) {
+        if (!IK_OFF) {
+          // feet on the real ground while it stands, stalks and walks (not mid-lunge)
+          m.ground ??= groundUnder;
+          const want = e.state === "spawn" || e.state === "strike" || e.state === "slamUp" ? 0 : 1 - THREE.MathUtils.smoothstep(am, 2, 4.5);
+          m.ikW += (want - m.ikW) * Math.min(1, dt * 8);
+        }
         animatePerson(e, m, am);
         m.root.rotation.y = e.yaw;
         applyFlinch(m.root, e);

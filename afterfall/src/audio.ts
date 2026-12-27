@@ -171,6 +171,13 @@ export class Sfx {
     this.noise(heavy ? 0.22 : 0.12, heavy ? 250 : 400, 1, heavy ? 1.2 : 0.8, "lowpass");
     this.tone(heavy ? 90 : 120, heavy ? 0.25 : 0.15, 0.4, "square", 40);
   }
+  /** A wooden crate staved in: the crack of the boards, then the slats coming down. */
+  splinter() {
+    this.noise(0.05, 2600, 1.2, 0.5, "bandpass");
+    this.noise(0.12, 900, 0.9, 0.35, "bandpass");
+    this.tone(170, 0.14, 0.18, "triangle", 80);
+    for (let i = 0; i < 5; i++) this.noise(0.04 + Math.random() * 0.03, 1100 + Math.random() * 900, 2, 0.12 - i * 0.015, "bandpass", 0.16 + i * 0.09 + Math.random() * 0.05, (Math.random() - 0.5) * 0.6);
+  }
   kill() { this.noise(0.35, 180, 0.8, 0.9, "lowpass"); this.tone(300, 0.3, 0.15, "triangle", 80); }
   sting() {
     this.tone(55, 2.2, 0.7, "sine", 40);

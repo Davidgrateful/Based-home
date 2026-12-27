@@ -146,6 +146,7 @@ export class Player {
   invuln = 0;
   hurtFlash = 0;
   airborne = false;
+  private ikBounds: Bounds | null = null;
   /** Below 1 inside gravity anomalies (the Basin). */
   gravityMul = 1;
   /** A second, separate low-gravity source (the Gravity Array's terminal). */
@@ -656,6 +657,13 @@ export class Player {
     const m = this.model;
     m.root.position.copy(this.pos);
     m.root.rotation.y = this.facing;
+    if (m instanceof Person) {
+      this.ikBounds = bounds;
+      m.ground ??= (x, z, y) => this.ikBounds?.groundAt(x, z, y) ?? y;
+      // feet on the ground while standing and walking; let the clip own them in the air and at a run
+      const want = this.airborne || this.firstPerson ? 0 : 1 - THREE.MathUtils.smoothstep(this.spd, 2.2, 5);
+      m.ikW += (want - m.ikW) * Math.min(1, dt * 8);
+    }
     const ground2 = Math.hypot(vel.x, vel.z) * (this.dashT !== 0 ? 0 : 1);
     const stride = this.frozen ? 0 : ground2;
     const beforeStep = Math.floor(this.walk / Math.PI);
@@ -699,7 +707,8 @@ export class Player {
       gp.t = this.stanceT;
       m.guardPose = gp;
       // on a slope the downhill foot reaches further: settle the hips a little
-      m.body.position.y = 0.95 - this.landDip * 0.09 - Math.min(0.07, Math.abs(this.grade) * 0.09);
+      // (where the feet are planted on the real ground, that does it instead)
+      m.body.position.y = 0.95 - this.landDip * 0.09 - Math.min(0.07, Math.abs(this.grade) * 0.09) * (1 - m.ikW);
     } else {
     m.legL.rotation.x = this.airborne ? -0.5 : sw;
     m.legR.rotation.x = this.airborne ? 0.3 : -sw;

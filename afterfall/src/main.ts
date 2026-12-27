@@ -28,6 +28,7 @@ import {
   sfx,
   state,
   toast,
+  collectShard,
   token,
   voice,
   world,
@@ -60,6 +61,7 @@ import { evac, evacSpots } from "./evac";
 import { farm, farmSpots } from "./farm";
 import { overpass, overSpots } from "./overpass";
 import { kit, TALES } from "./storykit";
+import { Breakables } from "./breakables";
 import { gfx } from "./gfx";
 import { drive_ } from "./drive";
 import { footingAt, type Underfoot } from "./footing";
@@ -88,7 +90,7 @@ import { Person, peopleReady, track, updatePeople } from "./people";
 import { PlaneSet } from "./cinesets";
 import { base } from "./camp";
 import { chapterTwo } from "./chapter2";
-import { supplies, survival } from "./survival";
+import { carryCap, supplies, survival } from "./survival";
 import { CATALOG, earn, PRICES, purchase, quote } from "./economy";
 import { tradingPost } from "./trade";
 import { achProgress, achTick, openAchievements, setUnlockSound } from "./achievements";
@@ -148,11 +150,43 @@ player.onSwingHit = (facing, dmg, heavy) => {
     counterT = 0;
   }
   const g = player.gear;
-  const n = net.isClient ? coopSwing(facing, dmg, heavy) : enemies.hit(player.pos, facing, g.reach + (heavy && !g.allHeavy ? 0.5 : 0) + reach, heavy && !g.allHeavy ? g.arc + 0.3 : g.arc, dmg, heavy);
+  const R = g.reach + (heavy && !g.allHeavy ? 0.5 : 0) + reach;
+  const arc = heavy && !g.allHeavy ? g.arc + 0.3 : g.arc;
+  const n = net.isClient ? coopSwing(facing, dmg, heavy) : enemies.hit(player.pos, facing, R, arc, dmg, heavy);
   if (n) arsenal.wear(n);
+  // a crate in the way takes the blow too (only if nothing living did)
+  if (!n && crates.hit(player.pos, facing, R, arc, heavy)) arsenal.wear(1);
   return n;
 };
 fx.ground = heightAt;
+// ---- crates you can stave in: quick, and loud
+const crates = new Breakables(world.scene);
+crates.onBreak = (at, broke) => {
+  sfx.from(at, () => (broke ? sfx.splinter() : sfx.hit(false)));
+  const up = at.clone().setY(at.y + 0.25);
+  fx.spatter(up, new THREE.Vector3(at.x - player.pos.x, 0.6, at.z - player.pos.z).normalize(), broke ? 14 : 5, 0x6b553a);
+  state.hitStop = Math.max(state.hitStop, broke ? 0.05 : 0.03);
+  player.shake = Math.max(player.shake, broke ? 0.08 : 0.04);
+  rumble(broke ? 0.45 : 0.25, broke ? 90 : 50);
+  // the crack of boards carries: anything in earshot that hadn't noticed you turns its head
+  enemies.noise(at, broke ? 22 : 12);
+};
+crates.onLoot = (_at, loot) => {
+  const got: string[] = [];
+  if (loot.shards) {
+    collectShard(loot.shards);
+    got.push(`+${loot.shards} Shards`);
+  }
+  if (loot.med) {
+    player.medkits += loot.med;
+    got.push("+1 Medkit");
+  }
+  if (loot.scrap && supplies.scrap < carryCap()) {
+    supplies.scrap += loot.scrap;
+    got.push("+1 Scrap");
+  }
+  toast(got.length ? got.join("  ") : "Nothing in it but straw.", 1800);
+};
 /** Hollow bleed something dark and thin; the animals bleed red. */
 const bleed = (e: Enemy) => (e.kind === "thing" ? 0x3a0705 : e.kind === "shaman" ? 0x0d1416 : 0x140808);
 // touch: swings turn toward the nearest Hollow within reach
@@ -964,6 +998,9 @@ function tick(now?: number) {
   sfx.listen(camera.position, earFwd);
   sfx.room(state.mode !== "title" && !state.exited ? 0.85 : world.indoor ? 0.7 : 0);
   updatePeople(dt);
+  crates.update(dt);
+  // a few crates at each story place, the first time you come near it
+  if (state.mode === "story") for (const t of TALES) if (t.built) crates.seed(t.id, t.C.x, t.C.z, LOW ? 3 : 5);
   farlands.update(dt, t, player);
   fx.update(dt, camera);
   if (state.mode !== "title") {
@@ -1047,6 +1084,7 @@ requestAnimationFrame(() =>
   kit,
   voice,
   TALES,
+  crates,
   gfx,
   drive: drive_,
   solids,
