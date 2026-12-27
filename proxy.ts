@@ -13,7 +13,12 @@ export async function proxy(request: NextRequest) {
     return new Response("pong", { status: 200 });
   }
 
-  if (pathname.startsWith("/api/auth")) {
+  // the front page (AFTERFALL) and its art are public: no guest account needed
+  if (
+    pathname === "/" ||
+    pathname.startsWith("/home/") ||
+    pathname.startsWith("/api/auth")
+  ) {
     return NextResponse.next();
   }
 
