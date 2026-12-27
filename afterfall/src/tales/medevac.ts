@@ -18,6 +18,8 @@
 
 import * as THREE from "three";
 import { buildH135, wreckH135 } from "../helicopter";
+import { restOnGround } from "../rest";
+import { heightAt } from "../world";
 import { player, toast } from "../ctx";
 import { showNote } from "../history";
 import { choose } from "../choice";
@@ -264,6 +266,10 @@ class Medevac extends Tale {
     wreckH135(heli);
     h.add(heli.group);
     this.mast = heli.mast;
+    // the meadow is not flat: rest the wreck on it by its real shape (the
+    // skid, the stabiliser standing up off the tail), nothing in the soil
+    this.root.updateWorldMatrix(true, true);
+    restOnGround(yaw, (x, z) => heightAt(x, z), 0.03);
     // the wreck is something you walk round, not through
     this.block(9, 2.2, 3.2, -1.6, this.G(0, 0), 0, 0.4);
     // the debris: a door, a stretcher, the orange recorder box, a scorched patch

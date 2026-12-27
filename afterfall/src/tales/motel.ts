@@ -347,9 +347,12 @@ class Motel extends Tale {
     this.box(1.8, 0.35, 0.6, std(0xe8e4d8), px + 3, py, pz + 1, 0.6, false);
     // the station wagon, packed, across the lot
     const w = carMesh("suv", 0x7a5a3a);
+    w.seat(WAGON.x, WAGON.z, -0.3, (a, b) => this.G(a, b));
+    this.wagon.position.copy(w.group.position);
+    this.wagon.rotation.copy(w.group.rotation);
+    w.group.position.set(0, 0, 0);
+    w.group.rotation.set(0, 0, 0);
     this.wagon.add(w.group);
-    this.wagon.position.set(WAGON.x, this.G(WAGON.x, WAGON.z), WAGON.z);
-    this.wagon.rotation.y = -0.3;
     this.root.add(this.wagon);
     this.block(w.len, w.h, w.w, WAGON.x, this.G(WAGON.x, WAGON.z), WAGON.z, -0.3);
     // a gas can by room 12's door: he made it back

@@ -45,14 +45,14 @@ function hook(m: THREE.MeshStandardMaterial) {
           // blood: patches over the chest, belly and arms, spreading as you weaken
           float wn = wN(vWP * vec3(9.0, 6.5, 9.0)) * 0.65 + wN(vWP * 24.0 + 7.0) * 0.35;
           float torso = smoothstep(0.38, 0.52, vWP.y) * (1.0 - smoothstep(0.86, 0.93, vWP.y));
-          float th = 1.0 - uWound * 0.48;
+          float th = 1.0 - uWound * 0.34; // even near death, patches, not a whole shirt
           // mostly the trunk and arms; a little on the legs, a cut or two on the face
           float region = max(torso, 0.22 + 0.2 * (1.0 - smoothstep(0.3, 0.45, vWP.y)));
           float blood = smoothstep(th, th + 0.035, wn * (0.75 + 0.25 * region) + torso * 0.14) * step(0.002, uWound) * region;
           // older at the edges (brown), fresh in the middle (dark red)
           float core = smoothstep(th + 0.05, th + 0.15, wn + torso * 0.14);
           vec3 stain = diffuseColor.rgb * mix(vec3(0.36, 0.13, 0.08), vec3(0.42, 0.04, 0.035), core) + vec3(0.035, 0.0, 0.0);
-          diffuseColor.rgb = mix(diffuseColor.rgb, stain, blood * 0.88);
+          diffuseColor.rgb = mix(diffuseColor.rgb, stain, blood * 0.8);
           // mud: thrown up from the boots, splashed higher by a roll
           float legs = 1.0 - smoothstep(0.12, 0.5, vWP.y);
           float mn = wN(vWP * 13.0 + 3.0) * 0.6 + wN(vWP * 37.0) * 0.4;

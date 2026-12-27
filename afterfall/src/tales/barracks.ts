@@ -283,8 +283,7 @@ class Barracks extends Tale {
     // the motor pool: two white patrol trucks, one with its door open
     for (const [x, z, ry] of [[10, 12, 0.2], [14, 9, -0.4]] as const) {
       const t = carMesh("pickup", 0xe8e8e4);
-      t.group.position.set(x, this.G(x, z), z);
-      t.group.rotation.y = ry;
+      t.seat(x, z, ry, (a, b) => this.G(a, b)); // all four wheels on the ground
       this.root.add(t.group);
       this.block(t.w, t.h, t.len, x, this.G(x, z), z, ry);
     }

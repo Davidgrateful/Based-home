@@ -240,6 +240,8 @@ export class Player {
   }
   private applyBody(q: Person) {
     if (this.dashT > 0 || this.firstPerson || this.inVehicle) return;
+    // a landing taken in the knees (the feet stay on the ground; the IK bends them)
+    if (this.landDip > 0.01) q.lower(this.landDip * 0.09);
     const spent = 1 - this.stamina / this.maxStamina;
     // the breath: the chest rising, the head riding it
     const amp = 0.012 + 0.05 * spent * spent;
@@ -921,7 +923,8 @@ export class Player {
       m.guardPose = gp;
       // on a slope the downhill foot reaches further: settle the hips a little
       // (where the feet are planted on the real ground, that does it instead)
-      m.body.position.y = 0.95 - this.landDip * 0.09 - Math.min(0.07, Math.abs(this.grade) * 0.09) * (1 - m.ikW);
+      // (a landing's dip is taken in the knees, in applyBody, not by sinking the feet)
+      m.body.position.y = 0.95 - Math.min(0.07, Math.abs(this.grade) * 0.09) * (1 - m.ikW);
     } else {
     m.legL.rotation.x = this.airborne ? -0.5 : sw;
     m.legR.rotation.x = this.airborne ? 0.3 : -sw;

@@ -78,6 +78,34 @@ const STATS: Record<EnemyKind, { hp: number; speed: number; range: number; dmg: 
   thing: { hp: 4, speed: 6.4, range: 2.8, dmg: 10, scale: 1.15, windup: 0.5 },
 };
 
+/** Fade a fallen body out (its own copies of the materials, so nothing that
+ *  shares them fades too). */
+const fadeMats = new WeakMap<object, THREE.Material[]>();
+function fadeBody(key: object, root: THREE.Object3D, k: number) {
+  let mats = fadeMats.get(key);
+  if (!mats) {
+    mats = [];
+    const list = mats;
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const one = (mm: THREE.Material) => {
+        const c = mm.clone();
+        // clone() drops the shader hooks (wounds, dirt): carry them over so the
+        // body does not change look as it begins to fade
+        c.onBeforeCompile = mm.onBeforeCompile;
+        c.customProgramCacheKey = mm.customProgramCacheKey;
+        c.transparent = true;
+        list.push(c);
+        return c;
+      };
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(one) : one(mesh.material);
+    });
+    fadeMats.set(key, mats);
+  }
+  for (const mm of mats) mm.opacity = k;
+}
+
 export class Enemy {
   id = 0;
   netPos: THREE.Vector3 | null = null;
@@ -813,7 +841,7 @@ export class EnemyManager {
           }
           const g = groundUnder(e.pos.x, e.pos.z, e.pos.y + 0.5);
           e.pos.y = g;
-          m.root.position.set(e.pos.x, g - Math.max(0, e.deadFor - 2.4) * 0.5, e.pos.z);
+          m.root.position.set(e.pos.x, g, e.pos.z);
           const lie = THREE.MathUtils.smoothstep(e.deadFor, 0.7, 1.3);
           if (lie > 0) {
             DN.set(heightAt(e.pos.x - 0.5, e.pos.z) - heightAt(e.pos.x + 0.5, e.pos.z), 1, heightAt(e.pos.x, e.pos.z - 0.5) - heightAt(e.pos.x, e.pos.z + 0.5)).normalize();
@@ -823,7 +851,11 @@ export class EnemyManager {
           }
         }
         else m.root.rotation.x = Math.min(Math.PI / 2, m.root.rotation.x + dt * 4);
-        if (!(m instanceof Person)) m.root.position.y = ground + 0.2 * e.scale - Math.max(0, e.deadFor - 2) * 0.6;
+        if (!(m instanceof Person)) m.root.position.y = ground + 0.2 * e.scale;
+        // the body stays on the ground where it fell and fades, rather than
+        // sinking through it
+        const fade = 1 - THREE.MathUtils.smoothstep(e.deadFor, 2.6, 4);
+        if (fade < 1) fadeBody(e, m.root, fade);
         if (e.deadFor > 4) {
           this.scene.remove(m.root, e.bar);
           if (e.ring) this.scene.remove(e.ring);

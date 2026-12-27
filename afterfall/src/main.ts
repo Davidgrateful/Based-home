@@ -1196,6 +1196,7 @@ requestAnimationFrame(() =>
   solids,
   addSolid,
   setChargePose,
+  heightAt,
   solidsDebug: () => solidsDebug(world.scene),
   signsFresh: () => signs.freshCount,
   get stage() {

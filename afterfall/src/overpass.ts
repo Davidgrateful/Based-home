@@ -30,6 +30,7 @@ import { trustAdd } from "./rhea";
 import { save } from "./save";
 import * as S from "./script";
 import { addSolid } from "./solids";
+import { heightAt } from "./world";
 
 // camp-local frame: x along the highway, +z toward the north abutment wall
 const C = () => new THREE.Vector3(OVERPASS_X, highwayY(OVERPASS_X), HW_Z + 16);
@@ -264,7 +265,8 @@ function build() {
   for (const sx of [-3.35, -0.05]) {
     const rope = box(g, 0.008, 0.6, 0.008, std(0xcfc8a8), sx, 0.25, -0.05);
     rope.rotation.x = 0.6;
-    box(g, 0.03, 0.12, 0.03, wood, sx, 0.05, -0.2); // the stake
+    // the stake, driven into the ground where it is (the bank slopes): a few centimetres show
+    box(g, 0.03, 0.16, 0.03, wood, sx, heightAt(g.position.x + sx, g.position.z - 0.2) - g.position.y + 0.02, -0.2);
   }
   // milk crates: a table, a seat, a shelf against the wall
   crate(g, milkRed, 0.35, 0, 0.75, 0.2);

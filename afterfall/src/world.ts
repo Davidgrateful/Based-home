@@ -5,6 +5,7 @@
 import { inCore, inWorld, outerGrow, shapeOuter } from "./open";
 import { motion } from "./motion";
 import * as THREE from "three";
+import { restOnGround } from "./rest";
 import { sharedTexture } from "./texbudget";
 import { PAPER, paperSheet } from "./grime";
 import { surface } from "./surface";
@@ -1291,7 +1292,19 @@ export class World {
         tx = x - 3.2;
         tz = z + Math.sign(31 - z) * 1.5;
       }
-      if (!onWreck(tx, tz, 3.6)) at(top, tx, tz, 0.3).rotation.y = 1.4 + fall;
+      if (!onWreck(tx, tz, 3.6)) {
+        // lying along the ground: each end on the slope where it falls
+        // (thick end 0.3 m, thin end 0.16 m in radius), never one end in the soil
+        const yaw = 1.4 + fall;
+        const dx = Math.sin(yaw) * 3.5;
+        const dz = Math.cos(yaw) * 3.5;
+        const yThick = heightAt(tx - dx, tz - dz) + 0.27;
+        const yThin = heightAt(tx + dx, tz + dz) + 0.14;
+        top.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx * 2, yThin - yThick, dz * 2).normalize());
+        at(top, tx, tz).position.y = (yThick + yThin) / 2;
+        // a slope that bulges between the ends: lift it clear of the crown
+        restOnGround(top, heightAt, 0.04);
+      }
       this.colliders.push({ x, z, r: 0.5 });
     }
     // a stretcher, folded in half against the ground
@@ -2671,7 +2684,10 @@ export class World {
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       const st = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.2, 0.5), stone);
-      st.position.set(Math.cos(a) * 6.5, 0.4, Math.sin(a) * 6.5);
+      // each stone set in the ground where it stands (20 cm bedded, a metre showing)
+      const sx = Math.cos(a) * 6.5;
+      const sz = Math.sin(a) * 6.5;
+      st.position.set(sx, heightAt(pos.x + sx, pos.z + sz) - pos.y + 0.4, sz);
       st.rotation.y = a;
       st.castShadow = true;
       g.add(st);

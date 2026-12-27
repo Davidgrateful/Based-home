@@ -394,10 +394,13 @@ class Lookout extends Tale {
 
     // her truck at the bottom of the fire road: Forest Service green, keys in the visor
     const t = carMesh("pickup", 0x5a6a48);
+    // all four wheels on the slope: seated, then the wrapper takes the pose
+    t.seat(TRUCK.x, TRUCK.z, 0.4, (a, b) => this.G(a, b));
+    this.truck.position.copy(t.group.position);
+    this.truck.rotation.copy(t.group.rotation);
     t.group.position.set(0, 0, 0);
+    t.group.rotation.set(0, 0, 0);
     this.truck.add(t.group);
-    this.truck.position.set(TRUCK.x, this.G(TRUCK.x, TRUCK.z), TRUCK.z);
-    this.truck.rotation.y = 0.4;
     this.root.add(this.truck);
     this.block(t.len, t.h, t.w, TRUCK.x, this.G(TRUCK.x, TRUCK.z), TRUCK.z, 0.4);
 

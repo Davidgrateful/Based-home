@@ -1001,6 +1001,13 @@ export class Person implements Humanoid {
       for (const [n, s] of Object.entries(this.boneScale)) this.bones[n]?.scale.setScalar(s);
     }
     if (this.mixer && this.root.visible) {
+      // where the clip put each foot, before any held posture moves the hips
+      const fl = this.bones.foot_l, fr = this.bones.foot_r;
+      const watch = !!(fl && fr && (this.pose || this.stoop || this.guardPose || this.ground));
+      if (watch) {
+        this.clipL = fl.getWorldPosition(Person.ia).y;
+        this.clipR = fr.getWorldPosition(Person.ia).y;
+      }
       if (this.pose) this.pose(this);
       if (this.stoop) {
         this.bend("spine_02", "x", this.stoop * 0.5);
@@ -1008,7 +1015,16 @@ export class Person implements Humanoid {
         this.bend("neck_01", "x", -this.stoop * 0.7);
       }
       if (this.guardPose) applyGuard(this, this.bones, this.weapon, this.guardPose);
-      if (this.ground && this.ikW > 0.01) this.plantFeet(dt);
+      // a posture that drops the hips carries the legs down with them: a
+      // foot pushed below where the clip had it is lifted back by bending
+      // the knee, so a crouch reads as a crouch and not as legs in the soil
+      let sunk = 0;
+      if (watch) {
+        this.sinkL = Math.max(0, this.clipL - fl.getWorldPosition(Person.ia).y);
+        this.sinkR = Math.max(0, this.clipR - fr.getWorldPosition(Person.ia).y);
+        sunk = Math.max(this.sinkL, this.sinkR);
+      }
+      if ((this.ground && this.ikW > 0.01) || sunk > 0.006) this.plantFeet(dt);
     }
     if (this.glowFrom && this.skinMat) this.skinMat.emissiveIntensity = this.glowFrom.base + this.glowFrom.m.emissiveIntensity * this.glowFrom.gain;
     const k = Math.min(1, dt * 5);
@@ -1031,9 +1047,13 @@ export class Person implements Humanoid {
    * lower foot reach, and each leg bends (two-bone IK, the law of cosines,
    * after Daniel Holden's "Simple Two Joint IK") to put its foot on the ground.
    */
+  private clipL = 0;
+  private clipR = 0;
+  private sinkL = 0;
+  private sinkR = 0;
   private plantFeet(dt: number) {
     const B = this.bones;
-    const g = this.ground!;
+    const g = this.ground;
     const rootY = this.root.getWorldPosition(Person.ia).y;
     const k = Math.min(1, dt * 14);
     const off: number[] = [];
@@ -1041,8 +1061,8 @@ export class Person implements Humanoid {
       const f = B["foot_" + side];
       if (!f || !B["calf_" + side] || !B["thigh_" + side]) return;
       f.getWorldPosition(Person.ib);
-      let o = g(Person.ib.x, Person.ib.z, rootY + 0.5) - rootY;
-      o = THREE.MathUtils.clamp(o, -0.4, 0.4) * this.ikW;
+      let o = g ? g(Person.ib.x, Person.ib.z, rootY + 0.5) - rootY : 0;
+      o = THREE.MathUtils.clamp(o, -0.4, 0.4) * (g ? this.ikW : 0);
       if (side === "l") o = this.offL += (o - this.offL) * k;
       else o = this.offR += (o - this.offR) * k;
       off.push(o);
@@ -1051,7 +1071,9 @@ export class Person implements Humanoid {
     if (drop < -0.005) this.lower(-drop);
     B.pelvis?.updateMatrixWorld(true);
     for (const [i, side] of (["l", "r"] as const).entries()) {
-      const rise = off[i] - drop; // how far this foot must come up from where the lowered hips left it
+      // how far this foot must come up from where the lowered hips left it
+      // (the terrain's share, and whatever a held posture pushed it down)
+      const rise = off[i] - drop + (i === 0 ? this.sinkL : this.sinkR);
       if (rise < 0.004) continue;
       const a = B["thigh_" + side];
       const b = B["calf_" + side];
