@@ -170,6 +170,10 @@ export class Player {
   // stats (set from Memories upgrades)
   dmgMul = 1;
   regenMul = 1;
+  /** hunger and thirst slow the breath coming back (needs.ts) */
+  needRegen = 1;
+  /** a heavy pack slows you (needs.ts) */
+  carryMul = 1;
   dodgeCost = 25;
   pickupBonus = 0;
   /** what a medkit gives back (Field medic raises it) */
@@ -477,7 +481,7 @@ export class Player {
     this.winded = Math.max(0, this.winded - dt);
     const canSprint = sprint && this.winded <= 0;
     // breath comes back after a moment's rest, slowly behind a held guard
-    const regen = this.restT > 0 ? 0 : 18 * this.regenMul * (this.guarding ? 0.4 : 1);
+    const regen = this.restT > 0 ? 0 : 18 * this.regenMul * this.needRegen * (this.guarding ? 0.4 : 1);
     this.stamina = THREE.MathUtils.clamp(this.stamina + (canSprint ? -22 * (1 + Math.max(0, grade) * 1.6 + this.wade) : regen) * dt, 0, this.maxStamina);
     let top = this.firstPerson ? 2.4 : canSprint ? 8.6 : 5.2;
     if (stick > 0 && !canSprint) top *= Math.max(0.3, Math.min(1, stick * 1.2));
@@ -485,7 +489,7 @@ export class Player {
     if (this.guarding) top = Math.min(top, 2.1);
     if (this.crouched) top = Math.min(top, 2.3);
     // water, brush and slope (set each frame from what's underfoot)
-    top *= this.groundMul * this.slopeMul;
+    top *= this.groundMul * this.slopeMul * this.carryMul;
 
     // heading: turn toward the stick/keys at a rate that falls with speed,
     // so a sprint carves a curve and a standing turn is quick

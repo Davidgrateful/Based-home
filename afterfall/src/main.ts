@@ -62,6 +62,7 @@ import { farm, farmSpots } from "./farm";
 import { overpass, overSpots } from "./overpass";
 import { kit, TALES } from "./storykit";
 import { Breakables } from "./breakables";
+import { needs } from "./needs";
 import { gfx } from "./gfx";
 import { drive_ } from "./drive";
 import { footingAt, type Underfoot } from "./footing";
@@ -71,7 +72,7 @@ import { Music } from "./music";
 import { PhotoMode } from "./photo";
 import { safeRooms } from "./saferooms";
 import { haptics, initControls, pollControls, rumble, setOnStart } from "./controls";
-import { initSettings, openSettings, settingsOpen } from "./settings";
+import { initSettings, openSettings, settings, settingsOpen } from "./settings";
 import { stealth } from "./stealth";
 import { boss } from "./boss";
 import { arsenal } from "./weapons";
@@ -181,9 +182,12 @@ crates.onLoot = (_at, loot) => {
     player.medkits += loot.med;
     got.push("+1 Medkit");
   }
-  if (loot.scrap && supplies.scrap < carryCap()) {
-    supplies.scrap += loot.scrap;
-    got.push("+1 Scrap");
+  for (const [k, name] of [["scrap", "Scrap"], ["food", "Food"], ["water", "Water"]] as const) {
+    const n = loot[k];
+    if (n && supplies[k] < carryCap()) {
+      supplies[k] += n;
+      got.push(`+${n} ${name}`);
+    }
   }
   toast(got.length ? got.join("  ") : "Nothing in it but straw.", 1800);
 };
@@ -623,6 +627,7 @@ function resume() {
   $("pause").classList.remove("show");
 }
 initMap();
+needs.init();
 initCase();
 initControls(input);
 arsenal.init();
@@ -762,6 +767,7 @@ function updateMarker() {
   const t = state.mode === "story" ? storyTarget() : state.mode === "night" ? nightTarget() : null;
   if (!t || cine.active) {
     hud.marker.style.display = "none";
+    needs.target = null;
     return;
   }
   const dist = Math.hypot(t.x - player.pos.x, t.z - player.pos.z);
@@ -783,10 +789,13 @@ function updateMarker() {
     }
     if (dist > 30 && !lost) {
       hud.marker.style.display = "none";
+      needs.target = null;
+    needs.target = null;
       return;
     }
   }
   hud.marker.style.display = "block";
+  needs.target = settings.marker ? t : null;
   v.set(t.x, t.y + 3, t.z).project(camera);
   const behind = v.z > 1;
   let x = v.x;
@@ -999,6 +1008,8 @@ function tick(now?: number) {
   sfx.room(state.mode !== "title" && !state.exited ? 0.85 : world.indoor ? 0.7 : 0);
   updatePeople(dt);
   crates.update(dt);
+  needs.update(dt, player.spd > 5.5 && !player.airborne);
+  if (input.tap("KeyH") && !state.paused && state.mode !== "title" && !cine.active) needs.consume();
   // a few crates at each story place, the first time you come near it
   if (state.mode === "story") for (const t of TALES) if (t.built) crates.seed(t.id, t.C.x, t.C.z, LOW ? 3 : 5);
   farlands.update(dt, t, player);
@@ -1085,6 +1096,7 @@ requestAnimationFrame(() =>
   voice,
   TALES,
   crates,
+  needs,
   gfx,
   drive: drive_,
   solids,

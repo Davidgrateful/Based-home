@@ -157,7 +157,7 @@ const FinishShader = {
             float t = float(i) * 0.42 + 0.35;
             vec2 g = (vUv - (uSun + axis * t * 2.0)) * vec2(uAspect, 1.0);
             float r = 0.025 + float(i) * 0.018;
-            float ring = smoothstep(r, r * 0.6, length(g));
+            float ring = 1.0 - smoothstep(r * 0.6, r, length(g)); // (edges in order: reversed is undefined in GLSL)
             fl += ring * mix(vec3(0.5, 0.75, 1.0), vec3(1.0, 0.75, 0.45), float(i) / 4.0) * (0.05 - float(i) * 0.006);
           }
           float glow = exp(-length((vUv - uSun) * vec2(uAspect, 1.0)) * 7.0);

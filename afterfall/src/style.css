@@ -783,3 +783,18 @@ body.hud-min .hud-vitals .who, body.hud-min #hud-desig, body.hud-min .hud-vitals
 body.hud-min #chapter, body.hud-min #wallet-chip, body.hud-min #quick-tool { display: none !important; }
 body.hud-off .hud-obj, body.hud-off .hud-vitals, body.hud-off .hud-tr, body.hud-off #weapon, body.hud-off #quick-tool, body.hud-off .crosshair { display: none !important; }
 body.hud-off #marker, body.no-marker #marker { visibility: hidden !important; }
+
+/* ---- the body's needs: two hairline meters under the stamina, quiet until they matter */
+#needs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; transition: opacity 0.6s; }
+#needs.quiet { opacity: 0.25; }
+#needs .bar { height: 2px; }
+#needs .food > div { background: #c9a56a; }
+#needs .drink > div { background: #8fb3c9; }
+.inv .inv-load { color: var(--dim); }
+.inv .inv-load.heavy { color: #c9a56a; }
+/* ---- compass strip and corner map */
+#compass { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); width: 360px; height: 44px; pointer-events: none; }
+#minimap { position: absolute; top: 96px; right: 32px; width: 156px; height: 156px; pointer-events: none; opacity: 0.92; }
+body.touch #compass { top: calc(8px + env(safe-area-inset-top)); width: 260px; height: 32px; }
+body.touch #minimap { width: 112px; height: 112px; top: calc(96px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); }
+body.hud-min #minimap, body.hud-off #minimap, body.hud-off #compass, body.hud-off #needs { display: none !important; }

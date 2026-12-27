@@ -68,7 +68,7 @@ interface Board {
   post: boolean;
 }
 
-export type Loot = { shards?: number; med?: number; scrap?: number };
+export type Loot = { shards?: number; med?: number; scrap?: number; food?: number; water?: number };
 
 export class Breakables {
   crates: Crate[] = [];
@@ -201,7 +201,8 @@ export class Breakables {
     }
     this.onBreak?.(at, true);
     const r = Math.random();
-    const loot: Loot = r < 0.12 ? { med: 1 } : r < 0.45 ? { scrap: 1, shards: 2 } : r < 0.85 ? { shards: 2 + Math.floor(Math.random() * 4) } : {};
+    // what a crate at a roadside or a farm really held: tins, bottled water, odds and ends
+    const loot: Loot = r < 0.1 ? { med: 1 } : r < 0.3 ? { food: 1, shards: 1 } : r < 0.48 ? { water: 1 } : r < 0.66 ? { scrap: 1, shards: 2 } : r < 0.9 ? { shards: 2 + Math.floor(Math.random() * 4) } : {};
     this.onLoot?.(at.clone().setY(at.y + 0.3), loot);
   }
 
