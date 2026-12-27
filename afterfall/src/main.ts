@@ -1035,6 +1035,7 @@ function tick(now?: number) {
     const snowing = Math.max(world.snow, high * Math.max(world.rain * 1.4, THREE.MathUtils.smoothstep(world.cloud, 0.55, 0.85) * 0.55));
     weather.update(dt, t, camera, regionAt(camera.position.x, camera.position.z)?.id ?? null, world.daylight, world.rain, under, snowing);
     sfx.rainTo(weather.raining);
+    sfx.tick();
   }
   survival.visuals(dt);
   // the world breathing: closer it is, quieter everything else gets
@@ -1053,7 +1054,7 @@ function tick(now?: number) {
     }
     const phase = survival.phase;
     const tension = Math.min(1, (near < 7 ? 1 : near < 14 ? 0.75 : near < 26 ? 0.45 : 0) + (phase === "deep" ? 0.15 : phase === "storm" ? 0.25 : 0));
-    sfx.atmosphere(dt, { tension, pan, crash: Math.hypot(player.pos.x + 14, player.pos.z - 30), out: state.exited, night: true });
+    sfx.atmosphere(dt, { tension, pan, crash: Math.hypot(player.pos.x + 14, player.pos.z - 30), out: state.exited && !world.indoor, night: world.daylight < 0.3, day: world.daylight, rain: weather.raining, snow: world.snow });
     // the score: in a fight when something is close and coming for you
     let fight = lockedOn() ? 0.8 : 0;
     for (const e of enemies.list) {
