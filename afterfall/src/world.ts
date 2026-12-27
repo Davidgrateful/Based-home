@@ -562,6 +562,7 @@ export class World {
   /** Fire and smoke behind the falling plane (off while it cruises). */
   planeTrail = true;
   hemi!: THREE.HemisphereLight;
+  private hemiBase = 1.2;
   bigMoon!: { color: THREE.Color };
   campfire!: { group: THREE.Group; light: THREE.PointLight; fire: Fire; lit: boolean; hp: number; maxHp: number };
   caches: Cache[] = [];
@@ -2942,7 +2943,7 @@ export class World {
     this.moodFog.set(mood.fog);
     this.moodDensity = mood.density;
     this.fogBoostNow = this.fogBoost + this.fogExtra; // a region's own fog cuts in too
-    this.hemi.intensity = mood.hemi * lift(mood.hemi);
+    this.hemi.intensity = this.hemiBase = mood.hemi * lift(mood.hemi);
     this.sun.intensity = mood.sun * lift(mood.hemi);
     (this.skyMat.uniforms.uTint.value as THREE.Vector3).set(...mood.tint);
     this.dayNow = mood.day ?? 0;
@@ -3023,7 +3024,11 @@ export class World {
     // inside the aircraft the night outside barely reaches: its own lamps light it
     const outdoor = this.indoor ? 0.22 : 1;
     const ki = this.indoor ? 1 : k;
-    this.hemi.intensity += (mood.hemi * lift(mood.hemi) * outdoor - this.hemi.intensity) * ki;
+    // the sky's light eases toward the mood; a lightning flash sits on top of it
+    // for its own frame only (added to the eased value, it piled up strike after
+    // strike and took minutes to drain: the whole night washed white)
+    this.hemiBase += (mood.hemi * lift(mood.hemi) * outdoor - this.hemiBase) * ki;
+    this.hemi.intensity = this.hemiBase;
     this.sun.intensity += (mood.sun * lift(mood.hemi) * outdoor - this.sun.intensity) * ki;
     const tint = this.skyMat.uniforms.uTint.value as THREE.Vector3;
     tint.lerp(new THREE.Vector3(...mood.tint), k);
