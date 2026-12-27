@@ -17,6 +17,7 @@
 // farmJune = closed | unchained.
 
 import * as THREE from "three";
+import { surface } from "./surface";
 import { peeling } from "./peel";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -288,8 +289,8 @@ function mats(): Mats {
     black: std(0x161616, { roughness: 0.6 }),
     china: std(0xece8de, { roughness: 0.35 }),
     cloth: [0x6a2f2a, 0x3d4b5e, 0x7d7a52, 0xb7a88a].map((c) => std(c, { roughness: 1 })),
-    brick: std(0x7a4636, { roughness: 0.95 }),
-    concrete: std(0x8a8780, { roughness: 1 }),
+    brick: surface(std(0x7a4636, { roughness: 0.95 }), "brick", { hue: 0.4 }),
+    concrete: surface(std(0x8a8780, { roughness: 1 }), "concrete"),
   };
 }
 

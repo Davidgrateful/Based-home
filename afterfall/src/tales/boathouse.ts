@@ -14,6 +14,7 @@
 // plank dock 1.5 m wide; 14 ft aluminium rowboats; a bait shed.
 
 import * as THREE from "three";
+import { surface } from "../surface";
 import { player, sfx, toast, world } from "../ctx";
 import { choose } from "../choice";
 import { LAKE, lakeLevel, SITES } from "../open";
@@ -288,7 +289,8 @@ class Boathouse extends Tale {
     const deckY = lakeLevel() - this.C.y + 0.7; // local height of the planks
     const wood = std(0x6a5a48, { roughness: 0.95 });
     const plank = std(0x7a6a56, { roughness: 0.95 });
-    const shingle = std(0x4a4440, { roughness: 0.9 });
+    // in the roof's own space: the courses run along the ridge on both slopes
+    const shingle = surface(std(0x4a4440, { roughness: 0.9 }), "shingle", { world: false, tile: 1 / 4 });
     // the dock: planks on pilings, out from the bank over the water
     for (let z = 2; z > DOCK_END; z -= 0.3) this.box(1.5, 0.05, 0.27, plank, 0, deckY - 0.05, z, (Math.sin(z * 7) * 0.01), false);
     this.block(1.5, 0.2, -DOCK_END + 2, 0, deckY - 0.2, (DOCK_END + 2) / 2);

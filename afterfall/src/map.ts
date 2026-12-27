@@ -677,6 +677,78 @@ function notes() {
   $("map-patients").innerHTML = pts.join("") || "<li class='mn-none'>None found.</li>";
 }
 
+/**
+ * The corner map: the same survey sheet and the same fog, a small circle of
+ * it around you, turned so the way you face is up. Like the field map it
+ * never shows the objective. Returns false until the sheet exists.
+ */
+let miniFogT = 0;
+export function drawMini(c: HTMLCanvasElement, span: number, yaw: number, dt: number) {
+  if (!base || !worldBase) return false;
+  const S = c.width;
+  const g = c.getContext("2d")!;
+  const px = player.pos.x;
+  const pz = player.pos.z;
+  const big = span * 1.5; // drawn wider than the circle so turning never shows an edge
+  const k = S / span; // pixels per metre
+  g.clearRect(0, 0, S, S);
+  g.save();
+  g.beginPath();
+  g.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2);
+  g.clip();
+  g.fillStyle = "#151412";
+  g.fillRect(0, 0, S, S);
+  g.translate(S / 2, S / 2);
+  g.rotate(yaw);
+  const src = (img: number) => [mx(px + big / 2) * img, mz(pz + big / 2) * img, (big / SPAN) * img, (big / SPAN) * img] as const;
+  const B = big * k;
+  g.drawImage(worldBase, ...src(worldBase.width), -B / 2, -B / 2, B, B);
+  // the valley's finer survey where it overlaps
+  const vx = (-(VCX + VSPAN / 2 - px)) * k * -1;
+  const vz = (-(VCZ + VSPAN / 2 - pz)) * k * -1;
+  g.drawImage(base, -vx, -vz, VSPAN * k, VSPAN * k);
+  // the highway, inked
+  g.strokeStyle = "rgba(14,14,13,0.9)";
+  g.lineWidth = Math.max(2, HW_HALF * 2 * k);
+  g.beginPath();
+  g.moveTo((px - HALF) * k, (pz - HW_Z) * k);
+  g.lineTo((px + HALF) * k, (pz - HW_Z) * k);
+  g.stroke();
+  // unsurveyed ground stays dark (refreshed a few times a second)
+  miniFogT -= dt;
+  if (miniFogT <= 0) {
+    miniFogT = 0.4;
+    const fg = fogCanvas.getContext("2d")!;
+    const fi = fg.createImageData(GRID, GRID);
+    for (let i = 0; i < fog.length; i++) fi.data[i * 4 + 3] = fog[i] ? 0 : 235;
+    fg.putImageData(fi, 0, 0);
+  }
+  g.imageSmoothingEnabled = true;
+  g.drawImage(fogCanvas, ...src(GRID), -B / 2, -B / 2, B, B);
+  g.restore();
+  // you, at the middle, pointing up; north marked on the rim
+  g.fillStyle = COL.ink;
+  g.beginPath();
+  g.moveTo(S / 2, S / 2 - 7);
+  g.lineTo(S / 2 + 5, S / 2 + 5);
+  g.lineTo(S / 2, S / 2 + 2);
+  g.lineTo(S / 2 - 5, S / 2 + 5);
+  g.closePath();
+  g.fill();
+  const na = yaw - Math.PI / 2; // where north lies on the rim
+  g.font = '600 10px "IBM Plex Mono", monospace';
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = COL.pencil;
+  g.fillText("N", S / 2 + Math.cos(na) * (S / 2 - 9), S / 2 + Math.sin(na) * (S / 2 - 9));
+  g.strokeStyle = "rgba(233,230,223,0.35)";
+  g.lineWidth = 1;
+  g.beginPath();
+  g.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2);
+  g.stroke();
+  return true;
+}
+
 export function toggleMap(on = !open) {
   if (state.mode === "title" || (on && (cine.active || state.paused || state.dead))) return;
   open = on;

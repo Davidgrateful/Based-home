@@ -12,7 +12,7 @@ import { gustAt, wind } from "./wind";
 import { heightAt } from "./world";
 
 // ------------------------------------------------------------------ what each place has in the air
-type Kind = "ash" | "spore" | "mote" | "firefly" | "dust" | "leaf";
+type Kind = "ash" | "spore" | "mote" | "firefly" | "dust" | "leaf" | "snow";
 type Mix = Partial<Record<Kind, number>>;
 const PLACES: Record<string, Mix> = {
   fallsite: { ash: 0.8, dust: 0.4, firefly: 0.35, leaf: 0.2 },
@@ -45,6 +45,8 @@ const SPECS: Record<Exclude<Kind, "leaf">, Spec> = {
   mote: { n: 190, color: 0x6fe2ff, size: 0.07, additive: true, box: [15, 7], opacity: 0.9 },
   firefly: { n: 70, color: 0xd9f26a, size: 0.09, additive: true, box: [16, 3], opacity: 1 },
   dust: { n: 200, color: 0xfff0cc, size: 0.025, additive: true, box: [10, 4], opacity: 0.45 },
+  // aggregated flakes are 5-20 mm across and fall at about a metre a second
+  snow: { n: 900, color: 0xf3f5f8, size: 0.018, additive: false, box: [16, 9], opacity: 0.92 },
 };
 
 const pointsMat = (spec: Spec) =>
@@ -152,6 +154,13 @@ class Drift {
           v[k + 1] = (want - p[k + 1]) * 1.5;
           const ph = (t * (0.35 + s * 0.3) + s * 7) % 1;
           a = ph < 0.18 ? Math.sin((ph / 0.18) * Math.PI) : 0.04;
+          break;
+        }
+        case "snow": { // falling at their terminal speed, carried on the wind, each wobbling as it goes
+          const fall = 0.75 + s * 0.6;
+          v[k] = wd.x * g * 1.3 + Math.sin(t * (0.9 + s) + s * 50) * 0.3;
+          v[k + 1] = -fall;
+          v[k + 2] = wd.y * g * 1.3 + Math.cos(t * (0.8 + s) + s * 30) * 0.3;
           break;
         }
         case "dust": // specks turning in a shaft of sun
@@ -426,7 +435,7 @@ export class Weather {
    * @param rain    0..1
    * @param indoor  under a roof: no rain, no birds
    */
-  update(dt: number, t: number, cam: THREE.PerspectiveCamera, place: string | null, day: number, rain: number, indoor = false) {
+  update(dt: number, t: number, cam: THREE.PerspectiveCamera, place: string | null, day: number, rain: number, indoor = false, snow = 0) {
     const c = cam.position;
     const mix = this.enabled && !indoor ? (PLACES[place ?? "open"] ?? PLACES.open) : {};
     const night = 1 - THREE.MathUtils.smoothstep(day, 0.25, 0.55);
@@ -439,6 +448,7 @@ export class Weather {
       firefly: (mix.firefly ?? 0) * night * wet,
       dust: (mix.dust ?? 0) * sunny * wet,
       leaf: mix.leaf ?? 0,
+      snow: this.enabled && !indoor ? snow : 0,
     };
     // cross-fade over a couple of seconds as you walk from one place into the next
     const k = Math.min(1, dt * 0.6);
@@ -446,7 +456,8 @@ export class Weather {
     this.leaves.weight += ((this.target.leaf ?? 0) - this.leaves.weight) * k;
     this.birdTarget = this.enabled && !indoor ? (BIRDS[place ?? "open"] ?? 0) * sunny * wet : 0;
     this.birds.weight += (this.birdTarget - this.birds.weight) * Math.min(1, dt * 0.3);
-    this.rain.amount += ((this.enabled && !indoor ? rain : 0) - this.rain.amount) * Math.min(1, dt * 0.8);
+    // above the snowline the rain comes down as snow
+    this.rain.amount += ((this.enabled && !indoor ? rain * (1 - Math.min(1, snow * 1.5)) : 0) - this.rain.amount) * Math.min(1, dt * 0.8);
 
     // pixels per metre at 1 m, for the point sizes
     const scale = (innerHeight * Math.min(devicePixelRatio, 2)) / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2));

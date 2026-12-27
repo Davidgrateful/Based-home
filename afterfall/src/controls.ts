@@ -197,6 +197,7 @@ export function pollControls(dt: number, inGame: boolean) {
     const code = b === 14 ? "BracketLeft" : b === 15 ? "BracketRight" : BUTTON_KEY[b];
     if (code) key(code, on);
     if (on && (b === 5 || b === 7)) input.attack = true;
+    if (b === 5 || b === 7) key("AttackHold", on); // held: the charged blow
     if (on && b === 1) input.dash = true;
   }
 

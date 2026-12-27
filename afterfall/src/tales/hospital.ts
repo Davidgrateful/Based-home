@@ -16,6 +16,7 @@
 // method uses: green, yellow, red, black. A text "CLINIC" sign, no emblems.
 
 import * as THREE from "three";
+import { surface } from "../surface";
 import { player, toast } from "../ctx";
 import { choose } from "../choice";
 import { showNote } from "../history";
@@ -272,7 +273,7 @@ class Hospital extends Tale {
     const canvas = std(0xe8e4d8, { roughness: 0.95, side: THREE.DoubleSide });
     const alu = std(0xb8bcc0, { metalness: 0.7, roughness: 0.4 });
     // the asphalt of the ambulance bay, painted bay lines
-    const lot = new THREE.Mesh(new THREE.PlaneGeometry(44, 40), std(0x3a3a3c, { roughness: 0.95 }));
+    const lot = new THREE.Mesh(new THREE.PlaneGeometry(44, 40), surface(std(0x3a3a3c, { roughness: 0.95 }), "asphalt"));
     lot.rotation.x = -Math.PI / 2;
     lot.position.set(-6, gy + 0.03, -6);
     lot.receiveShadow = true;
@@ -319,7 +320,7 @@ class Hospital extends Tale {
       this.tags.push(tag);
     }
     // the hospital: a long wall of it, the ambulance doors, the corridor down to the blood bank
-    const wall = std(0xc8c0b0, { roughness: 0.9 });
+    const wall = surface(std(0xc8c0b0, { roughness: 0.9 }), "concrete");
     this.box(30, 12, 1, wall, -16, gy, -13.5);
     this.box(1, 12, 20, wall, -30.5, gy, -24);
     this.box(3, 3, 0.3, std(0x2a2a2a), DOOR.x, gy, DOOR.z - 1.3, 0, false);

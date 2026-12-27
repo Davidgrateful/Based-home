@@ -555,6 +555,14 @@ export class Person implements Humanoid {
   /** A held posture layered over every clip (the Runner's crawl, the Brute's
    *  stance): called each frame after the mixer; use bend() and lower(). */
   pose: ((p: Person) => void) | null = null;
+  /** What's under a foot (world x, z, near height y): set it to plant the
+   *  feet on slopes and steps instead of on the flat plane of the clip. */
+  ground: ((x: number, z: number, y: number) => number) | null = null;
+  /** How much the feet follow the ground (0 off, 1 fully): ease it down in
+   *  the air and at a run, where a foot is down too briefly to see. */
+  ikW = 0;
+  private offL = 0;
+  private offR = 0;
   /** The two-handed guard laid over the clip each frame (the player's; guard.ts). */
   guardPose: GuardPose | null = null;
   /** Bone scales set once the body exists (long arms, heavy fists). */
@@ -937,6 +945,25 @@ export class Person implements Humanoid {
     });
   }
 
+  /** Hold a one-shot at a point in it (0..1 of the clip): a wind-up drawn and kept there. */
+  holdAt(name: Pose, frac: number) {
+    if (!this.ready) return;
+    const layered = this.loco && UPPER_ONLY.has(name);
+    const a = layered ? this.upperAction(name) : this.actions[name];
+    if (!a) return;
+    if (this.oneShot !== a) {
+      if (this.oneShot) this.oneShot.fadeOut(0.12);
+      this.oneShot = a;
+      this.oneShotFull = !layered && this.loco;
+      a.reset();
+      a.setLoop(THREE.LoopOnce, 1);
+      a.clampWhenFinished = true;
+      a.setEffectiveWeight(layered ? 12 : 1).fadeIn(0.12).play();
+    }
+    a.timeScale = 0;
+    a.time = frac * a.getClip().duration;
+  }
+
   /** Drop any held one-shot (after a death pose, on a respawn). */
   clear() {
     if (!this.oneShot) return;
@@ -974,6 +1001,13 @@ export class Person implements Humanoid {
       for (const [n, s] of Object.entries(this.boneScale)) this.bones[n]?.scale.setScalar(s);
     }
     if (this.mixer && this.root.visible) {
+      // where the clip put each foot, before any held posture moves the hips
+      const fl = this.bones.foot_l, fr = this.bones.foot_r;
+      const watch = !!(fl && fr && (this.pose || this.stoop || this.guardPose || this.ground));
+      if (watch) {
+        this.clipL = fl.getWorldPosition(Person.ia).y;
+        this.clipR = fr.getWorldPosition(Person.ia).y;
+      }
       if (this.pose) this.pose(this);
       if (this.stoop) {
         this.bend("spine_02", "x", this.stoop * 0.5);
@@ -981,12 +1015,101 @@ export class Person implements Humanoid {
         this.bend("neck_01", "x", -this.stoop * 0.7);
       }
       if (this.guardPose) applyGuard(this, this.bones, this.weapon, this.guardPose);
+      // a posture that drops the hips carries the legs down with them: a
+      // foot pushed below where the clip had it is lifted back by bending
+      // the knee, so a crouch reads as a crouch and not as legs in the soil
+      let sunk = 0;
+      if (watch) {
+        this.sinkL = Math.max(0, this.clipL - fl.getWorldPosition(Person.ia).y);
+        this.sinkR = Math.max(0, this.clipR - fr.getWorldPosition(Person.ia).y);
+        sunk = Math.max(this.sinkL, this.sinkR);
+      }
+      if ((this.ground && this.ikW > 0.01) || sunk > 0.006) this.plantFeet(dt);
     }
     if (this.glowFrom && this.skinMat) this.skinMat.emissiveIntensity = this.glowFrom.base + this.glowFrom.m.emissiveIntensity * this.glowFrom.gain;
     const k = Math.min(1, dt * 5);
     this.yawNow += (this.lookYaw - this.yawNow) * k;
     this.pitchNow += (this.lookPitch - this.pitchNow) * k;
     if (Math.abs(this.yawNow) + Math.abs(this.pitchNow) > 0.002) this.turnHead();
+  }
+
+  private static ia = new THREE.Vector3();
+  private static ib = new THREE.Vector3();
+  private static ic = new THREE.Vector3();
+  private static it = new THREE.Vector3();
+  private static iq = new THREE.Quaternion();
+  private static iq2 = new THREE.Quaternion();
+  private static ix = new THREE.Vector3();
+  private static iy = new THREE.Vector3();
+  /**
+   * Foot planting: the clip was made on a flat floor. Where the ground under
+   * a foot is higher or lower than under the hips, the hips drop to let the
+   * lower foot reach, and each leg bends (two-bone IK, the law of cosines,
+   * after Daniel Holden's "Simple Two Joint IK") to put its foot on the ground.
+   */
+  private clipL = 0;
+  private clipR = 0;
+  private sinkL = 0;
+  private sinkR = 0;
+  private plantFeet(dt: number) {
+    const B = this.bones;
+    const g = this.ground;
+    const rootY = this.root.getWorldPosition(Person.ia).y;
+    const k = Math.min(1, dt * 14);
+    const off: number[] = [];
+    for (const side of ["l", "r"] as const) {
+      const f = B["foot_" + side];
+      if (!f || !B["calf_" + side] || !B["thigh_" + side]) return;
+      f.getWorldPosition(Person.ib);
+      let o = g ? g(Person.ib.x, Person.ib.z, rootY + 0.5) - rootY : 0;
+      o = THREE.MathUtils.clamp(o, -0.4, 0.4) * (g ? this.ikW : 0);
+      if (side === "l") o = this.offL += (o - this.offL) * k;
+      else o = this.offR += (o - this.offR) * k;
+      off.push(o);
+    }
+    const drop = Math.min(0, off[0], off[1]);
+    if (drop < -0.005) this.lower(-drop);
+    B.pelvis?.updateMatrixWorld(true);
+    for (const [i, side] of (["l", "r"] as const).entries()) {
+      // how far this foot must come up from where the lowered hips left it
+      // (the terrain's share, and whatever a held posture pushed it down)
+      const rise = off[i] - drop + (i === 0 ? this.sinkL : this.sinkR);
+      if (rise < 0.004) continue;
+      const a = B["thigh_" + side];
+      const b = B["calf_" + side];
+      const c = B["foot_" + side];
+      const A = a.getWorldPosition(Person.ia);
+      const Bk = b.getWorldPosition(Person.ib);
+      const C = c.getWorldPosition(Person.ic);
+      const T = Person.it.copy(C);
+      T.y += rise;
+      const lab = A.distanceTo(Bk);
+      const lcb = Bk.distanceTo(C);
+      const lat = THREE.MathUtils.clamp(A.distanceTo(T), 0.01, lab + lcb - 0.01);
+      const acos = (v: number) => Math.acos(THREE.MathUtils.clamp(v, -1, 1));
+      const ca = Person.ix.subVectors(C, A).normalize();
+      const ba = Person.iy.subVectors(Bk, A).normalize();
+      const ac_ab_0 = acos(ca.dot(ba));
+      const ab = ba.clone().negate();
+      const cb = C.clone().sub(Bk).normalize();
+      const ba_bc_0 = acos(ab.dot(cb));
+      const ta = T.clone().sub(A).normalize();
+      const ac_at_0 = acos(ca.dot(ta));
+      const ac_ab_1 = acos((lcb * lcb - lab * lab - lat * lat) / (-2 * lab * lat));
+      const ba_bc_1 = acos((lat * lat - lab * lab - lcb * lcb) / (-2 * lab * lcb));
+      const axis0 = ca.clone().cross(ba);
+      if (axis0.lengthSq() < 1e-8) axis0.set(1, 0, 0).applyQuaternion(this.body.getWorldQuaternion(Person.iq)); // leg dead straight: bend at the body's left-right
+      axis0.normalize();
+      const axis1 = ca.clone().cross(ta);
+      const aG = a.getWorldQuaternion(Person.iq).invert();
+      const bG = b.getWorldQuaternion(Person.iq2).invert();
+      // world order: open the triangle about the knee's plane first, then
+      // swing the whole leg onto the target (both axes in the leg's frame before either turn)
+      if (axis1.lengthSq() > 1e-10) a.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis1.normalize().applyQuaternion(aG), ac_at_0));
+      a.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis0.clone().applyQuaternion(aG), ac_ab_1 - ac_ab_0));
+      b.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis0.applyQuaternion(bG), ba_bc_1 - ba_bc_0));
+      a.updateMatrixWorld(true);
+    }
   }
 
   private static qa = new THREE.Quaternion();

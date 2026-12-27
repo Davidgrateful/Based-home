@@ -28,6 +28,7 @@ import {
   sfx,
   state,
   toast,
+  collectShard,
   token,
   voice,
   world,
@@ -52,7 +53,7 @@ import { regionAt, regionsUpdate } from "./regions";
 import { threats } from "./threats";
 import { _village, village } from "./village";
 import { _watch } from "./watch";
-import { solids, solidsDebug } from "./solids";
+import { addSolid, solids, solidsDebug } from "./solids";
 village.threat = (k) => threats.force(k);
 import { FILES, renderFilesCount } from "./files";
 import { _quests as sideQuests } from "./sidequests";
@@ -60,16 +61,21 @@ import { evac, evacSpots } from "./evac";
 import { farm, farmSpots } from "./farm";
 import { overpass, overSpots } from "./overpass";
 import { kit, TALES } from "./storykit";
+import { Breakables } from "./breakables";
+import { SwingTrail } from "./trail";
+import { setChargePose } from "./player";
+import { WOUND_U, woundify } from "./wounds";
+import { needs } from "./needs";
 import { gfx } from "./gfx";
 import { drive_ } from "./drive";
 import { footingAt, type Underfoot } from "./footing";
 import type { Enemy } from "./enemies";
-import { heightAt } from "./world";
+import { heightAt, SNOW_LINE } from "./world";
 import { Music } from "./music";
 import { PhotoMode } from "./photo";
 import { safeRooms } from "./saferooms";
 import { haptics, initControls, pollControls, rumble, setOnStart } from "./controls";
-import { initSettings, openSettings, settingsOpen } from "./settings";
+import { initSettings, openSettings, settings, settingsOpen } from "./settings";
 import { stealth } from "./stealth";
 import { boss } from "./boss";
 import { arsenal } from "./weapons";
@@ -88,7 +94,7 @@ import { Person, peopleReady, track, updatePeople } from "./people";
 import { PlaneSet } from "./cinesets";
 import { base } from "./camp";
 import { chapterTwo } from "./chapter2";
-import { supplies, survival } from "./survival";
+import { carryCap, supplies, survival } from "./survival";
 import { CATALOG, earn, PRICES, purchase, quote } from "./economy";
 import { tradingPost } from "./trade";
 import { achProgress, achTick, openAchievements, setUnlockSound } from "./achievements";
@@ -124,8 +130,41 @@ voice.onLine = (id, radio) => {
   tradingPost.onLine(id);
 };
 player.onSwing = () => sfx.swing();
-player.onDash = () => sfx.dash();
+player.onDash = () => {
+  sfx.dash();
+  WOUND_U.uMud.value = Math.min(1, WOUND_U.uMud.value + 0.07); // a roll in the dirt
+};
+// ---- the charged blow: the grip tightening, the creak at full draw
+player.onCharge = () => sfx.chargeStart();
+player.onChargeFull = () => {
+  sfx.chargeFull();
+  rumble(0.25, 40);
+};
+// ---- an impact frame: one dark, hard beat on the biggest blows (not under reduced motion)
+let impactCd = 0;
+const impactFrame = (k = 1) => {
+  if (settings.calm || impactCd > 0) return;
+  impactCd = 0.34; // never more than three a second
+  const el = document.getElementById("impact") ?? Object.assign(document.body.appendChild(document.createElement("div")), { id: "impact" });
+  el.style.opacity = String(0.22 * k);
+  requestAnimationFrame(() => requestAnimationFrame(() => (el.style.opacity = "0")));
+};
+// the head turns to whatever's closest and awake
+player.threatAt = () => {
+  let best: THREE.Vector3 | null = null;
+  let bd = 16;
+  for (const e of enemies.list) {
+    if (!e.alive || e.state === "spawn" || e.unaware || !e.model.root.visible) continue;
+    const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+    if (d < bd) {
+      bd = d;
+      best = e.pos;
+    }
+  }
+  return best;
+};
 player.onLand = (impact) => {
+  if (impact > 0.5) WOUND_U.uMud.value = Math.min(1, WOUND_U.uMud.value + 0.05 * impact);
   // boots hitting the ground: one heavier step, scaled by the drop
   sfx.land(inPlane() ? "metal" : foot.kind, impact, wetness(), foot.depth);
   if (impact > 0.5) {
@@ -141,18 +180,59 @@ player.onHurt = () => {
 const reach = TOUCH ? 0.4 : 0; // thumbs are less precise than a mouse
 // a swing right after a perfect dodge is a counter: it lands like the heavy and hurts more
 let counterT = 0;
-player.onSwingHit = (facing, dmg, heavy) => {
+let swingCharged = false;
+player.onSwingHit = (facing, dmg, heavy, charged = false) => {
+  swingCharged = charged;
   if (counterT > 0) {
     dmg *= 1.75;
     heavy = true;
     counterT = 0;
   }
   const g = player.gear;
-  const n = net.isClient ? coopSwing(facing, dmg, heavy) : enemies.hit(player.pos, facing, g.reach + (heavy && !g.allHeavy ? 0.5 : 0) + reach, heavy && !g.allHeavy ? g.arc + 0.3 : g.arc, dmg, heavy);
+  const R = g.reach + (heavy && !g.allHeavy ? 0.5 : 0) + reach;
+  const arc = heavy && !g.allHeavy ? g.arc + 0.3 : g.arc;
+  const n = net.isClient ? coopSwing(facing, dmg, heavy) : enemies.hit(player.pos, facing, R + (charged ? 0.3 : 0), arc, dmg, heavy, true, charged);
+  if (n && charged) impactFrame(1);
+  swingCharged = false;
   if (n) arsenal.wear(n);
+  // a crate in the way takes the blow too (only if nothing living did)
+  if (!n && crates.hit(player.pos, facing, R, arc, heavy)) arsenal.wear(1);
   return n;
 };
 fx.ground = heightAt;
+// ---- crates you can stave in: quick, and loud
+const crates = new Breakables(world.scene);
+const trail = new SwingTrail(world.scene);
+let trailOn: THREE.Object3D | null = null;
+crates.onBreak = (at, broke) => {
+  sfx.from(at, () => (broke ? sfx.splinter() : sfx.hit(false)));
+  const up = at.clone().setY(at.y + 0.25);
+  fx.spatter(up, new THREE.Vector3(at.x - player.pos.x, 0.6, at.z - player.pos.z).normalize(), broke ? 14 : 5, 0x6b553a);
+  state.hitStop = Math.max(state.hitStop, broke ? 0.05 : 0.03);
+  player.shake = Math.max(player.shake, broke ? 0.08 : 0.04);
+  rumble(broke ? 0.45 : 0.25, broke ? 90 : 50);
+  // the crack of boards carries: anything in earshot that hadn't noticed you turns its head
+  enemies.noise(at, broke ? 22 : 12);
+};
+crates.onLoot = (_at, loot) => {
+  const got: string[] = [];
+  if (loot.shards) {
+    collectShard(loot.shards);
+    got.push(`+${loot.shards} Shards`);
+  }
+  if (loot.med) {
+    player.medkits += loot.med;
+    got.push("+1 Medkit");
+  }
+  for (const [k, name] of [["scrap", "Scrap"], ["food", "Food"], ["water", "Water"]] as const) {
+    const n = loot[k];
+    if (n && supplies[k] < carryCap()) {
+      supplies[k] += n;
+      got.push(`+${n} ${name}`);
+    }
+  }
+  toast(got.length ? got.join("  ") : "Nothing in it but straw.", 1800);
+};
 /** Hollow bleed something dark and thin; the animals bleed red. */
 const bleed = (e: Enemy) => (e.kind === "thing" ? 0x3a0705 : e.kind === "shaman" ? 0x0d1416 : 0x140808);
 // touch: swings turn toward the nearest Hollow within reach
@@ -180,7 +260,8 @@ enemies.onHit = (e, _dmg, heavy) => {
   const dir = new THREE.Vector3(e.pos.x - player.pos.x, 0, e.pos.z - player.pos.z).normalize();
   fx.spatter(at.clone().addScaledVector(dir, 0.2), dir, heavy ? 16 : 8, bleed(e));
   if (heavy || Math.random() < 0.35) fx.splat(e.pos.x + dir.x * 0.6, e.pos.z + dir.z * 0.6, heavy ? 0.9 : 0.55, bleed(e));
-  sfx.from(at, () => sfx.hit(heavy));
+  const ch = swingCharged;
+  sfx.from(at, () => sfx.hit(heavy, ch));
   if (!state.remoteSwing) {
     // the heavier the blow, the longer the world holds on it
     state.hitStop = heavy ? 0.085 + Math.min(0.03, _dmg / 1500) : 0.045;
@@ -209,7 +290,32 @@ player.onParry = () => {
   document.body.classList.add("focus");
   setTimeout(() => document.body.classList.remove("focus"), 380);
 };
-player.onShove = (facing) => (net.isClient ? 0 : enemies.shove(player.pos, facing));
+player.onShove = (facing) => {
+  if (net.isClient) return 0;
+  enemies.wallDmg = player.damagePerHit * player.gear.dmg;
+  return enemies.shove(player.pos, facing);
+};
+// its footing gone: a hard crack, the world holds on it
+enemies.onBroken = (e) => {
+  sfx.from(e.pos, () => sfx.poiseBreak());
+  state.hitStop = Math.max(state.hitStop, 0.1);
+  player.shake = Math.max(player.shake, 0.14);
+  rumble(0.6, 110);
+  impactFrame(0.7);
+};
+enemies.onWinded = (e) => sfx.from(e.pos, () => sfx.winded());
+// shoved into a wall: it hits it hard and stays down a beat
+enemies.onWallSlam = (e) => {
+  const at = e.pos.clone().add(new THREE.Vector3(0, 1.1 * e.scale, 0));
+  sfx.from(at, () => sfx.wallSlam());
+  fx.sparks(at, 6, 3);
+  fx.spatter(at, new THREE.Vector3(e.pos.x - player.pos.x, 0, e.pos.z - player.pos.z).normalize(), 8, bleed(e));
+  state.hitStop = Math.max(state.hitStop, 0.12);
+  player.shake = Math.max(player.shake, 0.22);
+  rumble(0.8, 150);
+  impactFrame(1);
+  enemies.noise(e.pos, 14);
+};
 enemies.onShoved = () => {
   sfx.shove();
   state.hitStop = Math.max(state.hitStop, 0.05);
@@ -248,6 +354,13 @@ const reactive = new Reactive(world.scene, heightAt, sfx, {
 });
 const reactLast = new THREE.Vector3();
 const reactMovers: { pos: THREE.Vector3; vx: number; vz: number }[] = [];
+/** Which grade the picture takes here (post.ts): a story site's own look
+ *  inside 45 m of it, else the region's. */
+function gradeRegion(x: number, z: number): string | null {
+  for (const t of TALES) if (t.built && Math.hypot(x - t.C.x, z - t.C.z) < 45) return "site:" + t.id;
+  return regionAt(x, z)?.id ?? null;
+}
+
 function reactUpdate(dt: number, t: number, fight: boolean) {
   const out = state.exited && state.mode !== "title";
   const vx = dt > 0 ? (player.pos.x - reactLast.x) / dt : 0;
@@ -582,6 +695,7 @@ function resume() {
   $("pause").classList.remove("show");
 }
 initMap();
+needs.init();
 initCase();
 initControls(input);
 arsenal.init();
@@ -721,6 +835,7 @@ function updateMarker() {
   const t = state.mode === "story" ? storyTarget() : state.mode === "night" ? nightTarget() : null;
   if (!t || cine.active) {
     hud.marker.style.display = "none";
+    needs.target = null;
     return;
   }
   const dist = Math.hypot(t.x - player.pos.x, t.z - player.pos.z);
@@ -742,10 +857,13 @@ function updateMarker() {
     }
     if (dist > 30 && !lost) {
       hud.marker.style.display = "none";
+      needs.target = null;
+    needs.target = null;
       return;
     }
   }
   hud.marker.style.display = "block";
+  needs.target = settings.marker ? t : null;
   v.set(t.x, t.y + 3, t.z).project(camera);
   const behind = v.z > 1;
   let x = v.x;
@@ -912,7 +1030,10 @@ function tick(now?: number) {
   {
     // inside the wreck, the plane's cabin or a flashback, there is no weather
     const under = world.indoor || document.body.classList.contains("flashback") || (state.mode !== "title" && !state.exited);
-    weather.update(dt, t, camera, regionAt(camera.position.x, camera.position.z)?.id ?? null, world.daylight, world.rain, under);
+    // it snows when the sky says so, or up on the peaks under a grey sky (rain up there falls as snow)
+    const high = THREE.MathUtils.smoothstep(camera.position.y, SNOW_LINE - 12, SNOW_LINE + 18);
+    const snowing = Math.max(world.snow, high * Math.max(world.rain * 1.4, THREE.MathUtils.smoothstep(world.cloud, 0.55, 0.85) * 0.55));
+    weather.update(dt, t, camera, regionAt(camera.position.x, camera.position.z)?.id ?? null, world.daylight, world.rain, under, snowing);
     sfx.rainTo(weather.raining);
   }
   survival.visuals(dt);
@@ -957,6 +1078,30 @@ function tick(now?: number) {
   sfx.listen(camera.position, earFwd);
   sfx.room(state.mode !== "title" && !state.exited ? 0.85 : world.indoor ? 0.7 : 0);
   updatePeople(dt);
+  crates.update(dt);
+  // the weapon's streak through the air, while a melee blow is travelling
+  impactCd = Math.max(0, impactCd - dt);
+  const wpn = player.model.weapon.children[0] ?? null;
+  if (wpn !== trailOn) {
+    trailOn = wpn;
+    trail.attach(wpn);
+  }
+  const flying = player.attackT > 0 && !player.gear.ranged && player.attackT > player.swingDur * 0.25 && player.attackT < player.swingDur * 0.8;
+  trail.strength = player.combo === 2 || player.gear.allHeavy ? 1 : 0.7;
+  trail.update(dt, flying && !player.firstPerson);
+  // what the fight leaves on you: blood that spreads as you weaken (slow to go
+  // once you're patched up), mud that the rain and the water rinse away
+  const hurtNow = 1 - player.hp / player.maxHp;
+  const wu = WOUND_U.uWound;
+  wu.value += (hurtNow - wu.value) * Math.min(1, dt * (hurtNow > wu.value ? 3 : 0.08));
+  WOUND_U.uMud.value = Math.max(0, WOUND_U.uMud.value - dt * (0.004 * world.rain * (world.indoor ? 0 : 1) + (player.wade > 0.2 ? 0.03 : 0)));
+  // (a change of clothes brings new cloth: stain it too)
+  const pm = player.model;
+  if (pm instanceof Person && pm.ready && pm.mats.length && !pm.mats[pm.mats.length - 1].userData.wound) woundify(pm);
+  needs.update(dt, player.spd > 5.5 && !player.airborne);
+  if (input.tap("KeyH") && !state.paused && state.mode !== "title" && !cine.active) needs.consume();
+  // a few crates at each story place, the first time you come near it
+  if (state.mode === "story") for (const t of TALES) if (t.built) crates.seed(t.id, t.C.x, t.C.z, LOW ? 3 : 5);
   farlands.update(dt, t, player);
   fx.update(dt, camera);
   if (state.mode !== "title") {
@@ -985,8 +1130,12 @@ function tick(now?: number) {
     sunColor: world.sun.color,
     day: world.daylight,
     cloud: world.cloudNow,
-    region: state.mode === "title" ? null : (regionAt(player.pos.x, player.pos.z)?.id ?? null),
+    region: state.mode === "title" ? null : gradeRegion(player.pos.x, player.pos.z),
     indoor: world.indoor,
+    cine: cine.active || photo.active,
+    hurt: player.hurtFlash,
+    focus: camera.position.distanceTo(player.pos) * 0.97 + 0.3, // the chest, not the feet
+    wet: wetness(),
   });
   farCull.update(dt, camera.position);
   post.render();
@@ -1037,9 +1186,17 @@ requestAnimationFrame(() =>
   kit,
   voice,
   TALES,
+  crates,
+  WOUND_U,
+  woundify,
+  needs,
+  post,
   gfx,
   drive: drive_,
   solids,
+  addSolid,
+  setChargePose,
+  heightAt,
   solidsDebug: () => solidsDebug(world.scene),
   signsFresh: () => signs.freshCount,
   get stage() {

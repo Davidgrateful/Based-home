@@ -10,10 +10,12 @@
 
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { addSolid } from "./solids";
+import { surface } from "./surface";
 import { highwayY, HW_HALF, HW_Z, OVERPASS_X, overpassY } from "./open";
 import { heightAt } from "./world";
+import { Q_LOW } from "./quality";
+import { carGeometry, carMats, carPaint, seatOnGround, type CarShape } from "./cars";
 
 const std = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...extra });
 
@@ -33,7 +35,21 @@ export const CHECKPOINT_X = -236;
 /** The news van, on the westbound shoulder short of the overpass. */
 export const VAN_X = 206;
 export const VAN_Z = HW_Z - 10.2;
-export const busLocal = (x: number, y: number, z: number) => new THREE.Vector3(BUS_X + x, highwayY(BUS_X) + y, BUS_Z + z);
+/** The bus stands on the grade: both axles on the asphalt (5 cm over the
+ *  highway's line), so it is pitched a few degrees. */
+const BUS_FA = 6.05;
+const BUS_RA = 2.8;
+function busSeat() {
+  const yF = highwayY(BUS_X + BUS_FA) + 0.05;
+  const yR = highwayY(BUS_X - BUS_RA) + 0.05;
+  return { y: yR + (yF - yR) * (BUS_RA / (BUS_FA + BUS_RA)), pitch: Math.atan2(yF - yR, BUS_FA + BUS_RA) };
+}
+export const busLocal = (x: number, y: number, z: number) => {
+  const { y: y0, pitch } = busSeat();
+  const c = Math.cos(pitch);
+  const s = Math.sin(pitch);
+  return new THREE.Vector3(BUS_X + x * c - y * s, y0 + x * s + y * c, BUS_Z + z);
+};
 /** Inside the bus: the driver's seat, where the log is. */
 export const BUS_LOG = busLocal(4.55, 1.95, -0.62);
 /** The bus door (outside, at the step). */
@@ -63,50 +79,255 @@ function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => 
   return t;
 }
 
-/** Asphalt across the road (v) and along it (u, repeating every 12 m):
- *  shoulders, edge lines, dashed lane lines, the median strip. */
-function roadTexture() {
-  const r = rng(77);
-  return canvasTex(512, 256, (g) => {
-    // v runs across 2*HW_HALF = 16 m: 256 px, 16 px a metre
-    g.fillStyle = "#2c2d2f";
-    g.fillRect(0, 0, 512, 256);
-    for (let i = 0; i < 9000; i++) {
-      const v = 34 + r() * 30;
-      g.fillStyle = `rgb(${v},${v},${v + 2})`;
-      g.fillRect(r() * 512, r() * 256, 1 + r() * 2, 1 + r() * 2);
+/** Road paint and wear, drawn as a pair of canvases (colour, roughness) laid
+ *  out the same way: across the road in v, along it in u. Built after the
+ *  way an aged interstate actually looks (FHWA/TxDOT distress manuals, the
+ *  MUTCD marking widths):
+ *  - aged asphalt is grey, not black; the wheel paths are worn lighter and
+ *    smoother, the strip between them darker with drips of oil;
+ *  - 15 cm lines: white edge lines, 3 m dashes on a 12 m cycle between the
+ *    lanes, yellow on the median edge; all of it worn, chipped, dirty;
+ *  - crack sealant ("tar snakes") along the lane joints and across the
+ *    transverse cracks, glossy where the rest is matt;
+ *  - patches of newer, darker asphalt with sealed seams, and rumble strips
+ *    ground into the shoulder. */
+function wornRoad(opts: { len: number; across: number; pxM: number; seed: number; draw: (k: Kit) => void }) {
+  const W = Math.round(opts.len * opts.pxM);
+  const H = Math.round(opts.across * opts.pxM);
+  const r = rng(opts.seed);
+  const col = document.createElement("canvas");
+  const rou = document.createElement("canvas");
+  col.width = rou.width = W;
+  col.height = rou.height = H;
+  const g = col.getContext("2d")!;
+  const q = rou.getContext("2d")!;
+  // v in metres from the road's middle (positive toward v = 1), u in metres along it
+  const Y = (v: number) => H / 2 + v * opts.pxM;
+  const X = (u: number) => u * opts.pxM;
+  const kit: Kit = { g, q, r, W, H, X, Y, pxM: opts.pxM };
+  // the base: weathered grey with the aggregate in it
+  g.fillStyle = "#4a4a4b";
+  g.fillRect(0, 0, W, H);
+  q.fillStyle = "rgb(232,232,232)";
+  q.fillRect(0, 0, W, H);
+  for (let i = 0; i < (W * H) / 9; i++) {
+    const v = 52 + r() * 46;
+    g.fillStyle = `rgba(${v},${v},${v + 1},0.55)`;
+    const s = 1 + r() * 1.6;
+    g.fillRect(r() * W, r() * H, s, s);
+  }
+  // larger, slower blotches of tone (old resurfacing, sun-bleaching)
+  for (let i = 0; i < 40; i++) {
+    const x = r() * W;
+    const y = r() * H;
+    const rad = (2 + r() * 5) * opts.pxM;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    const d = r() < 0.5;
+    gr.addColorStop(0, d ? "rgba(30,30,32,0.12)" : "rgba(120,118,112,0.1)");
+    gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gr;
+    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  opts.draw(kit);
+  const map = new THREE.CanvasTexture(col);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const rough = new THREE.CanvasTexture(rou);
+  for (const t of [map, rough]) {
+    t.anisotropy = 8;
+    t.wrapS = THREE.RepeatWrapping;
+  }
+  return { map, rough };
+}
+interface Kit {
+  g: CanvasRenderingContext2D;
+  q: CanvasRenderingContext2D;
+  r: () => number;
+  W: number;
+  H: number;
+  X: (u: number) => number;
+  Y: (v: number) => number;
+  pxM: number;
+}
+/** A lane's wheel paths (lighter, polished) and the oily strip between them. */
+function lanes(k: Kit, centres: number[]) {
+  const { g, q, r, W, Y, pxM } = k;
+  for (const c of centres) {
+    for (const s of [-0.9, 0.9]) {
+      g.fillStyle = "rgba(150,148,142,0.09)";
+      g.fillRect(0, Y(c + s) - 0.35 * pxM, W, 0.7 * pxM);
+      q.fillStyle = "rgba(190,190,190,0.5)";
+      q.fillRect(0, Y(c + s) - 0.3 * pxM, W, 0.6 * pxM);
     }
-    // tyre-polished tracks in each lane
-    g.fillStyle = "rgba(10,10,12,0.22)";
-    for (const m of [2.1 - 0.9, 2.1 + 0.9, 5.7 - 0.9, 5.7 + 0.9]) for (const s of [-1, 1]) g.fillRect(0, 128 + s * m * 16 - 6, 512, 12);
-    // patches and cracks
-    g.strokeStyle = "rgba(18,18,18,0.7)";
-    g.lineWidth = 1.2;
-    for (let i = 0; i < 14; i++) {
+    g.fillStyle = "rgba(22,20,18,0.16)";
+    g.fillRect(0, Y(c) - 0.4 * pxM, W, 0.8 * pxM);
+    // drips: where cars stood, one after another
+    for (let i = 0; i < (W / pxM) * 0.5; i++) {
+      const x = r() * W;
+      const y = Y(c + (r() - 0.5) * 0.7);
+      const rx = (0.12 + r() * 0.35) * pxM;
+      g.fillStyle = `rgba(14,12,10,${0.12 + r() * 0.25})`;
       g.beginPath();
-      let x = r() * 512;
-      let y = r() * 256;
-      g.moveTo(x, y);
-      for (let k = 0; k < 6; k++) g.lineTo((x += (r() - 0.5) * 50), (y += (r() - 0.5) * 30));
-      g.stroke();
+      g.ellipse(x, y, rx, rx * (0.5 + r() * 0.4), r() * 3, 0, 7);
+      g.fill();
+      q.fillStyle = "rgba(120,120,120,0.35)";
+      q.beginPath();
+      q.ellipse(x, y, rx * 0.7, rx * 0.4, 0, 0, 7);
+      q.fill();
     }
-    const line = (v: number, dashed: boolean, col: string, w = 2.6) => {
-      g.fillStyle = col;
-      const y = 128 + v * 16 - w;
-      if (!dashed) g.fillRect(0, y, 512, w * 2);
-      // dashes: 3 m on, 9 m off (512 px = 12 m)
-      else for (const x0 of [0]) g.fillRect(x0, y, 128, w * 2);
-    };
-    const paint = "rgba(214,210,196,0.85)";
-    line(-7.6, false, paint);
-    line(7.6, false, paint);
-    line(-3.95, true, paint);
-    line(3.95, true, paint);
-    line(-0.75, false, "rgba(206,170,60,0.8)");
-    line(0.75, false, "rgba(206,170,60,0.8)");
-    // the median between the yellow lines: rougher, darker
-    g.fillStyle = "rgba(20,20,20,0.35)";
-    g.fillRect(0, 128 - 10, 512, 20);
+  }
+}
+/** Worn paint: a 15 cm line, dashed or not, chipped and dirtied. */
+function line(k: Kit, v: number, colour: [number, number, number], dash: [number, number] | null, w = 0.15) {
+  const { g, q, r, W, X, Y, pxM } = k;
+  const y0 = Y(v) - (w * pxM) / 2;
+  const h = w * pxM;
+  const runs: [number, number][] = [];
+  if (!dash) runs.push([0, W]);
+  else for (let u = 0; X(u) < W; u += dash[0] + dash[1]) runs.push([X(u), X(u + dash[0])]);
+  for (const [a, b] of runs) {
+    // painted in short strokes: worn through in places, thicker in others
+    for (let x = a; x < b; x += 2) {
+      const wear = r();
+      if (wear < 0.06) continue; // chipped off
+      const al = 0.55 + 0.35 * r() - (wear < 0.2 ? 0.3 : 0);
+      g.fillStyle = `rgba(${colour[0]},${colour[1]},${colour[2]},${al})`;
+      g.fillRect(x, y0 + (r() - 0.5), 2.2, h);
+      q.fillStyle = "rgba(150,150,150,0.8)";
+      q.fillRect(x, y0, 2.2, h);
+    }
+    // grime over it, heaviest where the tyres cross
+    g.fillStyle = "rgba(40,38,34,0.18)";
+    g.fillRect(a, y0, b - a, h);
+  }
+}
+/** Crack sealant: a meandering ribbon of glossy black. */
+function snake(k: Kit, x: number, y: number, ang: number, lenM: number) {
+  const { g, q, r, pxM } = k;
+  const pts: [number, number][] = [[x, y]];
+  let a = ang;
+  for (let i = 0; i < lenM * 3; i++) {
+    a += (r() - 0.5) * 0.9;
+    a += (ang - a) * 0.25; // keep its general heading
+    x += Math.cos(a) * pxM * 0.33;
+    y += Math.sin(a) * pxM * 0.33;
+    pts.push([x, y]);
+  }
+  for (const [ctx, style, w] of [
+    [g, "rgba(16,16,17,0.9)", 0.07],
+    [q, "rgba(80,80,80,1)", 0.07],
+  ] as const) {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = w * pxM * (0.8 + r() * 0.6);
+    ctx.lineJoin = ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (const [px, py] of pts) ctx.lineTo(px, py);
+    ctx.stroke();
+  }
+  // the crack it sealed, carrying on past the sealant
+  g.strokeStyle = "rgba(20,20,20,0.55)";
+  g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(x, y);
+  g.lineTo(x + Math.cos(a) * pxM * (0.4 + r()), y + Math.sin(a) * pxM * (0.4 + r()));
+  g.stroke();
+}
+/** A rectangle of newer asphalt, darker and smoother, the seams sealed. */
+function patch(k: Kit, u: number, v: number, lu: number, lv: number) {
+  const { g, q, r, X, Y, pxM } = k;
+  const x = X(u);
+  const y = Y(v);
+  const w = lu * pxM;
+  const h = lv * pxM;
+  g.fillStyle = "rgba(34,34,36,0.75)";
+  g.fillRect(x, y, w, h);
+  for (let i = 0; i < (w * h) / 30; i++) {
+    const c = 40 + r() * 22;
+    g.fillStyle = `rgba(${c},${c},${c},0.5)`;
+    g.fillRect(x + r() * w, y + r() * h, 1.2, 1.2);
+  }
+  q.fillStyle = "rgba(200,200,200,1)";
+  q.fillRect(x, y, w, h);
+  g.strokeStyle = "rgba(14,14,15,0.85)";
+  g.lineWidth = 0.06 * pxM;
+  g.strokeRect(x, y, w, h);
+  q.strokeStyle = "rgba(90,90,90,1)";
+  q.lineWidth = 0.06 * pxM;
+  q.strokeRect(x, y, w, h);
+}
+
+/** The interstate: 16 m across (two 3.6 m lanes each way, narrow inside
+ *  shoulders against the median barrier, outer shoulders with rumble
+ *  strips), 24 m along before it repeats. */
+function roadTexture() {
+  return wornRoad({
+    len: 24,
+    across: 2 * HW_HALF,
+    pxM: Q_LOW ? 24 : 40,
+    seed: 77,
+    draw: (k) => {
+      const { g, q, r, W, X, Y, pxM } = k;
+      lanes(k, [-5.75, -2.15, 2.15, 5.75]);
+      // the shoulders: a different lay of asphalt, and the rumble strips
+      for (const s of [-1, 1]) {
+        g.fillStyle = "rgba(70,68,64,0.25)";
+        g.fillRect(0, Math.min(Y(s * 7.62), Y(s * 8)), W, 0.38 * pxM);
+        for (let u = 0; X(u) < W; u += 0.3) {
+          g.fillStyle = "rgba(24,24,24,0.5)";
+          g.fillRect(X(u), Math.min(Y(s * 7.7), Y(s * 7.98)), 0.17 * pxM, 0.28 * pxM);
+        }
+      }
+      // tar snakes along the lane joints and the edge of the paint, and
+      // across where the road cracked in the cold
+      for (const v of [-3.95, 3.95, -7.5, 7.5, -0.5, 0.5]) for (let i = 0; i < 3; i++) snake(k, r() * W, Y(v + (r() - 0.5) * 0.3), (r() < 0.5 ? 0 : Math.PI) + (r() - 0.5) * 0.3, 2 + r() * 6);
+      for (let i = 0; i < 7; i++) snake(k, r() * W, Y(-7.4 + r() * 3), Math.PI / 2 + (r() - 0.5) * 0.5, 2 + r() * 5);
+      for (let i = 0; i < 6; i++) snake(k, r() * W, Y(r() * 7.4), Math.PI / 2 + (r() - 0.5) * 0.5, 2 + r() * 5);
+      // a few patches, each a lane wide
+      patch(k, 3 + r() * 6, -5.75 - 1.6, 2.5 + r() * 3, 3.2);
+      patch(k, 14 + r() * 4, 2.15 - 1.7, 1.5 + r() * 2, 1.9);
+      // the paint
+      const white: [number, number, number] = [222, 220, 210];
+      const yellow: [number, number, number] = [214, 170, 52];
+      line(k, -7.55, white, null);
+      line(k, 7.55, white, null);
+      line(k, -3.95, white, [3, 9]);
+      line(k, 3.95, white, [3, 9]);
+      line(k, -0.45, yellow, null);
+      line(k, 0.45, yellow, null);
+      // grit swept against the median barrier, and blown along the edges
+      g.fillStyle = "rgba(96,86,70,0.28)";
+      g.fillRect(0, Y(-0.35), W, 0.7 * pxM);
+      for (let i = 0; i < 1500; i++) {
+        const s = r() < 0.5 ? -1 : 1;
+        g.fillStyle = `rgba(${110 + r() * 40},${100 + r() * 30},${80 + r() * 20},${0.25 + r() * 0.3})`;
+        g.fillRect(r() * W, Y(s * (7.75 + r() * 0.25)), 1.5, 1.5);
+      }
+      q.fillStyle = "rgba(240,240,240,0.6)";
+      q.fillRect(0, Y(-0.35), W, 0.7 * pxM);
+    },
+  });
+}
+
+/** The county road over the overpass: 6.8 m, two lanes, a double yellow
+ *  centre line, white edge lines, cracked and patched. 12 m along. */
+function countyTexture() {
+  return wornRoad({
+    len: 12,
+    across: 6.8,
+    pxM: Q_LOW ? 24 : 40,
+    seed: 31,
+    draw: (k) => {
+      const { r, W, Y } = k;
+      lanes(k, [-1.7, 1.7]);
+      for (let i = 0; i < 6; i++) snake(k, r() * W, Y(-3 + r() * 6), (r() - 0.5) * 0.6 + (r() < 0.4 ? Math.PI / 2 : 0), 1.5 + r() * 4);
+      patch(k, 2 + r() * 4, 0.2, 2 + r() * 2, 1.8);
+      const white: [number, number, number] = [218, 216, 206];
+      const yellow: [number, number, number] = [210, 166, 50];
+      line(k, -3.2, white, null, 0.12);
+      line(k, 3.2, white, null, 0.12);
+      line(k, -0.1, yellow, null, 0.1);
+      line(k, 0.1, yellow, null, 0.1);
+    },
   });
 }
 
@@ -211,7 +432,7 @@ function drawing(seed: number) {
 }
 
 // ------------------------------------------------------------------ cars
-interface CarType {
+interface CarType extends CarShape {
   name: string;
   len: number;
   h: number;
@@ -255,13 +476,6 @@ const TYPES: CarType[] = [
   sized({ name: "pickup", len0: 5.3, h0: 1.78, w: 2.03, wheel: 0.4, wb: 3.7, fo: 0.98, body: [[-2.65, 0.4], [2.65, 0.4], [2.65, 0.95], [2.3, 1.1], [1.4, 1.15], [-2.65, 1.15]], glass: [[1.38, 1.14], [1.0, 1.74], [-0.32, 1.78], [-0.4, 1.14]], roof: [-0.36, 1.02, 1.78], bed: [-2.6, -0.45, 1.15] }, 5.9, 1.92),
 ];
 
-function extrude(profile: [number, number][], depth: number, bevel: number) {
-  const s = new THREE.Shape(profile.map(([x, y]) => new THREE.Vector2(x, y)));
-  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 4 });
-  g.translate(0, 0, -depth / 2);
-  g.computeVertexNormals();
-  return g;
-}
 
 interface CarSpot {
   t: number;
@@ -281,6 +495,7 @@ export class Highway {
   private busLight: THREE.PointLight;
   private camSet = false;
   readonly cars: CarSpot[] = [];
+  private countyTex!: { map: THREE.Texture; rough: THREE.Texture };
 
   constructor(scene: THREE.Scene, glow: () => THREE.Texture) {
     scene.add(this.group);
@@ -298,7 +513,6 @@ export class Highway {
   // ---------------------------------------------------------------- road
   private road() {
     const tex = roadTexture();
-    tex.wrapS = THREE.RepeatWrapping;
     const X0 = -985;
     const X1 = 985;
     const STEP = 6;
@@ -309,7 +523,7 @@ export class Highway {
     for (let x = X0; x <= X1; x += STEP) {
       const y = highwayY(x) + 0.05;
       pos.push(x, y, HW_Z - HW_HALF, x, y, HW_Z + HW_HALF);
-      uv.push((x - X0) / 12, 0, (x - X0) / 12, 1);
+      uv.push((x - X0) / 24, 0, (x - X0) / 24, 1);
       if (n > 0) idx.push((n - 1) * 2, (n - 1) * 2 + 1, n * 2, (n - 1) * 2 + 1, n * 2 + 1, n * 2);
       n++;
     }
@@ -318,7 +532,8 @@ export class Highway {
     g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2 }));
+    // the paint stays; the photo brings the aggregate, cracks and tyre polish
+    const m = new THREE.Mesh(g, surface(new THREE.MeshStandardMaterial({ map: tex.map, roughnessMap: tex.rough, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }), "asphalt", { albedo: 0.45, normal: 0.8 }));
     m.receiveShadow = true;
     this.group.add(m);
     // the county road, up onto the overpass and away
@@ -334,7 +549,7 @@ export class Highway {
       }
       const y = heightAt(OVERPASS_X, z) + 0.05;
       cpos.push(OVERPASS_X - 3.4, y, z, OVERPASS_X + 3.4, y, z);
-      cuv.push(0, z / 8, 1, z / 8);
+      cuv.push(z / 12, 0, z / 12, 1);
       const b = cpos.length / 3 - 2;
       if (n > 0) cidx.push(b - 2, b, b - 1, b - 1, b, b + 1);
       n++;
@@ -344,7 +559,9 @@ export class Highway {
     cg.setAttribute("uv", new THREE.Float32BufferAttribute(cuv, 2));
     cg.setIndex(cidx);
     cg.computeVertexNormals();
-    const cm = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: 0x38393b, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const county = countyTexture();
+    this.countyTex = county;
+    const cm = new THREE.Mesh(cg, surface(new THREE.MeshStandardMaterial({ map: county.map, roughnessMap: county.rough, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }), "asphalt", { albedo: 0.45, normal: 0.8 }));
     cm.receiveShadow = true;
     this.group.add(cm);
   }
@@ -375,7 +592,7 @@ export class Highway {
       spots.push(m);
       addSolid(null, 4, 0.82, 0.5, x + 2, (y0 + y1) / 2 + 0.41, HW_Z, { footing: "rock" });
     }
-    const im = new THREE.InstancedMesh(bg, std(0x9a978e, { roughness: 0.95 }), spots.length);
+    const im = new THREE.InstancedMesh(bg, surface(std(0x9a978e, { roughness: 0.95 }), "concrete"), spots.length);
     spots.forEach((m, i) => im.setMatrixAt(i, m));
     im.castShadow = im.receiveShadow = true;
     this.group.add(im);
@@ -437,83 +654,54 @@ export class Highway {
     for (let x = -960; x < CHECKPOINT_X - 30; x += 50 + r() * 120) add(x, LANES_W[Math.floor(r() * 2)], Math.PI, 0.6);
     for (let x = 540; x < 960; x += 50 + r() * 110) add(x, LANES_W[Math.floor(r() * 2)], Math.PI, 0.6);
 
-    const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0.35 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x1a232c, roughness: 0.18, metalness: 0.2 });
-    const headMat = new THREE.MeshStandardMaterial({ color: 0xd8d6cc, roughness: 0.2, emissive: 0x2a2a24 });
-    const tailMat = new THREE.MeshStandardMaterial({ color: 0x7a1010, roughness: 0.3, emissive: 0x200404 });
-    const trimMat = std(0x121314, { roughness: 0.9 });
-    const tyre = new THREE.CylinderGeometry(1, 1, 0.24, 14);
-    tyre.rotateX(Math.PI / 2);
-    const wheelIM = new THREE.InstancedMesh(tyre, trimMat, this.cars.length * 4);
-    let wi = 0;
+    // the ground the cars stand on: the asphalt (drawn 5 cm over the
+    // highway's line) between the shoulders, the verge outside them
+    const ground = (x: number, z: number) => (Math.abs(z - HW_Z) <= HW_HALF ? highwayY(x) + 0.05 : heightAt(x, z));
+    const paint = carPaint();
+    const tyreMat = carMats.tyre();
+    const rimMat = carMats.rim();
+    const headMat = carMats.head();
+    const tailMat = carMats.tail();
+    const plateMat = carMats.plate();
     const col = new THREE.Color();
     const m = new THREE.Matrix4();
     const wm = new THREE.Matrix4();
+    const flip = new THREE.Matrix4().makeRotationY(Math.PI);
     TYPES.forEach((T, ti) => {
       const mine = this.cars.filter((c) => c.t === ti);
       if (!mine.length) return;
-      const WIDTH = T.w;
-      const body = new THREE.InstancedMesh(extrude(T.body, WIDTH - 0.1, 0.05), bodyMat, mine.length);
-      const glass = new THREE.InstancedMesh(extrude(T.glass, WIDTH - 0.26, 0.03), glassMat, mine.length);
-      const [r0, r1, ry] = T.roof;
-      const roofG = new THREE.BoxGeometry(r1 - r0, 0.07, WIDTH - 0.22);
-      roofG.translate((r0 + r1) / 2, ry + 0.02, 0);
-      const roof = new THREE.InstancedMesh(roofG, bodyMat, mine.length);
-      // lamps: pale at the front, red at the back
-      const lampG = new THREE.BoxGeometry(0.06, 0.12, 0.32);
-      const headG = lampG.clone().translate(T.len / 2 + 0.03, T.body[2][1] - 0.08, 0);
-      const tailG = lampG.clone().translate(-T.len / 2 - 0.03, T.body[T.body.length - 1][1] - 0.12, 0);
-      const heads = new THREE.InstancedMesh(headG, headMat, mine.length * 2);
-      const tails = new THREE.InstancedMesh(tailG, tailMat, mine.length * 2);
-      // a dark sill and bumpers, so the bodies sit on something
-      const sillG = new THREE.BoxGeometry(T.len + 0.06, 0.2, WIDTH + 0.02);
-      sillG.translate(0, T.wheel - 0.02, 0);
-      const sill = new THREE.InstancedMesh(sillG, trimMat, mine.length);
-      // bumpers front and back, door mirrors at the base of the windscreen,
-      // and (a pickup) the open bed, dark inside
-      const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-      const belt = T.glass[0][1];
-      const parts = [
-        box(0.16, 0.24, WIDTH + 0.04, T.len / 2 + 0.02, T.wheel + 0.12, 0),
-        box(0.16, 0.24, WIDTH + 0.04, -T.len / 2 - 0.02, T.wheel + 0.12, 0),
-        box(0.18, 0.12, 0.2, T.glass[0][0] - 0.12, belt + 0.08, WIDTH / 2 + 0.1),
-        box(0.18, 0.12, 0.2, T.glass[0][0] - 0.12, belt + 0.08, -WIDTH / 2 - 0.1),
-      ];
-      if (T.bed) parts.push(box(T.bed[1] - T.bed[0], 0.04, WIDTH - 0.2, (T.bed[0] + T.bed[1]) / 2, T.bed[2] + 0.005, 0));
-      const trim = new THREE.InstancedMesh(mergeGeometries(parts), trimMat, mine.length);
+      const G = carGeometry(T);
+      const shell = new THREE.InstancedMesh(G.shell, paint, mine.length);
+      const heads = new THREE.InstancedMesh(G.head, headMat, mine.length);
+      const tails = new THREE.InstancedMesh(G.tail, tailMat, mine.length);
+      const plates = new THREE.InstancedMesh(G.plate, plateMat, mine.length);
+      const tyres = new THREE.InstancedMesh(G.tyre, tyreMat, mine.length * 4);
+      const rims = new THREE.InstancedMesh(G.rim, rimMat, mine.length * 4);
       mine.forEach((c, i) => {
-        const y = highwayY(c.x) + (Math.abs(c.z - HW_Z) > HW_HALF ? heightAt(c.x, c.z) - highwayY(c.x) : 0);
-        m.compose(new THREE.Vector3(c.x, y, c.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(c.tilt, c.yaw, 0, "YXZ")), new THREE.Vector3(1, 1, 1));
-        body.setMatrixAt(i, m);
-        glass.setMatrixAt(i, m);
-        sill.setMatrixAt(i, m);
-        roof.setMatrixAt(i, m);
-        trim.setMatrixAt(i, m);
-        for (const sz of [-1, 1]) {
-          const lm = new THREE.Matrix4().makeTranslation(0, 0, sz * (WIDTH / 2 - 0.3)).premultiply(m);
-          heads.setMatrixAt(i * 2 + (sz > 0 ? 1 : 0), lm);
-          tails.setMatrixAt(i * 2 + (sz > 0 ? 1 : 0), lm);
-        }
-        col.setHex(c.burnt ? 0x1d1a18 : c.color).multiplyScalar(0.8 + ((c.x * 13.1) % 1 + 1) % 1 * 0.25);
-        body.setColorAt(i, col);
-        roof.setColorAt(i, col);
-        const axF = T.len / 2 - T.fo;
-        for (const wx of [axF, axF - T.wb])
-          for (const sz of [-1, 1]) {
-            wm.makeTranslation(wx, T.wheel, sz * (WIDTH / 2 - 0.12)).scale(new THREE.Vector3(T.wheel, T.wheel, 1));
-            wheelIM.setMatrixAt(wi++, wm.premultiply(m));
-          }
+        const seat = seatOnGround(T, c.x, c.z, c.yaw, ground);
+        // a little sag on its springs, one side or the other; lifted so no tyre sinks
+        const roll = seat.roll + c.tilt * 0.5;
+        const y = seat.y + Math.abs(Math.sin(c.tilt * 0.5)) * (T.w / 2);
+        m.compose(new THREE.Vector3(c.x, y, c.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-roll, c.yaw, seat.pitch, "YXZ")), new THREE.Vector3(1, 1, 1));
+        for (const im of [shell, heads, tails, plates]) im.setMatrixAt(i, m);
+        col.setHex(c.burnt ? 0x1d1a18 : c.color).multiplyScalar(0.85 + ((c.x * 13.1) % 1 + 1) % 1 * 0.2);
+        shell.setColorAt(i, col);
+        G.wheels.forEach(([wx, wz], k) => {
+          wm.makeTranslation(wx, T.wheel, wz);
+          if (wz < 0) wm.multiply(flip);
+          wm.premultiply(m);
+          tyres.setMatrixAt(i * 4 + k, wm);
+          rims.setMatrixAt(i * 4 + k, wm);
+        });
         // solid: you can't walk through it, and you can stand on the roof
-        addSolid(null, T.len, T.h, WIDTH, c.x, y + T.h / 2, c.z, { rot: [c.tilt, c.yaw, 0], footing: "metal" });
+        addSolid(null, T.len, T.h, T.w, c.x, y + T.h / 2, c.z, { rot: [-roll, c.yaw, seat.pitch], footing: "metal" });
       });
-      for (const x of [body, glass, sill, roof, heads, tails, trim]) {
+      for (const x of [shell, heads, tails, plates, tyres, rims]) {
         x.castShadow = x.receiveShadow = true;
         this.group.add(x);
       }
+      plates.castShadow = false;
     });
-    wheelIM.count = wi;
-    wheelIM.castShadow = true;
-    this.group.add(wheelIM);
   }
 
   // ---------------------------------------------------------------- the bus
@@ -521,8 +709,10 @@ export class Highway {
    *  papered with what the children drew on the way. You can walk in. */
   private bus(glow: () => THREE.Texture) {
     const g = new THREE.Group();
-    const y0 = highwayY(BUS_X);
+    const seat = busSeat();
+    const y0 = seat.y;
     g.position.set(BUS_X, y0, BUS_Z);
+    g.rotation.z = seat.pitch;
     this.group.add(g);
     const L = 11;
     const W = 2.5;
@@ -765,21 +955,34 @@ export class Highway {
   /** A TV crew's van, its mast still up. */
   private van() {
     const g = new THREE.Group();
-    g.position.set(VAN_X, heightAt(VAN_X, VAN_Z), VAN_Z);
-    g.rotation.set(0.02, Math.PI - 0.1, 0.03);
+    // a high-roof van: the cab's glass on a low belt, the box behind it full height
+    const T: CarType = { name: "van", len: 5.6, h: 2.45, w: 1.98, wb: 3.66, fo: 0.95, wheel: 0.38, roof: [1.05, 1.62, 2.28], body: [[-2.8, 0.4], [2.8, 0.4], [2.8, 1.0], [2.5, 1.22], [2.0, 1.45], [1.07, 1.5], [1.05, 2.42], [-2.8, 2.42]], glass: [[1.95, 1.5], [1.64, 2.26], [1.05, 2.3], [1.05, 1.5]] };
+    // seated on the shoulder: all four wheels on the verge, nose a little down the bank
+    const seat = seatOnGround(T, VAN_X, VAN_Z, Math.PI - 0.1, (x, z) => heightAt(x, z));
+    g.position.set(VAN_X, seat.y, VAN_Z);
+    g.rotation.set(-seat.roll, Math.PI - 0.1, seat.pitch, "YXZ");
     this.group.add(g);
-    const T: CarType = { name: "van", len: 5.6, h: 2.45, w: 1.98, wb: 3.66, fo: 0.95, wheel: 0.38, roof: [-2.8, 1.65, 2.42], body: [[-2.8, 0.4], [2.8, 0.4], [2.8, 1.0], [2.5, 1.22], [2.0, 1.45], [1.65, 2.35], [-2.8, 2.42]], glass: [[1.95, 1.5], [1.67, 2.25], [1.05, 2.27], [1.05, 1.5]] };
-    const body = new THREE.Mesh(extrude(T.body, 1.9, 0.05), std(0xe6e4de, { roughness: 0.4, metalness: 0.25 }));
-    const glass = new THREE.Mesh(extrude(T.glass, 1.98, 0), new THREE.MeshStandardMaterial({ color: 0x0b0e12, roughness: 0.12, metalness: 0.7 }));
-    body.castShadow = body.receiveShadow = true;
-    g.add(body, glass);
-    const tyre = new THREE.CylinderGeometry(0.38, 0.38, 0.26, 14);
-    tyre.rotateX(Math.PI / 2);
-    for (const x of [1.9, -1.9]) for (const s of [-1, 1]) {
-      const w = new THREE.Mesh(tyre, std(0x141414));
-      w.position.set(x, 0.38, s * 0.86);
-      g.add(w);
-    }
+    const G = carGeometry(T);
+    const paint = carPaint();
+    paint.color.setHex(0xe6e4de);
+    const add = (geo: THREE.BufferGeometry, m: THREE.Material) => {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.castShadow = mesh.receiveShadow = true;
+      g.add(mesh);
+      return mesh;
+    };
+    add(G.shell, paint);
+    add(G.head, carMats.head());
+    add(G.tail, carMats.tail());
+    add(G.plate, carMats.plate());
+    const tyreMat = carMats.tyre();
+    const rimMat = carMats.rim();
+    for (const [wx, wz] of G.wheels)
+      for (const [geo, mat] of [[G.tyre, tyreMat], [G.rim, rimMat]] as const) {
+        const w = add(geo, mat);
+        w.position.set(wx, T.wheel, wz);
+        if (wz < 0) w.rotation.y = Math.PI;
+      }
     // the station's name, both sides
     for (const s of [-1, 1]) {
       const p = new THREE.Mesh(
@@ -823,7 +1026,7 @@ export class Highway {
    *  floodlights, and the sign that told them to wait. */
   private checkpoint() {
     const x = CHECKPOINT_X;
-    const conc = std(0xa7a49a, { roughness: 0.95 });
+    const conc = surface(std(0xa7a49a, { roughness: 0.95 }), "concrete");
     const block = new THREE.BoxGeometry(1.2, 0.9, 2.4);
     const blocks: THREE.Matrix4[] = [];
     for (let z = HW_Z - 9; z <= HW_Z + 9; z += 2.6) {
@@ -891,7 +1094,7 @@ export class Highway {
 
   /** The county road crosses over on a plain concrete bridge. */
   private overpass() {
-    const conc = std(0xa09d94, { roughness: 0.95 });
+    const conc = surface(std(0xa09d94, { roughness: 0.95 }), "concrete");
     const x = OVERPASS_X;
     const top = overpassY();
     const DECK = 52;
@@ -901,7 +1104,11 @@ export class Highway {
     this.group.add(deck);
     addSolid(null, 9, 1.0, DECK, x, top - 0.5, HW_Z, { footing: "rock" });
     // the asphalt on top
-    const surf = new THREE.Mesh(new THREE.PlaneGeometry(6.8, DECK), std(0x38393b, { roughness: 0.95 }));
+    // the county road's paint carries on over the deck (u along the road, v across)
+    const deckG = new THREE.PlaneGeometry(6.8, DECK);
+    const duv = deckG.attributes.uv;
+    for (let i = 0; i < duv.count; i++) duv.setXY(i, (duv.getY(i) * DECK) / 12, duv.getX(i));
+    const surf = new THREE.Mesh(deckG, surface(new THREE.MeshStandardMaterial({ map: this.countyTex.map, roughnessMap: this.countyTex.rough, roughness: 1 }), "asphalt", { albedo: 0.45, normal: 0.8 }));
     surf.rotation.x = -Math.PI / 2;
     surf.position.set(x, top + 0.02, HW_Z);
     this.group.add(surf);
@@ -1036,25 +1243,38 @@ export class Highway {
 export function carMesh(kind: "sedan" | "hatch" | "suv" | "pickup", color: number, burnt = false) {
   const T = TYPES.find((t) => t.name === kind)!;
   const g = new THREE.Group();
-  const W = T.w;
-  const bodyMat = new THREE.MeshStandardMaterial({ color: burnt ? 0x1d1a18 : color, roughness: burnt ? 0.95 : 0.42, metalness: burnt ? 0.1 : 0.35 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: burnt ? 0x0c0c0c : 0x1a232c, roughness: 0.18, metalness: 0.2 });
-  const trimMat = std(0x121314, { roughness: 0.9 });
-  const add = (geo: THREE.BufferGeometry, m: THREE.Material) => {
-    const mesh = new THREE.Mesh(geo, m);
+  const G = carGeometry(T);
+  const paint = carPaint(burnt);
+  paint.color.setHex(burnt ? 0x1d1a18 : color);
+  if (burnt) {
+    paint.roughness = 0.95;
+    paint.metalness = 0.1;
+  }
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = mesh.receiveShadow = true;
     g.add(mesh);
     return mesh;
   };
-  add(extrude(T.body, W - 0.1, 0.05), bodyMat);
-  add(extrude(T.glass, W - 0.26, 0.03), glassMat);
-  const [r0, r1, ry] = T.roof;
-  add(new THREE.BoxGeometry(r1 - r0, 0.07, W - 0.22).translate((r0 + r1) / 2, ry + 0.02, 0), bodyMat);
-  add(new THREE.BoxGeometry(T.len + 0.06, 0.2, W + 0.02).translate(0, T.wheel - 0.02, 0), trimMat);
-  for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.16, 0.24, W + 0.04).translate((s * T.len) / 2 + s * 0.02, T.wheel + 0.12, 0), trimMat);
-  if (T.bed) add(new THREE.BoxGeometry(T.bed[1] - T.bed[0], 0.04, W - 0.2).translate((T.bed[0] + T.bed[1]) / 2, T.bed[2] + 0.005, 0), trimMat);
-  const tyre = new THREE.CylinderGeometry(T.wheel, T.wheel, 0.24, 14).rotateX(Math.PI / 2);
-  const axF = T.len / 2 - T.fo;
-  for (const wx of [axF, axF - T.wb]) for (const sz of [-1, 1]) add(tyre.clone().translate(wx, T.wheel, sz * (W / 2 - 0.12)), trimMat);
-  return { group: g, len: T.len, w: W, h: T.h };
+  add(G.shell, paint);
+  add(G.head, carMats.head());
+  add(G.tail, carMats.tail());
+  add(G.plate, carMats.plate()).castShadow = false;
+  const tyreMat = carMats.tyre();
+  const rimMat = carMats.rim();
+  for (const [wx, wz] of G.wheels) {
+    for (const [geo, mat] of [[G.tyre, tyreMat], [G.rim, rimMat]] as const) {
+      const w = add(geo, mat);
+      w.position.set(wx, T.wheel, wz);
+      if (wz < 0) w.rotation.y = Math.PI;
+    }
+  }
+  /** Stand it on uneven ground: all four wheels down. Sets the group's
+   *  position and rotation (yaw as three.js measures it about +y). */
+  const seat = (x: number, z: number, yaw: number, ground: (x: number, z: number) => number) => {
+    const s = seatOnGround(T, x, z, yaw, ground);
+    g.position.set(x, s.y, z);
+    g.rotation.set(-s.roll, yaw, s.pitch, "YXZ");
+  };
+  return { group: g, len: T.len, w: T.w, h: T.h, seat };
 }

@@ -7,6 +7,9 @@ import { buildAxe, buildPlayerModel, DEFAULT_LOOK, type Humanoid, type Look } fr
 import { Person } from "./people";
 
 /** How the thing in your hand handles. */
+/** How far into the swing clip its backswing peaks (the charged blow's held pose). */
+export let CHARGE_POSE = 0.18;
+export const setChargePose = (f: number) => (CHARGE_POSE = f);
 /** The first moments of a raised guard: a blow met then is turned aside (a parry). */
 export const PARRY_WIN = 0.2;
 const SHOVE_T = 0.32;
@@ -47,6 +50,8 @@ export class Input {
   dash = false;
   /** Right mouse held: the guard. */
   guard = false;
+  /** Left mouse held (a held swing winds up a heavy). */
+  private lmb = false;
   locked = false;
   /** Touch: analog stick (x = strike right, y = forward), -1..1 */
   moveX = 0;
@@ -72,10 +77,14 @@ export class Input {
     addEventListener("blur", () => {
       this.keys.clear();
       this.guard = false;
+      this.lmb = false;
     });
     el.addEventListener("mousedown", (e) => {
       if (!this.locked) return;
-      if (e.button === 0) this.attack = true;
+      if (e.button === 0) {
+        this.attack = true;
+        this.lmb = true;
+      }
       if (e.button === 2) this.guard = true;
       if (e.button === 1) {
         e.preventDefault();
@@ -83,6 +92,7 @@ export class Input {
       }
     });
     addEventListener("mouseup", (e) => {
+      if (e.button === 0) this.lmb = false;
       if (e.button === 2) this.guard = false;
     });
     addEventListener("contextmenu", (e) => e.preventDefault());
@@ -111,6 +121,10 @@ export class Input {
   /** Guard held on any device: right mouse, X, a pad's LB, the touch button. */
   get guarding() {
     return this.guard || this.keys.has("KeyX") || this.keys.has("Guard");
+  }
+  /** The attack held down on any device (left mouse, F, a pad's RB/RT, the touch button). */
+  get attackHeld() {
+    return this.lmb || this.keys.has("KeyF") || this.keys.has("AttackHold");
   }
   tap(c: string) {
     return this.pressed.has(c);
@@ -146,6 +160,7 @@ export class Player {
   invuln = 0;
   hurtFlash = 0;
   airborne = false;
+  private ikBounds: Bounds | null = null;
   /** Below 1 inside gravity anomalies (the Basin). */
   gravityMul = 1;
   /** A second, separate low-gravity source (the Gravity Array's terminal). */
@@ -169,6 +184,109 @@ export class Player {
   // stats (set from Memories upgrades)
   dmgMul = 1;
   regenMul = 1;
+  /** hunger and thirst slow the breath coming back (needs.ts) */
+  needRegen = 1;
+  /** a heavy pack slows you (needs.ts) */
+  carryMul = 1;
+  /** the body snaps away from a blow: from where, how hard (0..1) */
+  flinchAt(from: THREE.Vector3, k: number) {
+    const dx = this.pos.x - from.x;
+    const dz = this.pos.z - from.z;
+    const l = Math.hypot(dx, dz) || 1;
+    // into the body's own frame: x its left, z its forward
+    const s = Math.sin(this.facing);
+    const c = Math.cos(this.facing);
+    this.flinchX = (dx * c - dz * s) / l;
+    this.flinchZ = (dx * s + dz * c) / l;
+    this.flinchK = Math.max(this.flinchK, k);
+  }
+  /**
+   * What the body does under the clip, each frame: the breath (slow at rest,
+   * heaving when spent), a limp when badly hurt, the snap away from a blow,
+   * a shot's kick, the coil of a wind-up, and the head going to whatever's
+   * closest and awake.
+   */
+  private bodyLayers(dt: number) {
+    const m = this.model;
+    if (!(m instanceof Person)) return;
+    this.flinchK *= Math.exp(-dt * 7);
+    this.recoilK *= Math.exp(-dt * 9);
+    const spent = 1 - this.stamina / this.maxStamina;
+    // about 15 breaths a minute at rest, up past 40 when spent
+    this.breathT += dt * Math.PI * 2 * (0.26 + 0.5 * spent * spent);
+    if (!this.poseHooked) {
+      this.poseHooked = true;
+      m.pose = (q) => this.applyBody(q);
+    }
+    // the head finds the threat (not while the camera's locked on, or in a scene)
+    if (!this.frozen && !this.firstPerson && !this.seated) {
+      const th = this.lockYaw === null ? this.threatAt?.() : null;
+      let yawT = 0;
+      let pitchT = 0;
+      if (th) {
+        const dx = th.x - this.pos.x;
+        const dz = th.z - this.pos.z;
+        const d = Math.hypot(dx, dz);
+        let a = Math.atan2(dx, dz) - this.facing;
+        a = Math.atan2(Math.sin(a), Math.cos(a));
+        if (d < 16 && Math.abs(a) < 2) {
+          yawT = THREE.MathUtils.clamp(a, -1.05, 1.05) * 0.9;
+          pitchT = THREE.MathUtils.clamp(-(th.y + 1.4 - (this.pos.y + 1.6)) / Math.max(d, 1), -0.35, 0.35);
+        }
+      }
+      m.lookYaw = yawT;
+      m.lookPitch = pitchT;
+    }
+  }
+  private applyBody(q: Person) {
+    if (this.dashT > 0 || this.firstPerson || this.inVehicle) return;
+    // a landing taken in the knees (the feet stay on the ground; the IK bends them)
+    if (this.landDip > 0.01) q.lower(this.landDip * 0.09);
+    const spent = 1 - this.stamina / this.maxStamina;
+    // the breath: the chest rising, the head riding it
+    const amp = 0.012 + 0.05 * spent * spent;
+    const b = Math.sin(this.breathT) * amp;
+    q.bend("spine_03", "x", -b);
+    q.bend("neck_01", "x", b * 0.6);
+    // spent and standing: bent over it, getting it back
+    const bent = THREE.MathUtils.smoothstep(spent, 0.8, 0.98) * (1 - Math.min(1, this.spd / 2)) * (this.guarding ? 0.3 : 1);
+    if (bent > 0.01) {
+      q.bend("spine_02", "x", 0.2 * bent);
+      q.bend("neck_01", "x", -0.15 * bent);
+    }
+    // a limp: the bad leg won't take the weight, so the hip drops onto it and the body leans off it
+    const limpK = 1 - THREE.MathUtils.smoothstep(this.hp / this.maxHp, 0.12, 0.36);
+    if (limpK > 0.01 && !this.airborne) {
+      const go = Math.min(1, this.spd / 1.5);
+      const st = Math.max(0, Math.sin(this.walk));
+      q.lower((0.012 + 0.04 * st * st * go) * limpK);
+      q.bend("spine_01", "z", (0.04 + 0.07 * st * go) * limpK);
+      q.bend("spine_02", "x", 0.08 * limpK);
+    }
+    // the snap away from a blow (on top of whatever the clip does with it)
+    const f = this.flinchK;
+    if (f > 0.01) {
+      q.bend("spine_02", "x", this.flinchZ * 0.3 * f);
+      q.bend("spine_02", "z", -this.flinchX * 0.22 * f);
+      q.bend("neck_01", "x", this.flinchZ * 0.25 * f);
+    }
+    // a shot's kick through the shoulders
+    if (this.recoilK > 0.01) q.bend("spine_03", "x", -0.14 * this.recoilK);
+    // winding up: the body coils, the hips sink
+    const c = this.chargeT > 0 ? this.chargeK : 0;
+    if (c > 0.01) {
+      const e = c * (2 - c);
+      q.bend("spine_03", "y", 0.4 * e);
+      q.bend("spine_02", "x", -0.1 * e);
+      q.lower(0.07 * e);
+    }
+  }
+  /** a shot kicks back through the arms and shoulders */
+  recoil(k = 1) {
+    this.recoilK = Math.max(this.recoilK, k);
+    this.pitch -= 0.03 * k;
+    this.shake = Math.max(this.shake, 0.05 * k);
+  }
   dodgeCost = 25;
   pickupBonus = 0;
   /** what a medkit gives back (Field medic raises it) */
@@ -177,7 +295,29 @@ export class Player {
   dashDir = new THREE.Vector3();
   walk = 0;
   shake = 0;
-  onSwingHit?: (facing: number, dmg: number, heavy: boolean) => number;
+  onSwingHit?: (facing: number, dmg: number, heavy: boolean, charged?: boolean) => number;
+  // ---- the charged blow: hold the swing to wind up a heavy, let go to bring it down
+  /** seconds held down since the press */
+  private pressT = 0;
+  /** > 0 while winding up */
+  chargeT = 0;
+  /** how far wound up, 0..1 (full at CHARGE_FULL seconds) */
+  chargeK = 0;
+  /** the swing in flight is a charged one (its wind-up, 0..1), or -1 */
+  private charged = -1;
+  private chargeRang = false;
+  onCharge?: () => void;
+  onChargeFull?: () => void;
+  onChargeRelease?: (k: number) => void;
+  // ---- the body under it all (pose layers): a flinch, the breath, a limp, a recoil
+  private flinchK = 0;
+  private flinchX = 0;
+  private flinchZ = 0;
+  private breathT = 0;
+  private recoilK = 0;
+  /** where the nearest threat is (set by the game), for the head to go to it */
+  threatAt?: () => THREE.Vector3 | null;
+  private poseHooked = false;
   // ---- the guard: hold to block, raise it on the blow to parry, swing from it to shove
   /** guard up this frame */
   guarding = false;
@@ -347,6 +487,7 @@ export class Player {
           this.dashDir.copy(k).multiplyScalar(Math.min(7, 2 + n * 0.2));
           this.dashT = -0.12;
           this.onBlock?.(false);
+          this.flinchAt(from, 0.35);
           return "block";
         }
         // nothing left to hold it with: the guard is knocked aside
@@ -362,6 +503,8 @@ export class Player {
     this.hp = Math.max(0, this.hp - n);
     this.invuln = 0.6;
     this.hurtFlash = 1;
+    this.flinchAt(from, 1);
+    this.chargeT = 0; // a blow knocks the wind-up out of you
     this.shake = 0.35;
     const k = new THREE.Vector3(this.pos.x - from.x, 0, this.pos.z - from.z).normalize();
     this.dashDir.copy(k).multiplyScalar(9);
@@ -476,15 +619,19 @@ export class Player {
     this.winded = Math.max(0, this.winded - dt);
     const canSprint = sprint && this.winded <= 0;
     // breath comes back after a moment's rest, slowly behind a held guard
-    const regen = this.restT > 0 ? 0 : 18 * this.regenMul * (this.guarding ? 0.4 : 1);
+    const regen = this.restT > 0 ? 0 : 18 * this.regenMul * this.needRegen * (this.guarding ? 0.4 : 1);
     this.stamina = THREE.MathUtils.clamp(this.stamina + (canSprint ? -22 * (1 + Math.max(0, grade) * 1.6 + this.wade) : regen) * dt, 0, this.maxStamina);
     let top = this.firstPerson ? 2.4 : canSprint ? 8.6 : 5.2;
     if (stick > 0 && !canSprint) top *= Math.max(0.3, Math.min(1, stick * 1.2));
     if (this.attackT > 0 || this.shoveT > 0) top *= 0.45;
+    if (this.chargeT > 0) top *= 0.35;
+    // badly hurt: a limp, slower and uneven
+    const limpK = 1 - THREE.MathUtils.smoothstep(this.hp / this.maxHp, 0.12, 0.36);
+    top *= 1 - 0.2 * limpK;
     if (this.guarding) top = Math.min(top, 2.1);
     if (this.crouched) top = Math.min(top, 2.3);
     // water, brush and slope (set each frame from what's underfoot)
-    top *= this.groundMul * this.slopeMul;
+    top *= this.groundMul * this.slopeMul * this.carryMul;
 
     // heading: turn toward the stick/keys at a rate that falls with speed,
     // so a sprint carves a curve and a standing turn is quick
@@ -605,6 +752,63 @@ export class Player {
     if (swingNow && !this.guarding) this.attackBuffer = 0.3;
     else this.attackBuffer = Math.max(0, this.attackBuffer - dt);
     const g = this.gear;
+    // ---- the charged blow: keep the swing held and the light one turns into a wind-up
+    const held = input.attackHeld && !this.frozen && this.hasAxe && !g.ranged && !this.inVehicle && !this.firstPerson;
+    if (swingNow) this.pressT = 1e-4;
+    else if (this.pressT > 0) this.pressT = held ? this.pressT + dt : 0;
+    if (this.chargeT <= 0 && this.pressT >= 0.2 && held && !this.guarding && this.shoveT <= 0 && this.dashT <= 0 && (this.attackT <= 0 || !this.swingDone) && this.stamina >= SWING_COST[1]) {
+      // the light swing hasn't landed yet: draw it back instead
+      this.chargeT = 1e-4;
+      this.chargeK = 0;
+      this.chargeRang = false;
+      this.attackT = 0;
+      this.swingDone = true;
+      this.attackBuffer = 0;
+      this.combo = 0;
+      this.comboWindow = 0;
+      this.restT = 0.6;
+      this.onCharge?.();
+    }
+    if (this.chargeT > 0) {
+      const CHARGE_FULL = 0.95;
+      this.chargeT += dt;
+      this.chargeK = Math.min(1, this.chargeT / CHARGE_FULL);
+      this.restT = 0.6; // no breath back while you hold it
+      this.facing = lerpAngle(this.facing, this.lockYaw ?? this.yaw, Math.min(1, dt * 8));
+      // drawn back: the clip held at its backswing, drawn further as it winds
+      if (this.model instanceof Person) this.model.holdAt("attack", CHARGE_POSE * Math.min(1, this.chargeT / 0.25));
+      if (this.chargeK >= 1 && !this.chargeRang) {
+        this.chargeRang = true;
+        this.onChargeFull?.();
+      }
+      if (input.guarding || this.dashT !== 0 || this.frozen) {
+        // dropped: the guard, a roll or a blow takes it
+        this.chargeT = 0;
+        this.chargeK = 0;
+        this.model instanceof Person && this.model.clear();
+      } else if (!held || this.chargeT > 2.6) {
+        // let go: bring it down
+        const k = this.chargeK;
+        this.chargeT = 0;
+        this.pressT = 0;
+        this.charged = k;
+        const cost = SWING_COST[1] * (1 + 0.4 * k);
+        this.tiredSwing = this.stamina < cost;
+        this.stamina = Math.max(0, this.stamina - cost);
+        this.restT = 0.7;
+        this.swingDur = g.heavySwing * 0.8;
+        this.attackT = this.swingDur;
+        this.attackCd = g.heavyCd;
+        this.comboWindow = 0;
+        this.swingDone = false;
+        const assisted = this.lockYaw ?? (input.touch ? this.aimAssist?.(this.pos) : null);
+        this.swingYaw = assisted ?? this.facing;
+        this.facing = this.swingYaw;
+        if (this.model instanceof Person) void this.model.play("attack", 2.3);
+        this.onSwing?.(true);
+        this.onChargeRelease?.(k);
+      }
+    } else this.chargeK = Math.max(0, this.chargeK - dt * 4);
     if (!this.frozen && this.hasAxe && g.ranged && this.attackBuffer > 0 && this.attackCd <= 0) {
       // a bow or a flare gun: turn to the shot and loose it
       this.attackBuffer = 0;
@@ -613,11 +817,13 @@ export class Player {
       this.facing = this.swingYaw;
       if (this.onFire?.(this.swingYaw)) {
         this.attackCd = g.cd;
+        this.recoil(g.dmg > 1.5 ? 1.4 : 0.7);
         if (this.model instanceof Person) void this.model.play("cast", 1.6);
       } else this.attackCd = 0.4;
     }
-    if (!this.frozen && this.hasAxe && !g.ranged && this.attackBuffer > 0 && this.attackCd <= 0 && this.shoveT <= 0 && !this.guarding) {
+    if (!this.frozen && this.hasAxe && !g.ranged && this.attackBuffer > 0 && this.attackCd <= 0 && this.shoveT <= 0 && !this.guarding && this.chargeT <= 0) {
       this.attackBuffer = 0;
+      this.charged = -1;
       this.combo = this.comboWindow > 0 ? (this.combo + 1) % g.combo : 0;
       const heavy = g.allHeavy || (g.combo === 3 && this.combo === 2);
       // every swing costs breath; thrown with too little it's slow and weak, and the chain resets
@@ -643,19 +849,31 @@ export class Player {
       this.attackT = Math.max(0, this.attackT - dt);
       if (!this.swingDone && this.attackT < this.swingDur * 0.5) {
         this.swingDone = true;
-        const heavy = this.gear.allHeavy || (this.gear.combo === 3 && this.combo === 2);
-        const hits = this.onSwingHit?.(this.facing, this.damagePerHit * this.gear.dmg * (heavy && !this.gear.allHeavy ? 2 : 1) * (this.tiredSwing ? 0.7 : 1), heavy) ?? 0;
-        if (hits) this.shake = Math.max(this.shake, heavy ? 0.25 : 0.12);
+        const ch = this.charged;
+        const heavy = ch >= 0 || this.gear.allHeavy || (this.gear.combo === 3 && this.combo === 2);
+        // a charged blow: from a heavy's weight up to nearly twice that, fully wound
+        const mul = ch >= 0 ? 2 * (1 + 0.85 * ch) : heavy && !this.gear.allHeavy ? 2 : 1;
+        const hits = this.onSwingHit?.(this.facing, this.damagePerHit * this.gear.dmg * mul * (this.tiredSwing ? 0.7 : 1), heavy, ch >= 0.35) ?? 0;
+        if (hits) this.shake = Math.max(this.shake, ch >= 0 ? 0.3 + 0.15 * ch : heavy ? 0.25 : 0.12);
+        this.charged = -1;
       }
     }
 
     // ---- facing & animation
     if (this.attackT > 0) this.facing = lerpAngle(this.facing, this.swingYaw, dt * 20);
     else if (this.firstPerson) this.facing = this.yaw;
+    this.bodyLayers(dt);
 
     const m = this.model;
     m.root.position.copy(this.pos);
     m.root.rotation.y = this.facing;
+    if (m instanceof Person) {
+      this.ikBounds = bounds;
+      m.ground ??= (x, z, y) => this.ikBounds?.groundAt(x, z, y) ?? y;
+      // feet on the ground while standing and walking; let the clip own them in the air and at a run
+      const want = this.airborne || this.firstPerson ? 0 : 1 - THREE.MathUtils.smoothstep(this.spd, 2.2, 5);
+      m.ikW += (want - m.ikW) * Math.min(1, dt * 8);
+    }
     const ground2 = Math.hypot(vel.x, vel.z) * (this.dashT !== 0 ? 0 : 1);
     const stride = this.frozen ? 0 : ground2;
     const beforeStep = Math.floor(this.walk / Math.PI);
@@ -674,7 +892,11 @@ export class Player {
     if (m instanceof Person) {
       // real clips, blended by speed; the lean and the landing are added on top
       if (this.seated) m.setBase(this.seated, 0.8, 0.5);
-      else m.locomote(dt, this.airborne || this.frozen ? 0 : stride, { combat: this.hasAxe, airborne: this.airborne && this.pos.y - ground > 0.25, crouch: this.crouchK });
+      else {
+        // turning on the spot: the feet step round with it instead of the body sliding
+        const turnStep = stride < 0.5 && !this.firstPerson && this.attackT <= 0 && this.chargeT <= 0 ? THREE.MathUtils.smoothstep(Math.abs(turnRate), 1.2, 3.5) * 1.3 : 0;
+        m.locomote(dt, this.airborne || this.frozen ? 0 : Math.max(stride, turnStep), { combat: this.hasAxe, airborne: this.airborne && this.pos.y - ground > 0.25, crouch: this.crouchK });
+      }
       m.body.rotation.set(this.firstPerson ? 0 : this.bodyPitch, 0, this.firstPerson ? 0 : this.lean);
       // the two-handed low guard, laid over the clip (guard.ts): held standing
       // and walking, up across the chest to block, driven out in a shove; the
@@ -686,12 +908,13 @@ export class Player {
       let want = 0;
       if (free) {
         if (this.guarding || this.shoveT > 0) want = 1;
+        else if (this.chargeT > 0) want = 0; // the wind-up is the clip's own
         else if (swinging) want = gp.oneHand ? 0 : 1;
         else want = (1 - THREE.MathUtils.smoothstep(this.spd, 2.4, 4.6)) * (this.crouched ? 0.85 : 1);
       }
       this.stanceW += (want - this.stanceW) * Math.min(1, dt * (want > this.stanceW ? 9 : 14));
       this.blockK += ((this.guarding ? 1 : 0) - this.blockK) * Math.min(1, dt * 16);
-      gp.offOnly += ((swinging ? 1 : 0) - gp.offOnly) * Math.min(1, dt * 24);
+      gp.offOnly += ((swinging || this.chargeT > 0 ? 1 : 0) - gp.offOnly) * Math.min(1, dt * 24);
       gp.shove = this.shoveT > 0 ? Math.sin(Math.PI * (1 - this.shoveT / SHOVE_T)) : 0;
       gp.w = this.stanceW;
       gp.block = this.blockK * (1 - gp.shove * 0.6);
@@ -699,7 +922,9 @@ export class Player {
       gp.t = this.stanceT;
       m.guardPose = gp;
       // on a slope the downhill foot reaches further: settle the hips a little
-      m.body.position.y = 0.95 - this.landDip * 0.09 - Math.min(0.07, Math.abs(this.grade) * 0.09);
+      // (where the feet are planted on the real ground, that does it instead)
+      // (a landing's dip is taken in the knees, in applyBody, not by sinking the feet)
+      m.body.position.y = 0.95 - Math.min(0.07, Math.abs(this.grade) * 0.09) * (1 - m.ikW);
     } else {
     m.legL.rotation.x = this.airborne ? -0.5 : sw;
     m.legR.rotation.x = this.airborne ? 0.3 : -sw;

@@ -310,7 +310,17 @@ class Chapel extends Tale {
       this.root.add(leaf);
     }
     // steps up to the door
-    for (let i = 0; i < 3; i++) this.box(2.6, 0.2, 0.4, std(0x9a948a, { roughness: 1 }), 0, gy - 0.4 + i * 0.2, LEN / 2 + 1.3 - i * 0.4);
+    // (solid blocks from the ground outside up to the floor, in three even risers)
+    {
+      const stone = std(0x9a948a, { roughness: 1 });
+      const gOut = Math.min(this.G(-1.3, LEN / 2 + 1.5), this.G(1.3, LEN / 2 + 1.5), this.G(0, LEN / 2 + 1.5));
+      for (let i = 0; i < 3; i++) {
+        const z = LEN / 2 + 1.3 - i * 0.4;
+        const top = gOut + ((fy - gOut) * (i + 1)) / 3;
+        const bot = Math.min(this.G(-1.3, z), this.G(1.3, z)) - 0.1;
+        this.box(2.6, top - bot, 0.4, stone, 0, bot, z);
+      }
+    }
     // the roof: two planes at the pitch of the gable
     const slope = Math.hypot(W / 2 + 0.4, RIDGE - EAVE);
     const ang = Math.atan2(RIDGE - EAVE, W / 2);

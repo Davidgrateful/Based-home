@@ -14,6 +14,7 @@
 // the corner under a neon sign, a pool in the middle of the L.
 
 import * as THREE from "three";
+import { surface } from "../surface";
 import { enemies, player, toast } from "../ctx";
 import { choose } from "../choice";
 import { carMesh } from "../highway";
@@ -257,10 +258,10 @@ class Motel extends Tale {
   }
 
   protected build() {
-    const stucco = std(0xd8cdb8, { roughness: 0.95 });
+    const stucco = surface(std(0xd8cdb8, { roughness: 0.95 }), "stucco", { albedo: 0.8 });
     const trim = std(0x3a6a8a, { roughness: 0.6 });
     const doorM = std(0x2e5a78, { roughness: 0.5 });
-    const roofM = std(0x6a5a4a, { roughness: 0.9 });
+    const roofM = surface(std(0x6a5a4a, { roughness: 0.9 }), "asphalt"); // a flat tar-and-gravel roof
     const glass = new THREE.MeshStandardMaterial({ color: 0x6a8090, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.4, depthWrite: false });
     const gy = this.G(0, -RD / 2);
     // the row of rooms: back wall, party walls, front wall with door and window
@@ -346,9 +347,12 @@ class Motel extends Tale {
     this.box(1.8, 0.35, 0.6, std(0xe8e4d8), px + 3, py, pz + 1, 0.6, false);
     // the station wagon, packed, across the lot
     const w = carMesh("suv", 0x7a5a3a);
+    w.seat(WAGON.x, WAGON.z, -0.3, (a, b) => this.G(a, b));
+    this.wagon.position.copy(w.group.position);
+    this.wagon.rotation.copy(w.group.rotation);
+    w.group.position.set(0, 0, 0);
+    w.group.rotation.set(0, 0, 0);
     this.wagon.add(w.group);
-    this.wagon.position.set(WAGON.x, this.G(WAGON.x, WAGON.z), WAGON.z);
-    this.wagon.rotation.y = -0.3;
     this.root.add(this.wagon);
     this.block(w.len, w.h, w.w, WAGON.x, this.G(WAGON.x, WAGON.z), WAGON.z, -0.3);
     // a gas can by room 12's door: he made it back
