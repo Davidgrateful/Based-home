@@ -23,6 +23,9 @@
 // at 64 px, into the same texture, so materials holding it follow along.
 
 import * as THREE from "three";
+import { Q_LOW } from "./quality";
+/** seconds between small re-bakes: each is 7 cube renders and 16 blur passes, which a phone feels */
+const REBAKE = Q_LOW ? 1 : 0.25;
 
 /** what share of ambient the environment carries for Standard materials */
 export const IBL_SHARE = 0.7;
@@ -158,7 +161,7 @@ export function updateMoodEnv(dt: number, o: { sky: THREE.Color; ground: THREE.C
   const now = [o.sky.r, o.sky.g, o.sky.b, o.ground.r, o.ground.g, o.hemi, o.sun, o.sunDir.x, o.sunDir.y, o.haze.r];
   let diff = 0;
   for (let i = 0; i < 10; i++) diff = Math.max(diff, Math.abs(now[i] - last[i]) / (Math.abs(last[i]) + 0.05));
-  if (diff < 0.015 || (since < 0.25 && diff < 0.3)) return;
+  if (diff < 0.015 || (since < REBAKE && diff < 0.3)) return;
   since = 0;
   last.set(now);
   bake();

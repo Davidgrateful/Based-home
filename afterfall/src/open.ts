@@ -63,9 +63,10 @@ export const SITES = {
 } as const;
 /** The lake beside the boathouse: a bowl, the water level a little under the pad. */
 export const LAKE = { x: -560, z: 470, r: 46, depth: 4.5 } as const;
+const SITE_LIST = Object.values(SITES);
 export const siteDist = (x: number, z: number) => {
   let best = Infinity;
-  for (const s of Object.values(SITES)) best = Math.min(best, Math.hypot(x - s.x, z - s.z) - s.r);
+  for (const s of SITE_LIST) best = Math.min(best, Math.hypot(x - s.x, z - s.z) - s.r);
   return best;
 };
 
@@ -105,24 +106,51 @@ export function laneDist(x: number, z: number) {
 /** Distance from the middle of the farmyard. */
 export const yardDist = (x: number, z: number) => Math.hypot(x - FARM.x - 12, z - FARM.z - 8);
 /** Distance to the service track, and how far along it (0 at the valley, 1 at the highway). */
+// the track's segment lengths and bounds, worked out once: the ground height
+// asks this thousands of times a frame while the open world streams in
+let ACC_LEN: number[] | null = null;
+let ACC_TOTAL = 0;
+let ACC_BOX = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
+const _acc = { d: 0, along: 0 };
+/** (The result object is reused: read it before the next call.) */
 export function accessDist(x: number, z: number) {
+  if (!ACC_LEN) {
+    ACC_LEN = [];
+    for (let i = 0; i < ACCESS.length - 1; i++) ACC_LEN.push(Math.hypot(ACCESS[i + 1][0] - ACCESS[i][0], ACCESS[i + 1][1] - ACCESS[i][1]));
+    ACC_TOTAL = ACC_LEN.reduce((a, b) => a + b, 0);
+    const xs = ACCESS.map((p) => p[0]);
+    const zs = ACCESS.map((p) => p[1]);
+    ACC_BOX = { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+  }
+  // far from the whole track: the distance to its bounds is a safe lower bound,
+  // and every caller only cares within a few tens of metres
+  const bx = Math.max(ACC_BOX.minX - x, 0, x - ACC_BOX.maxX);
+  const bz = Math.max(ACC_BOX.minZ - z, 0, z - ACC_BOX.maxZ);
+  const far = Math.hypot(bx, bz);
+  if (far > 60) {
+    _acc.d = far;
+    _acc.along = 0;
+    return _acc;
+  }
   let best = Infinity;
   let along = 0;
   let acc = 0;
-  let total = 0;
-  for (let i = 0; i < ACCESS.length - 1; i++) total += Math.hypot(ACCESS[i + 1][0] - ACCESS[i][0], ACCESS[i + 1][1] - ACCESS[i][1]);
   for (let i = 0; i < ACCESS.length - 1; i++) {
-    const [ax, az] = ACCESS[i];
-    const [bx, bz] = ACCESS[i + 1];
-    const len = Math.hypot(bx - ax, bz - az);
-    const s = segDist(x, z, ax, az, bx, bz);
-    if (s.d < best) {
-      best = s.d;
-      along = (acc + s.t * len) / total;
+    const ax = ACCESS[i][0];
+    const az = ACCESS[i][1];
+    const dx = ACCESS[i + 1][0] - ax;
+    const dz = ACCESS[i + 1][1] - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    if (d < best) {
+      best = d;
+      along = (acc + t * ACC_LEN[i]) / ACC_TOTAL;
     }
-    acc += len;
+    acc += ACC_LEN[i];
   }
-  return { d: best, along };
+  _acc.d = best;
+  _acc.along = along;
+  return _acc;
 }
 /** Distance to the county road that crosses the highway on the overpass. */
 export const countyDist = (x: number, z: number) => (Math.abs(z - HW_Z) < 260 ? Math.abs(x - OVERPASS_X) : Infinity);

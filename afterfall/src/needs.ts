@@ -128,13 +128,23 @@ export class Needs {
 
   private hud(dt: number) {
     const shown = state.mode !== "title" && state.exited && !cine.active;
-    this.hFill.style.width = `${this.hunger}%`;
-    this.tFill.style.width = `${this.thirst}%`;
-    // the meters stay out of the way until they matter
-    this.bars.classList.toggle("quiet", this.hunger > 60 && this.thirst > 60);
-    this.loadEl.textContent = `${this.load.toFixed(1)} kg`;
-    this.loadEl.classList.toggle("heavy", this.load > COMFORT_KG);
-    this.compass.hidden = !shown || !settings.compass;
+    // the page is only touched when something it shows has changed: rewriting
+    // the same widths and text every frame made the browser restyle the HUD
+    const key = `${this.hunger.toFixed(1)}|${this.thirst.toFixed(1)}|${this.load.toFixed(1)}`;
+    if (key !== this.hudKey) {
+      this.hudKey = key;
+      this.hFill.style.width = `${this.hunger.toFixed(1)}%`;
+      this.tFill.style.width = `${this.thirst.toFixed(1)}%`;
+      // the meters stay out of the way until they matter
+      this.bars.classList.toggle("quiet", this.hunger > 60 && this.thirst > 60);
+      this.loadEl.textContent = `${this.load.toFixed(1)} kg`;
+      this.loadEl.classList.toggle("heavy", this.load > COMFORT_KG);
+    }
+    const hideC = !shown || !settings.compass;
+    if (this.compass.hidden !== hideC) {
+      this.compass.hidden = hideC;
+      this.compassKey = "";
+    }
     if (!this.compass.hidden) this.drawCompass();
     // (hidden until the survey sheet has been drawn, a few seconds in)
     const want = shown && settings.minimap;
@@ -149,6 +159,8 @@ export class Needs {
   }
 
   /** a strip of the horizon 120 degrees wide, ticks every 5, labels every 45 */
+  private compassKey = "";
+  private hudKey = "";
   private drawCompass() {
     const c = this.compass;
     const g = c.getContext("2d")!;
@@ -156,6 +168,11 @@ export class Needs {
     const Hh = c.height;
     // yaw 0 faces +z (north); turning toward +x is turning west
     const heading = ((-player.yaw * 180) / Math.PI + 3600) % 360;
+    // redraw only when what it shows has moved (it was every frame, about half a
+    // millisecond of a phone's frame, standing still or not)
+    const key = `${Math.round(heading * 4)}|${this.target ? Math.round(this.target.x - player.pos.x) + "," + Math.round(this.target.z - player.pos.z) : ""}`;
+    if (key === this.compassKey) return;
+    this.compassKey = key;
     const FOV = 120;
     const ppd = W / FOV;
     g.clearRect(0, 0, W, Hh);

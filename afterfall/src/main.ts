@@ -79,7 +79,7 @@ import { initSettings, openSettings, settings, settingsOpen } from "./settings";
 import { stealth } from "./stealth";
 import { boss } from "./boss";
 import { arsenal } from "./weapons";
-import { FarCull } from "./perf";
+import { FarCull, LightBudget } from "./perf";
 import { caseOpen, caseUpdate, crafted, initCase, throwRattle, useQuickTool } from "./inventory";
 import { Reactive } from "./reactive";
 import { PUSH } from "./wind";
@@ -342,6 +342,8 @@ const earFwd = new THREE.Vector3();
 const lockedOn = () => lock !== null;
 const photo = new PhotoMode(canvas);
 const farCull = new FarCull(world.scene, LOW);
+/** phones: a fixed few point lights, the ones that matter where you stand */
+const lightBudget = LOW ? new LightBudget(world.scene, 4) : null;
 // ------------------------------------------------------------------ the world noticing
 const reactive = new Reactive(world.scene, heightAt, sfx, {
   mud: world.litter?.mud,
@@ -954,9 +956,33 @@ function bodyFeel(dt: number) {
   }
 }
 
+/**
+ * Build every material's shader ahead of time. Without it, each new kind of
+ * surface built its shader the first frame it came into view: on a phone that
+ * was a freeze of several seconds stepping out of the wreck. Run behind the
+ * loading screen, and again whenever the mode changes (a story or night builds
+ * its places as it starts). With the parallel-compile extension it doesn't
+ * hold the frame; without it, it runs once, at a moment that already pauses.
+ */
+let warmMode = "";
+let warming = false;
+function warmShaders() {
+  if (warming) return Promise.resolve();
+  warming = true;
+  return renderer
+    .compileAsync(world.scene, camera)
+    .catch(() => {})
+    .finally(() => (warming = false));
+}
+
 function tick(now?: number) {
   requestAnimationFrame(tick);
   timer.update(now);
+  if (state.mode !== warmMode) {
+    warmMode = state.mode;
+    // a frame later, once the new mode has built what it shows
+    setTimeout(warmShaders, 300);
+  }
   adaptResolution(timer.getDelta());
   let dt = Math.min(timer.getDelta(), 1 / 20);
   if (state.hitStop > 0) {
@@ -1140,6 +1166,7 @@ function tick(now?: number) {
     wet: wetness(),
   });
   farCull.update(dt, camera.position);
+  lightBudget?.update(dt, camera.position);
   post.render();
   if (photo.wantShot) photo.capture();
   input.endFrame();
@@ -1156,7 +1183,9 @@ token.loadInfo();
 tick();
 // the world is built and the first frame is up: lift the loading screen
 requestAnimationFrame(() =>
-  requestAnimationFrame(() => {
+  requestAnimationFrame(async () => {
+    // shaders first, behind the loading screen (capped, so a slow phone still gets in)
+    await Promise.race([warmShaders(), new Promise((r) => setTimeout(r, 12000))]);
     const boot = document.getElementById("boot");
     clearInterval((window as unknown as { __bootTips?: number }).__bootTips);
     boot?.classList.add("gone");
