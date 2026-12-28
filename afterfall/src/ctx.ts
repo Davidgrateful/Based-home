@@ -46,8 +46,11 @@ const DPR = devicePixelRatio || 1;
  * full size (it used to render at 75% and upscale).
  */
 const MAX_PR = TOUCH ? Math.min(DPR, 2) : LOW ? Math.min(DPR, 1.25) : Math.min(DPR, HIGH ? 2 : 1.75);
-const MIN_PR = Math.min(MAX_PR, TOUCH ? 1 : 0.85);
-renderer.setPixelRatio(MAX_PR);
+// phones start at 1.5x and earn 2x only with frames to spare: starting at 2x on a
+// mid-range phone (4x the pixels of 1x) held a recorded play-through at 14-18 fps
+const START_PR = TOUCH ? Math.min(MAX_PR, 1.5) : MAX_PR;
+const MIN_PR = Math.min(MAX_PR, TOUCH ? 0.75 : 0.85);
+renderer.setPixelRatio(START_PR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = !LOW;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -72,15 +75,18 @@ export const post = makePost(renderer, scene, camera, LOW);
  * one slow moment left the game blurry for good. A step that has to be undone soon
  * after going up sets a ceiling, so it doesn't see-saw.
  */
-let prNow = MAX_PR, ceil = MAX_PR, ema = 1 / 60, slow = 0, fast = 0, sinceUp = 99;
+let prNow = START_PR, ceil = MAX_PR, ema = 1 / 60, slow = 0, fast = 0, sinceUp = 99;
 export function adaptResolution(dt: number) {
   if (dt <= 0 || dt > 0.25) return; // a hitch or a background tab, not a trend
   ema += (dt - ema) * 0.08;
   sinceUp += dt;
   if (ema > 1 / 38) { slow += dt; fast = 0; } else if (ema < 1 / 52) { fast += dt; slow = 0; } else { slow = fast = 0; }
   let want = prNow;
-  if (slow > 2) {
-    want = Math.max(MIN_PR, prNow - 0.25);
+  // well under 30 fps: a bigger step, sooner (it was 2 s per quarter step, so a
+  // phone at 15 fps spent most of a minute getting down to a playable size)
+  const bad = ema > 1 / 26;
+  if (slow > (bad ? 1 : 2)) {
+    want = Math.max(MIN_PR, prNow - (bad ? 0.5 : 0.25));
     if (sinceUp < 10) ceil = Math.max(MIN_PR, prNow - 0.25); // that step up was too far
   } else if (fast > 4) want = Math.min(ceil, prNow + 0.25);
   if (want !== prNow) {

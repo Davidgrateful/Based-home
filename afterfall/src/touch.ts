@@ -223,16 +223,70 @@ export function initTouch(onPause: () => void) {
     { passive: true },
   );
 
-  // per-frame state: show while playing, highlight Use when something's in reach
+  // the use pill carries the prompt's words: "Open", "Pick up the pipe"
+  const useLabel = el("span");
+  use.appendChild(useLabel);
+  const promptEl = $("prompt");
+  let useText = "";
+  const shove = btns.querySelector<HTMLButtonElement>('[data-act="shove"]')!;
+  const lock = btns.querySelector<HTMLButtonElement>('[data-act="lock"]')!;
+  // the goal sits under the vitals, however tall they are today
+  const vitals = document.querySelector<HTMLElement>(".hud-vitals");
+  if (vitals && "ResizeObserver" in window) {
+    new ResizeObserver(() => {
+      const r = vitals.getBoundingClientRect();
+      if (r.height > 0) document.body.style.setProperty("--obj-top", `${Math.round(r.bottom + 10)}px`);
+    }).observe(vitals);
+  }
+  // the browser drops fullscreen (a swipe, a notification): ask again on the next tap
+  let fsT = 0;
+  addEventListener(
+    "pointerdown",
+    () => {
+      if (state.mode === "title" || document.fullscreenElement || !document.fullscreenEnabled) return;
+      const now = performance.now();
+      if (now - fsT < 4000) return;
+      fsT = now;
+      goFullscreen();
+    },
+    { passive: true },
+  );
+  let fightK = 0;
+  let lastT = performance.now();
+  const show = (b: HTMLElement, on: boolean) => b.classList.toggle("gone", !on);
+
+  // per-frame state: show while playing; buttons only when they can be used
   const update = () => {
     requestAnimationFrame(update);
     const overlay = ["shop", "end", "pause", "creator"].some((id) => $(id)?.classList.contains("show"));
     const playing = state.mode !== "title" && !cine.active && !overlay && !state.dead;
     document.body.classList.toggle("playing", state.mode !== "title");
     root.classList.toggle("on", playing);
-    use.classList.toggle("ready", $("prompt").classList.contains("show"));
+    if (!playing) return;
+    // use: only with something in reach, labelled with what it does
+    const ready = promptEl.classList.contains("show");
+    show(use, ready);
+    if (ready) {
+      let t = "";
+      promptEl.childNodes.forEach((n) => {
+        if ((n as HTMLElement).tagName !== "KBD") t += n.textContent ?? "";
+      });
+      t = t.replace(/\s+/g, " ").trim() || "Use";
+      if (t !== useText) {
+        useText = t;
+        useLabel.textContent = t;
+      }
+    }
+    // fight buttons with something close (held a moment, so they don't blink)
+    const th = player.threatAt?.();
+    const near = !!th && th.distanceTo(player.pos) < 16;
+    const now = performance.now();
+    fightK = near ? 2.5 : Math.max(0, fightK - Math.min(0.5, (now - lastT) / 1000));
+    lastT = now;
+    show(shove, fightK > 0);
+    show(lock, fightK > 0);
     // the medkit button only when there's something to heal and something to heal with
-    heal.classList.toggle("idle", !(player.hp < player.maxHp && player.medkits > 0));
+    show(heal, player.hp < player.maxHp && player.medkits > 0);
     crouch.classList.toggle("on", player.crouched);
     guard.classList.toggle("on", player.guarding);
     tool.hidden = !hasQuickTool();

@@ -809,3 +809,37 @@ body.hud-min #minimap, body.hud-off #minimap, body.hud-off #compass, body.hud-of
   transition: opacity 0.11s ease-out;
   z-index: 6;
 }
+
+/* ------------------------------------------------------------ touch layout, v2
+   Played on a phone, the old cluster had up to twelve buttons in a 236 x 200 box,
+   over the minimap, with the goal printed on top of the medkit count. Now: five
+   buttons while exploring, round the big swing in an arc a thumb can reach; the
+   fight buttons (guard is always there; shove, lock-on) only with something
+   close; heal and the tools only when they can be used; and "use" is a pill
+   carrying the prompt's own words ("Open", "Pick up"), above the arc. */
+#t-btns { width: 280px; height: 200px; }
+#t-btns button { transition: transform 0.08s ease-out, background 0.12s, opacity 0.18s; }
+#t-btns button.gone { opacity: 0; pointer-events: none; }
+#t-btns [data-act="attack"] { right: 0; bottom: 0; width: 84px; height: 84px; }
+#t-btns [data-act="jump"] { right: 14px; bottom: 100px; width: 56px; height: 56px; }
+#t-btns [data-act="guard"] { right: 82px; bottom: 72px; width: 58px; height: 58px; }
+#t-btns [data-act="dodge"] { right: 100px; bottom: 0; width: 58px; height: 58px; }
+#t-btns [data-act="crouch"] { right: 170px; bottom: 6px; width: 46px; height: 46px; }
+#t-btns [data-act="shove"] { right: 154px; bottom: 90px; width: 48px; height: 48px; }
+#t-btns [data-act="lock"] { right: 86px; bottom: 146px; width: 42px; height: 42px; }
+#t-btns [data-act="heal"] { right: 226px; bottom: 58px; width: 46px; height: 46px; }
+#t-btns [data-act="swap"] { right: 230px; bottom: 112px; width: 42px; height: 42px; }
+#t-btns [data-act="tool"] { right: 226px; bottom: 6px; width: 46px; height: 46px; }
+#t-btns [data-act="talk"] { right: 14px; bottom: 164px; width: 46px; height: 46px; }
+/* the use pill: the prompt's words, tap to do it */
+#t-btns [data-act="use"] { right: 0; bottom: 212px; width: auto; height: 40px; min-width: 96px; padding: 0 16px; border-radius: 20px; gap: 8px; grid-auto-flow: column; font: 600 13px var(--ui); letter-spacing: 0.04em; white-space: nowrap; border-color: var(--accent); background: rgba(217, 100, 58, 0.3); color: var(--ink); }
+#t-btns [data-act="use"] svg { width: 18px; height: 18px; }
+body.touch #prompt { display: none; }
+/* the top-left: name, two bars, medkits; the rest is in the Case */
+body.touch #hud-desig, body.touch .inv span:not(.inv-med) { display: none; }
+/* the goal goes under the vitals (its top is set from their height, in touch.ts) */
+body.touch .hud-obj { top: var(--obj-top, calc(96px + env(safe-area-inset-top))); }
+/* a phone held sideways has no room for the minimap beside the buttons: the Map button has it */
+@media (max-height: 460px) {
+  body.touch #minimap { display: none !important; }
+}
