@@ -1,8 +1,31 @@
-// Procedural sound effects with WebAudio — no audio files to ship.
+// Sound effects with WebAudio: mostly made on the fly, with the world's
+// ambience (wind, trees, rain, insects, birds, crows, a dog, creaking trees)
+// from real field recordings in public/sfx (CC0; sources in public/sfx/SOURCES.md).
 import type { Footing } from "./footing";
 
 /** How far the world's sound drops under a line of dialogue. */
 const DUCK = 0.42;
+
+/** The recorded beds: measured loudness of each file (LUFS) and where it sits in
+ *  the mix at full level, so a new recording only needs its measurement here. */
+const BEDS = {
+  // cut: a low-cut (Hz) for rumble that only eats headroom (phones can't play it anyway)
+  wind: { lufs: -36.5, aim: -30, cut: 90 },
+  trees: { lufs: -31, aim: -34, cut: 140 },
+  birds: { lufs: -22.5, aim: -38, cut: 350 },
+  crickets: { lufs: -19.4, aim: -36, cut: 1200 },
+  rain: { lufs: -23.4, aim: -25, cut: 160 },
+} as const;
+type BedName = keyof typeof BEDS;
+const SHOTS = ["crow1", "crow2", "crow3", "flock", "dog1", "dog2", "dog3", "dog4", "creak1", "creak2", "creak3"] as const;
+
+/** One lane of a recorded bed: plays a 9–15 s stretch from a random point,
+ *  then crossfades (equal power) into another stretch, so the loop never shows. */
+type Lane = { out: StereoPannerNode; next: number };
+type Bed = { buf: AudioBuffer; level: GainNode; lanes: Lane[]; want: number };
+const XF = 2.5;
+const FADE_IN = new Float32Array(32).map((_, i) => Math.sin((i / 31) * Math.PI * 0.5));
+const FADE_OUT = new Float32Array(32).map((_, i) => Math.cos((i / 31) * Math.PI * 0.5));
 
 export class Sfx {
   ctx?: AudioContext;
@@ -58,6 +81,145 @@ export class Sfx {
     this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    // the recorded world under everything that follows the story's ambience level
+    this.worldAmb = ctx.createGain();
+    this.worldAmb.gain.value = 1;
+    this.loadWorld();
+  }
+
+  // ---- the recorded world ----
+  private worldAmb?: GainNode;
+  private beds: Partial<Record<BedName, Bed>> = {};
+  private shots: Partial<Record<(typeof SHOTS)[number], AudioBuffer>> = {};
+  private async loadWorld() {
+    const ctx = this.ctx!;
+    const get = async (name: string) => {
+      const r = await fetch(`./sfx/${name}.mp3`);
+      if (!r.ok) throw new Error(`sfx/${name}.mp3: ${r.status}`);
+      return ctx.decodeAudioData(await r.arrayBuffer());
+    };
+    // beds first (they're what you hear), one at a time so a phone isn't decoding five at once
+    for (const name of Object.keys(BEDS) as BedName[]) {
+      try {
+        const buf = await get(name);
+        const level = ctx.createGain();
+        level.gain.value = 0;
+        const trim = ctx.createGain();
+        trim.gain.value = 10 ** ((BEDS[name].aim - BEDS[name].lufs) / 20);
+        const hp = ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = BEDS[name].cut;
+        hp.Q.value = 0.6;
+        level.connect(hp).connect(trim);
+        if (name === "rain") this.rainBed = trim;
+        else trim.connect(this.worldAmb!);
+        // two lanes, panned apart and out of step: stereo width from one mono file
+        const lanes = [-0.55, 0.55].map((p) => {
+          const out = ctx.createStereoPanner();
+          out.pan.value = p;
+          out.connect(level);
+          return { out, next: 0 };
+        });
+        this.beds[name] = { buf, level, lanes, want: 0 };
+      } catch (e) {
+        console.warn("[afterfall] ambience", name, e);
+      }
+    }
+    this.wireBeds();
+    for (const name of SHOTS) {
+      try {
+        this.shots[name] = await get(name);
+      } catch (e) {
+        console.warn("[afterfall] sound", name, e);
+      }
+    }
+  }
+  private rainBed?: GainNode;
+  /** Hook the recorded beds into the ambience and rain chains once both exist. */
+  private wireBeds() {
+    if (this.bed && this.worldAmb && !this.worldAmbWired) {
+      this.worldAmb.connect(this.bed);
+      this.worldAmbWired = true;
+    }
+    if (this.rainG && this.rainBed && !this.rainBedWired) {
+      this.rainBed.connect(this.rainG);
+      this.rainBedWired = true;
+    }
+    // with the real thing playing, the made-up wind keeps only a low rumble,
+    // and the made-up leaves and rain hiss step back
+    if (this.beds.wind && this.synthWind) this.synthWind.gain.value = 0.3;
+    if (this.beds.trees && this.leavesTrim) this.leavesTrim.gain.value = 0;
+    if (this.beds.rain && this.synthRain) this.synthRain.gain.value = 0.25;
+  }
+  private worldAmbWired = false;
+  private rainBedWired = false;
+  private synthWind?: GainNode;
+  private leavesTrim?: GainNode;
+  private synthRain?: GainNode;
+  /** Set how loud a bed should be (0..1); it eases there over `secs`. */
+  private bedTo(name: BedName, v: number, secs = 1.5) {
+    const b = this.beds[name];
+    if (!b || !this.ctx) return;
+    if (Math.abs(v - b.want) < 0.01) return;
+    b.want = v;
+    b.level.gain.setTargetAtTime(v, this.ctx.currentTime, secs / 3);
+  }
+  /** Keep every audible bed's lanes fed; call every frame. */
+  tick() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    for (const b of Object.values(this.beds)) {
+      if (!b) continue;
+      // silent beds stop scheduling; they fade back in from a fresh stretch
+      if (b.want < 0.002 && b.level.gain.value < 0.002) continue;
+      b.lanes.forEach((l, i) => {
+        if (now < l.next - 0.5) return;
+        const buf = b.buf;
+        const dur = Math.min(buf.duration - 0.1, 9 + Math.random() * 6);
+        // skip the encoder's lead-in; second lane starts out of step with the first
+        const off = 0.05 + Math.random() * Math.max(0, buf.duration - dur - 0.1);
+        const at = l.next > now ? l.next : now + 0.02 + i * 0.7;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        g.gain.setValueCurveAtTime(FADE_IN, at, XF);
+        g.gain.setValueCurveAtTime(FADE_OUT, at + dur - XF, XF);
+        src.connect(g).connect(l.out);
+        src.start(at, off, dur);
+        src.onended = () => {
+          src.disconnect();
+          g.disconnect();
+        };
+        l.next = at + dur - XF;
+      });
+    }
+  }
+  /** A recorded one-shot, from far off: quieter, duller, somewhere left or right. */
+  private far(name: (typeof SHOTS)[number], gain: number, cutoff: number, pan: number, rate = 1, when = 0) {
+    const ctx = this.ctx;
+    const buf = this.shots[name];
+    if (!ctx || !buf || !this.bed) return false;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = cutoff;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    const sp = ctx.createStereoPanner();
+    sp.pan.value = pan;
+    src.connect(lp).connect(g).connect(sp).connect(this.bed);
+    src.start(ctx.currentTime + when);
+    src.onended = () => {
+      src.disconnect();
+      lp.disconnect();
+      g.disconnect();
+      sp.disconnect();
+    };
+    return true;
   }
 
   /** Play whatever `fn` makes from a point in the world (positional, falls off with distance). */
@@ -367,6 +529,21 @@ export class Sfx {
   }
   /** A crow: hoarse, falling, twice. */
   caw(k = 1) {
+    const ctx = this.ctx;
+    const pick = (["crow1", "crow2", "crow3"] as const)[Math.floor(Math.random() * 3)];
+    const buf = this.shots[pick];
+    if (ctx && buf) {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = k * (0.94 + Math.random() * 0.12);
+      const g = ctx.createGain();
+      g.gain.value = 0.45;
+      src.connect(g);
+      this.out(g);
+      src.start();
+      src.onended = () => src.disconnect();
+      return;
+    }
     for (let i = 0; i < 2; i++) {
       const at = i * 0.32;
       this.tone(620 * k, 0.22, 0.035, "sawtooth", 470 * k, at);
@@ -640,10 +817,12 @@ export class Sfx {
   private silenceT = 0;
   private silenceCd = 0;
   private pulseT = 0;
+  private crowT = 15;
+  private dogT = 50;
 
   /** The world breathing, every frame. tension 0..1 (how close something is);
    *  pan -1..1 (where it is); crash: metres from the wreck; out: outdoors. */
-  atmosphere(dt: number, o: { tension: number; pan: number; crash: number; out: boolean; night: boolean }) {
+  atmosphere(dt: number, o: { tension: number; pan: number; crash: number; out: boolean; night: boolean; day?: number; rain?: number; snow?: number }) {
     const ctx = this.ctx;
     if (!ctx || !this.bed || !this.leaves || !this.dread) return;
     const was = this.tension;
@@ -659,17 +838,35 @@ export class Sfx {
     this.silenceT = Math.max(0, this.silenceT - dt);
     const bed = this.silenceT > 0 ? 0.05 : 1 - T * 0.65;
     this.bed.gain.setTargetAtTime(o.out ? bed : 0.4, now, this.silenceT > 0 ? 0.08 : 0.6);
+    // the recorded world: wind always, trees in gusts, birds by day and insects by
+    // night, and both of those hush when something is near
+    const day = o.day ?? (o.night ? 0 : 1);
+    const wet = o.rain ?? 0;
+    const cold = o.snow ?? 0;
+    const calm = Math.max(0, 1 - T * 1.8);
+    const dayK = Math.min(1, Math.max(0, (day - 0.35) / 0.35));
+    const nightK = 1 - Math.min(1, Math.max(0, (day - 0.15) / 0.3));
+    this.bedTo("wind", o.out ? 0.85 + wet * 0.4 + cold * 0.3 : 0.35);
+    this.bedTo("birds", o.out ? dayK * calm * (1 - wet) * (1 - cold) : 0, 3);
+    this.bedTo("crickets", o.out ? nightK * calm * (1 - wet * 0.8) * (1 - cold) : 0, 3);
     this.dread.gain.setTargetAtTime(this.silenceT > 0 ? 0 : Math.max(0, T - 0.3) * 0.09, now, 0.8);
     // gusts through the leaves
     this.gustT -= dt;
     if (this.gustT <= 0) {
       this.gustT = 3 + Math.random() * 6;
-      this.leaves.gain.setTargetAtTime(0.008 + Math.random() * 0.04, now, 1.5);
+      const gust = Math.random();
+      this.leaves.gain.setTargetAtTime(0.008 + gust * 0.04, now, 1.5);
+      this.bedTo("trees", o.out ? 0.35 + gust * 0.9 : 0.1, 4);
+      // a strong gust leans on the trees
+      if (o.out && gust > 0.75 && Math.random() < 0.45) {
+        const n = (["creak1", "creak2", "creak3"] as const)[Math.floor(Math.random() * 3)];
+        this.far(n, 0.1 + Math.random() * 0.12, 2600 + Math.random() * 1800, (Math.random() - 0.5) * 1.6, 0.85 + Math.random() * 0.25, 0.8);
+      }
     }
     if (!o.out || this.silenceT > 0) return;
-    // insects, only when nothing's near
+    // insects, only when nothing's near (made up, until the recording is in)
     this.bugT -= dt;
-    if (this.bugT <= 0 && o.night) {
+    if (this.bugT <= 0 && o.night && !this.beds.crickets) {
       this.bugT = 0.7 + Math.random() * 0.9;
       if (T < 0.35) {
         const f = 4300 + Math.random() * 900;
@@ -684,6 +881,29 @@ export class Sfx {
       if (T < 0.5) {
         this.tone(340, 0.35, 0.025, "sine", 300);
         this.tone(330, 0.5, 0.022, "sine", 290, 0.55);
+      }
+    }
+    // crows somewhere in the daylight; at night, a dog left behind, very far off
+    this.crowT -= dt;
+    if (this.crowT <= 0) {
+      this.crowT = 28 + Math.random() * 55;
+      if (T < 0.45 && day > 0.25 && wet < 0.5) {
+        const n = 1 + Math.floor(Math.random() * 3);
+        const pan = (Math.random() - 0.5) * 1.7;
+        for (let i = 0; i < n; i++) this.far((["crow1", "crow2", "crow3"] as const)[Math.floor(Math.random() * 3)], 0.1 + Math.random() * 0.14, 2200 + Math.random() * 2500, pan, 0.92 + Math.random() * 0.14, i * (0.7 + Math.random() * 0.6));
+      }
+    }
+    this.dogT -= dt;
+    if (this.dogT <= 0) {
+      this.dogT = 70 + Math.random() * 110;
+      if (T < 0.3 && nightK > 0.6 && wet < 0.4) {
+        const pan = (Math.random() - 0.5) * 1.8;
+        const rate = 0.9 + Math.random() * 0.15;
+        let at = 0;
+        for (let i = 0; i < 2 + Math.floor(Math.random() * 4); i++) {
+          this.far((["dog1", "dog2", "dog3", "dog4"] as const)[Math.floor(Math.random() * 4)], 0.05 + Math.random() * 0.04, 900 + Math.random() * 500, pan, rate, at);
+          at += 0.38 + Math.random() * 0.45;
+        }
       }
     }
     // the wreck, still settling
@@ -719,6 +939,9 @@ export class Sfx {
     if (!this.rainG) {
       this.rainG = ctx.createGain();
       this.rainG.gain.value = 0;
+      this.synthRain = ctx.createGain();
+      this.synthRain.gain.value = 1;
+      this.synthRain.connect(this.rainG);
       const hiss = ctx.createBufferSource();
       hiss.buffer = this.noiseBuf;
       hiss.loop = true;
@@ -728,7 +951,7 @@ export class Sfx {
       const lp = ctx.createBiquadFilter();
       lp.type = "lowpass";
       lp.frequency.value = 7500;
-      hiss.connect(hp).connect(lp).connect(this.rainG);
+      hiss.connect(hp).connect(lp).connect(this.synthRain);
       const patter = ctx.createBufferSource();
       patter.buffer = this.noiseBuf;
       patter.loop = true;
@@ -738,12 +961,15 @@ export class Sfx {
       bp.Q.value = 0.7;
       const pg = ctx.createGain();
       pg.gain.value = 0.6;
-      patter.connect(bp).connect(pg).connect(this.rainG);
-      this.rainG.connect(this.master);
+      patter.connect(bp).connect(pg).connect(this.synthRain);
+      this.rainG.connect(this.fx ?? this.master);
+      this.wireBeds();
       hiss.start(0, 0.3);
       patter.start(0, 1.1);
     }
-    this.rainG.gain.setTargetAtTime(level * 0.16, ctx.currentTime, 0.6);
+    this.rainG.gain.setTargetAtTime(level, ctx.currentTime, 0.6);
+    this.synthRain!.gain.value = this.beds.rain ? 0.04 : 0.16;
+    this.bedTo("rain", level > 0.02 ? 1 : 0, 2);
   }
 
   /** Fade the wind bed; near-silence is a tool, not a bug. */
@@ -753,6 +979,13 @@ export class Sfx {
     this.ambience.gain.cancelScheduledValues(ctx.currentTime);
     this.ambience.gain.setValueAtTime(this.ambience.gain.value, ctx.currentTime);
     this.ambience.gain.linearRampToValueAtTime(level, ctx.currentTime + secs);
+    // the recordings follow the story's quiet moments too (0.18 is the normal level)
+    if (this.worldAmb) {
+      const w = this.worldAmb.gain;
+      w.cancelScheduledValues(ctx.currentTime);
+      w.setValueAtTime(w.value, ctx.currentTime);
+      w.linearRampToValueAtTime(Math.min(1.2, level / 0.18), ctx.currentTime + secs);
+    }
   }
 
   /** Alien wind bed. */
@@ -773,8 +1006,9 @@ export class Sfx {
     const g = ctx.createGain();
     g.gain.value = 0.18;
     this.bed = ctx.createGain();
-    this.bed.connect(this.master);
-    src.connect(f).connect(g).connect(this.bed);
+    this.bed.connect(this.fx ?? this.master);
+    this.synthWind = ctx.createGain();
+    src.connect(f).connect(g).connect(this.synthWind).connect(this.bed);
     src.start();
     lfo.start();
     // trees: a rustle under the wind, in gusts
@@ -787,7 +1021,8 @@ export class Sfx {
     lf.Q.value = 0.5;
     this.leaves = ctx.createGain();
     this.leaves.gain.value = 0.02;
-    leaves.connect(lf).connect(this.leaves).connect(this.bed);
+    this.leavesTrim = ctx.createGain();
+    leaves.connect(lf).connect(this.leaves).connect(this.leavesTrim).connect(this.bed);
     leaves.start(0, 0.7);
     // under everything when it's close: a low pressure, felt more than heard
     const sub = ctx.createOscillator();
@@ -809,5 +1044,6 @@ export class Sfx {
     drone.connect(dg).connect(this.master);
     drone.start();
     this.ambience = g;
+    this.wireBeds();
   }
 }

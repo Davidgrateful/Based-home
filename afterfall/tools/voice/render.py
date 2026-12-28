@@ -348,7 +348,7 @@ if ENGINE == "chatterbox":
         r = report.get(h, {})
         key = l["key"] + ("#b" if alt == "b" else "")
         ok = passes(r.get("score", 0), words(l["say"])) and not r.get("kept")
-        rows.append((IDS.get(l["key"], "?") + ("-B" if alt == "b" else ""), l["id"], r.get("score", 0), r.get("tries", 0), ok))
+        rows.append((IDS.get(l["key"], l["key"]) + ("-B" if alt == "b" else ""), l["id"], r.get("score", 0), r.get("tries", 0), ok))
         if not ok:
             flagged.append(f"| {rows[-1][0]} | {l['id']} | {r.get('score', 0):.2f} | {l['say']} | {r.get('heard', '')} |")
     missing = [l["key"] + ("#b" if alt == "b" else "") for l, alt in jobs if (l["key"] + ("#b" if alt == "b" else "")) not in manifest]
