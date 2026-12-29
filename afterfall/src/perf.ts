@@ -117,8 +117,13 @@ export class LightBudget {
       const orig = proto.updateMatrixWorld;
       proto.updateMatrixWorld = function (this: THREE.PointLight, force?: boolean) {
         if (!this.userData.slot && !real.has(this)) {
-          this.layers.set(POOLED);
-          real.add(this);
+          // only lights in the game's world (a menu or preview scene keeps its own)
+          let root: THREE.Object3D = this;
+          while (root.parent) root = root.parent;
+          if (root === scene) {
+            this.layers.set(POOLED);
+            real.add(this);
+          }
         }
         return orig.call(this, force);
       };
@@ -147,8 +152,9 @@ export class LightBudget {
           q = q.parent;
         }
         if (root !== this.scene) {
-          // taken out of the world for good
+          // taken out of the world: give it back its own layer
           this.real.delete(l);
+          l.layers.set(0);
           return -1;
         }
         l.getWorldPosition(this.tmp);
