@@ -2,7 +2,7 @@
 // to sprint). Right thumb: drag anywhere to look, buttons for the actions.
 // No pointer lock on touch; a Pause button stands in for Esc.
 
-import { $, cine, input, player, sfx, state, TOUCH, voice } from "./ctx";
+import { $, cine, enemies, input, player, sfx, state, TOUCH, voice } from "./ctx";
 import { net } from "./net";
 import { voiceChat } from "./voicechat";
 import { hasQuickTool } from "./inventory";
@@ -238,15 +238,21 @@ export function initTouch(onPause: () => void) {
       if (r.height > 0) document.body.style.setProperty("--obj-top", `${Math.round(r.bottom + 10)}px`);
     }).observe(vitals);
   }
-  // the browser drops fullscreen (a swipe, a notification): ask again on the next tap
-  let fsT = 0;
+  // the browser drops fullscreen (a swipe, a notification): ask again on the next
+  // tap. On pointerup, where a touch counts as the user's go-ahead (pointerdown
+  // doesn't, on Android), never over a menu, and not after the player has left
+  // fullscreen twice: then they mean it.
+  let fsExits = 0;
+  let wasFs = false;
+  document.addEventListener("fullscreenchange", () => {
+    if (wasFs && !document.fullscreenElement) fsExits++;
+    wasFs = !!document.fullscreenElement;
+  });
   addEventListener(
-    "pointerdown",
+    "pointerup",
     () => {
-      if (state.mode === "title" || document.fullscreenElement || !document.fullscreenEnabled) return;
-      const now = performance.now();
-      if (now - fsT < 4000) return;
-      fsT = now;
+      if (!root.classList.contains("on") || fsExits >= 2) return;
+      if (document.fullscreenElement || !document.fullscreenEnabled) return;
       goFullscreen();
     },
     { passive: true },
@@ -278,13 +284,21 @@ export function initTouch(onPause: () => void) {
       }
     }
     // fight buttons with something close (held a moment, so they don't blink)
-    const th = player.threatAt?.();
-    const near = !!th && th.distanceTo(player.pos) < 16;
+    // anything alive within lock-on reach (18 m), aware of you or not: a
+    // sneaking player wants shove and lock-on too
+    let near = false;
+    for (const e of enemies.list) {
+      if (!e.alive || e.state === "spawn" || !e.model.root.visible) continue;
+      if (Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 18) {
+        near = true;
+        break;
+      }
+    }
     const now = performance.now();
     fightK = near ? 2.5 : Math.max(0, fightK - Math.min(0.5, (now - lastT) / 1000));
     lastT = now;
     show(shove, fightK > 0);
-    show(lock, fightK > 0);
+    show(lock, fightK > 0 || $("lockon")?.dataset.held === "1");
     // the medkit button only when there's something to heal and something to heal with
     show(heal, player.hp < player.maxHp && player.medkits > 0);
     crouch.classList.toggle("on", player.crouched);

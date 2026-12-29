@@ -440,6 +440,8 @@ function lockUpdate(dt: number) {
     lockEl.classList.toggle("hot", lock.state === "windup");
   }
   lockEl.classList.toggle("on", !!lock && lockV.z < 1);
+  // (the touch lock button stays while a lock is held, so it can be let go)
+  lockEl.dataset.held = lock ? "1" : "";
 }
 
 enemies.onNoise = (_at, r) => threats.noise(r);
@@ -957,22 +959,42 @@ function bodyFeel(dt: number) {
 }
 
 /**
- * Build every material's shader ahead of time. Without it, each new kind of
- * surface built its shader the first frame it came into view: on a phone that
- * was a freeze of several seconds stepping out of the wreck. Run behind the
- * loading screen, and again whenever the mode changes (a story or night builds
- * its places as it starts). With the parallel-compile extension it doesn't
- * hold the frame; without it, it runs once, at a moment that already pauses.
+ * Phones: build the scene's shaders ahead of time, off the frame. Without it, a
+ * new kind of surface built its shader the first frame it was seen (a freeze of
+ * seconds stepping out of the wreck). Only where the browser compiles in the
+ * background (KHR_parallel_shader_compile), and only on LOW, which draws straight
+ * to the screen so the programs built are the ones used (desktop's post chain
+ * draws into its own target and would need different ones). Never in the way of
+ * loading: nothing waits on it, and any failure just leaves shaders to build on
+ * first sight, as before.
  */
+const canWarm = LOW && !!renderer.extensions.get("KHR_parallel_shader_compile");
 let warmMode = "";
 let warming = false;
+let warmAgain = false;
 function warmShaders() {
-  if (warming) return Promise.resolve();
+  if (!canWarm) return;
+  if (warming) {
+    // a mode changed mid-way: run once more for what it added
+    warmAgain = true;
+    return;
+  }
   warming = true;
-  return renderer
-    .compileAsync(world.scene, camera)
-    .catch(() => {})
-    .finally(() => (warming = false));
+  let p: Promise<unknown>;
+  try {
+    p = renderer.compileAsync(world.scene, camera);
+  } catch (e) {
+    console.warn("[afterfall] shader warm-up", e);
+    p = Promise.resolve();
+  }
+  // a driver that never reports a program ready must not hold this forever
+  Promise.race([p, new Promise((r) => setTimeout(r, 15000))]).catch(() => {}).finally(() => {
+    warming = false;
+    if (warmAgain) {
+      warmAgain = false;
+      setTimeout(warmShaders, 100);
+    }
+  });
 }
 
 function tick(now?: number) {
@@ -983,7 +1005,9 @@ function tick(now?: number) {
     // a frame later, once the new mode has built what it shows
     setTimeout(warmShaders, 300);
   }
-  adaptResolution(timer.getDelta());
+  // (not behind the loading screen: frames there are slow for reasons that pass,
+  // and judging them left the game starting at its lowest resolution)
+  if (!document.getElementById("boot")) adaptResolution(timer.getDelta());
   let dt = Math.min(timer.getDelta(), 1 / 20);
   if (state.hitStop > 0) {
     state.hitStop -= dt;
@@ -1183,9 +1207,7 @@ token.loadInfo();
 tick();
 // the world is built and the first frame is up: lift the loading screen
 requestAnimationFrame(() =>
-  requestAnimationFrame(async () => {
-    // shaders first, behind the loading screen (capped, so a slow phone still gets in)
-    await Promise.race([warmShaders(), new Promise((r) => setTimeout(r, 12000))]);
+  requestAnimationFrame(() => {
     const boot = document.getElementById("boot");
     clearInterval((window as unknown as { __bootTips?: number }).__bootTips);
     boot?.classList.add("gone");
